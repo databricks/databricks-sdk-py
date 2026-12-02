@@ -1401,6 +1401,36 @@ class PreviewPhase(Enum):
 
 
 @dataclass
+class ReposAllowListPermissionMessage:
+    permission: ReposAllowListPermissionMessagePermission
+
+    def as_dict(self) -> dict:
+        """Serializes the ReposAllowListPermissionMessage into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.permission is not None:
+            body["permission"] = self.permission.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ReposAllowListPermissionMessage into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.permission is not None:
+            body["permission"] = self.permission
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ReposAllowListPermissionMessage:
+        """Deserializes the ReposAllowListPermissionMessage from a dictionary."""
+        return cls(permission=_enum(d, "permission", ReposAllowListPermissionMessagePermission))
+
+
+class ReposAllowListPermissionMessagePermission(Enum):
+    ALLOWLISTED_CLONE_COMMIT_PUSH = "ALLOWLISTED_CLONE_COMMIT_PUSH"
+    ALLOWLISTED_COMMIT_PUSH = "ALLOWLISTED_COMMIT_PUSH"
+    ALL_REPOS = "ALL_REPOS"
+
+
+@dataclass
 class RestrictWorkspaceAdminsMessage:
     status: RestrictWorkspaceAdminsMessageStatus
     """Controls what workspace admins can do with service principal tokens and job identities. With
@@ -1518,6 +1548,9 @@ class Setting:
     """Effective setting value for personal_compute setting. This is the final effective value of
     setting. To set a value use personal_compute."""
 
+    effective_repo_allowlist_permission: Optional[ReposAllowListPermissionMessage] = None
+    """Evaluated Git folder allowlist permission. To set a value, use repo_allowlist_permission."""
+
     effective_restrict_workspace_admins: Optional[RestrictWorkspaceAdminsMessage] = None
     """Effective setting value for restrict_workspace_admins setting. This is the final effective value
     of setting. To set a value use restrict_workspace_admins."""
@@ -1548,6 +1581,10 @@ class Setting:
     personal_compute: Optional[PersonalComputeMessage] = None
     """Setting value for personal_compute setting. This is the setting value set by consumers, check
     effective_personal_compute for final setting value."""
+
+    repo_allowlist_permission: Optional[ReposAllowListPermissionMessage] = None
+    """Saved Git folder allowlist permission. Check effective_repo_allowlist_permission for the
+    evaluated value."""
 
     restrict_workspace_admins: Optional[RestrictWorkspaceAdminsMessage] = None
     """Setting value for restrict_workspace_admins setting. This is the setting value set by consumers,
@@ -1608,6 +1645,8 @@ class Setting:
             )
         if self.effective_personal_compute:
             body["effective_personal_compute"] = self.effective_personal_compute.as_dict()
+        if self.effective_repo_allowlist_permission:
+            body["effective_repo_allowlist_permission"] = self.effective_repo_allowlist_permission.as_dict()
         if self.effective_restrict_workspace_admins:
             body["effective_restrict_workspace_admins"] = self.effective_restrict_workspace_admins.as_dict()
         if self.effective_string_val:
@@ -1624,6 +1663,8 @@ class Setting:
             body["operational_email_custom_recipient"] = self.operational_email_custom_recipient.as_dict()
         if self.personal_compute:
             body["personal_compute"] = self.personal_compute.as_dict()
+        if self.repo_allowlist_permission:
+            body["repo_allowlist_permission"] = self.repo_allowlist_permission.as_dict()
         if self.restrict_workspace_admins:
             body["restrict_workspace_admins"] = self.restrict_workspace_admins.as_dict()
         if self.string_val:
@@ -1671,6 +1712,8 @@ class Setting:
             body["effective_operational_email_custom_recipient"] = self.effective_operational_email_custom_recipient
         if self.effective_personal_compute:
             body["effective_personal_compute"] = self.effective_personal_compute
+        if self.effective_repo_allowlist_permission:
+            body["effective_repo_allowlist_permission"] = self.effective_repo_allowlist_permission
         if self.effective_restrict_workspace_admins:
             body["effective_restrict_workspace_admins"] = self.effective_restrict_workspace_admins
         if self.effective_string_val:
@@ -1687,6 +1730,8 @@ class Setting:
             body["operational_email_custom_recipient"] = self.operational_email_custom_recipient
         if self.personal_compute:
             body["personal_compute"] = self.personal_compute
+        if self.repo_allowlist_permission:
+            body["repo_allowlist_permission"] = self.repo_allowlist_permission
         if self.restrict_workspace_admins:
             body["restrict_workspace_admins"] = self.restrict_workspace_admins
         if self.string_val:
@@ -1736,6 +1781,9 @@ class Setting:
                 d, "effective_operational_email_custom_recipient", OperationalEmailCustomRecipientMessage
             ),
             effective_personal_compute=_from_dict(d, "effective_personal_compute", PersonalComputeMessage),
+            effective_repo_allowlist_permission=_from_dict(
+                d, "effective_repo_allowlist_permission", ReposAllowListPermissionMessage
+            ),
             effective_restrict_workspace_admins=_from_dict(
                 d, "effective_restrict_workspace_admins", RestrictWorkspaceAdminsMessage
             ),
@@ -1748,6 +1796,7 @@ class Setting:
                 d, "operational_email_custom_recipient", OperationalEmailCustomRecipientMessage
             ),
             personal_compute=_from_dict(d, "personal_compute", PersonalComputeMessage),
+            repo_allowlist_permission=_from_dict(d, "repo_allowlist_permission", ReposAllowListPermissionMessage),
             restrict_workspace_admins=_from_dict(d, "restrict_workspace_admins", RestrictWorkspaceAdminsMessage),
             string_val=_from_dict(d, "string_val", StringMessage),
             workspace_dashboard_theme=_from_dict(d, "workspace_dashboard_theme", DashboardTheme),
@@ -1856,18 +1905,29 @@ class UserPreference:
     personal customization (e.g., UI theme, editor preferences) without affecting other users."""
 
     boolean_val: Optional[BooleanMessage] = None
+    """Holds the value that the user set for a boolean preference. Each preference uses either
+    ``boolean_val`` or ``string_val``, depending on its type. Responses omit the user-set value when
+    the user has not set one."""
 
     effective_boolean_val: Optional[BooleanMessage] = None
+    """Holds the value that takes effect for a boolean preference. The server evaluates it from the
+    user-set value and the preference's policy, so it can differ from ``boolean_val``. When the user
+    has not set a value, it reflects the preference's default."""
 
     effective_string_val: Optional[StringMessage] = None
+    """Holds the value that takes effect for a string preference, as evaluated by the server."""
 
     name: Optional[str] = None
-    """Name of the setting."""
+    """Identifies the user preference. The "List user preferences and their metadata" method returns
+    the valid names."""
 
     string_val: Optional[StringMessage] = None
+    """Holds the value that the user set for a string preference."""
 
     user_id: Optional[str] = None
-    """User ID of the user."""
+    """Identifies the user that the preference belongs to. The value is the numeric account user ID
+    that the Account Users API (https://docs.databricks.com/api/account/accountusersv2/list)
+    returns."""
 
     def as_dict(self) -> dict:
         """Serializes the UserPreference into a dictionary suitable for use as a JSON request body."""
@@ -1983,7 +2043,7 @@ class AccountSettingsV2API:
         :param user_id: str
           User ID of the user whose setting is being retrieved.
         :param name: str
-          User Setting name.
+          Identifies the user preference to retrieve.
 
         :returns: :class:`UserPreference`
         """
@@ -2121,6 +2181,8 @@ class AccountSettingsV2API:
         :param user_id: str
           User ID of the user whose setting is being updated.
         :param name: str
+          Identifies the user preference to update. The request body's ``name`` and ``user_id`` are ignored;
+          the path parameters select the preference.
         :param setting: :class:`UserPreference`
 
         :returns: :class:`UserPreference`

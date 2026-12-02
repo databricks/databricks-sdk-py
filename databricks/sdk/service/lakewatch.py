@@ -1945,7 +1945,8 @@ class ResourceStatus:
     """When the most recent run completed. Pairs with ``run_state = SUCCEEDED``."""
 
     last_error_message: Optional[str] = None
-    """Most recent error message, if any. Pairs with ``run_state = FAILED``."""
+    """Most recent error message or inactive event recovery capture diagnostic, if any. A capture
+    diagnostic does not change the job or pipeline's ``run_state``."""
 
     last_start_time: Optional[Timestamp] = None
     """When the most recent run started. Pairs with ``run_state = RUNNING``."""

@@ -149,7 +149,8 @@
     .. py:method:: create_default_warehouse_override(default_warehouse_override: DefaultWarehouseOverride, default_warehouse_override_id: str) -> DefaultWarehouseOverride
 
         Creates a new default warehouse override for a user. Users can create their own override. Admins can
-        create overrides for any user.
+        create overrides for any user. If the user already has an override, the request fails with
+        ``ALREADY_EXISTS``.
 
         :param default_warehouse_override: :class:`DefaultWarehouseOverride`
           Required. The default warehouse override to create.
@@ -372,8 +373,8 @@
     .. py:method:: get_default_warehouse_override(name: str) -> DefaultWarehouseOverride
 
         Returns the default warehouse override for a user. Users can fetch their own override. Admins can
-        fetch overrides for any user. If no override exists, the UI will fallback to the workspace default
-        warehouse.
+        fetch overrides for any user. If the user has no override, the request fails with ``NOT_FOUND`` and
+        the workspace default warehouse is used.
 
         :param name: str
           Required. The resource name of the default warehouse override to retrieve. Format:
@@ -544,11 +545,13 @@
     .. py:method:: update_default_warehouse_override(name: str, default_warehouse_override: DefaultWarehouseOverride, update_mask: FieldMask [, allow_missing: Optional[bool]]) -> DefaultWarehouseOverride
 
         Updates an existing default warehouse override for a user. Users can update their own override. Admins
-        can update overrides for any user.
+        can update overrides for any user. If the user has no override, the request fails with ``NOT_FOUND``
+        unless ``allow_missing`` is true.
 
         :param name: str
           The resource name of the default warehouse override. Format:
-          default-warehouse-overrides/{default_warehouse_override_id}
+          default-warehouse-overrides/{default_warehouse_override_id} Responses always contain the numeric
+          user ID, even when the request used ``me``.
         :param default_warehouse_override: :class:`DefaultWarehouseOverride`
           Required. The default warehouse override to update. The name field must be set in the format:
           default-warehouse-overrides/{default_warehouse_override_id} The default_warehouse_override_id can be
@@ -558,8 +561,9 @@
           be updated. Use "*" to update all fields. When allow_missing is true, this field is ignored and all
           fields are applied.
         :param allow_missing: bool (optional)
-          If set to true, and the override is not found, a new override will be created. In this situation,
-          ``update_mask`` is ignored and all fields are applied. Defaults to false.
+          If set to true, and the override is not found, a new override will be created. Whenever
+          ``allow_missing`` is true, ``update_mask`` is ignored and all fields are applied, whether or not the
+          override already exists. Defaults to false.
 
         :returns: :class:`DefaultWarehouseOverride`
         

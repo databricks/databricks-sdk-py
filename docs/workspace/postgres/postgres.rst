@@ -404,13 +404,19 @@
 
     .. py:method:: generate_database_credential(endpoint: str [, claims: Optional[List[RequestedClaims]], expire_time: Optional[Timestamp], group_name: Optional[str], ttl: Optional[Duration]]) -> DatabaseCredential
 
-        Generate OAuth credentials for a Postgres database.
+        Generates a short-lived OAuth token for connecting to a Postgres endpoint. Use the token as the
+        password and the caller's Databricks identity as the user name. The identity must have a corresponding
+        Postgres role. When the request sets no expiration, the token expires after one hour. For connection
+        steps, see https://docs.databricks.com/aws/en/oltp/projects/authentication.
 
         :param endpoint: str
           The endpoint resource name for which this credential will be generated. Format:
-          projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}
+          projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id} The endpoint must exist in the
+          caller's workspace.
         :param claims: List[:class:`RequestedClaims`] (optional)
-          The returned token will be scoped to UC tables with the specified permissions.
+          The returned token will be scoped to UC tables with the specified permissions. A token that carries
+          claims cannot connect through the built-in connection pooler, so it needs a direct connection to the
+          endpoint.
         :param expire_time: Timestamp (optional)
           Timestamp in UTC of when this credential should expire. Must be at least 300 seconds (5 minutes) and
           at most 1 hour from the current time.
@@ -528,7 +534,11 @@
 
     .. py:method:: get_operation(name: str) -> Operation
 
-        Retrieves the status of a long-running operation.
+        Retrieves the status of a long-running operation. Methods that create, update or delete Postgres
+        resources, such as projects, branches and endpoints, return an operation. Pass the full operation name
+        that such a call returned. While the operation runs, done is false. When it finishes, done is true and
+        either response holds the result of the method or error explains why the operation failed or was
+        cancelled.
 
         :param name: str
           The name of the operation resource.
@@ -707,8 +717,10 @@
         Returns a paginated list of database projects in the workspace that the user has permission to access.
 
         :param page_size: int (optional)
-          Upper bound for the number of projects returned. Cannot be negative. Values above the maximum page
-          size are reduced to that maximum.
+          The requested number of projects in one page. Cannot be negative. If not set or 0, the default is
+          10. A value above 100 is lowered to 100 without an error. A page can contain fewer projects, or
+          none, while ``next_page_token`` is set; keep reading pages until ``next_page_token`` is empty. A
+          page can contain more projects than this number when several projects were created at the same time.
         :param page_token: str (optional)
           Page token from a previous response. If not provided, returns the first page.
         :param show_deleted: bool (optional)

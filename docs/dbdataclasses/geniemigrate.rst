@@ -57,9 +57,6 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    Destination asset kind for a converted file.
 
-   .. py:attribute:: DESTINATION_KIND_DESIGNER_FILE
-      :value: "DESTINATION_KIND_DESIGNER_FILE"
-
    .. py:attribute:: DESTINATION_KIND_FILE
       :value: "DESTINATION_KIND_FILE"
 
@@ -385,14 +382,8 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    Source dialect of the files in a migration project.
 
-   .. py:attribute:: SOURCE_DIALECT_ALTERYX
-      :value: "SOURCE_DIALECT_ALTERYX"
-
    .. py:attribute:: SOURCE_DIALECT_BIGQUERY
       :value: "SOURCE_DIALECT_BIGQUERY"
-
-   .. py:attribute:: SOURCE_DIALECT_INFORMATICA
-      :value: "SOURCE_DIALECT_INFORMATICA"
 
    .. py:attribute:: SOURCE_DIALECT_ORACLE
       :value: "SOURCE_DIALECT_ORACLE"
@@ -402,9 +393,6 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: SOURCE_DIALECT_SNOWFLAKE
       :value: "SOURCE_DIALECT_SNOWFLAKE"
-
-   .. py:attribute:: SOURCE_DIALECT_SSIS
-      :value: "SOURCE_DIALECT_SSIS"
 
    .. py:attribute:: SOURCE_DIALECT_TERADATA
       :value: "SOURCE_DIALECT_TERADATA"
@@ -420,14 +408,8 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    Output framework of the converted files in a migration project.
 
-   .. py:attribute:: TARGET_FRAMEWORK_DESIGNER
-      :value: "TARGET_FRAMEWORK_DESIGNER"
-
    .. py:attribute:: TARGET_FRAMEWORK_PYSPARK
       :value: "TARGET_FRAMEWORK_PYSPARK"
-
-   .. py:attribute:: TARGET_FRAMEWORK_SPARK_DECLARATIVE_PIPELINES
-      :value: "TARGET_FRAMEWORK_SPARK_DECLARATIVE_PIPELINES"
 
    .. py:attribute:: TARGET_FRAMEWORK_SQL
       :value: "TARGET_FRAMEWORK_SQL"

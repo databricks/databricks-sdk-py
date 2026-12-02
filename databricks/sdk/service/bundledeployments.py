@@ -14,6 +14,7 @@ import logging
 
 from databricks.sdk.service._internal import (
     _enum,
+    _fieldmask,
     _from_dict,
     _int64,
     _repeated_dict,
@@ -26,6 +27,64 @@ _LOG = logging.getLogger("databricks.sdk")
 
 
 # all definitions in this file are in alphabetical order
+
+
+@dataclass
+class BatchUpdateOperationsResponse:
+    """The response contains updated operations in request order after every update succeeds."""
+
+    operations: Optional[List[Operation]] = None
+    """The updated operations in the same order as the requests. Like UpdateOperation, returned
+    operations omit state; read it from Resources."""
+
+    def as_dict(self) -> dict:
+        """Serializes the BatchUpdateOperationsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.operations:
+            body["operations"] = [v.as_dict() for v in self.operations]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the BatchUpdateOperationsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.operations:
+            body["operations"] = self.operations
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> BatchUpdateOperationsResponse:
+        """Deserializes the BatchUpdateOperationsResponse from a dictionary."""
+        return cls(operations=_repeated_dict(d, "operations", Operation))
+
+
+@dataclass
+class CheckEnrollmentsResponse:
+    """Reports, for each requested feature that the service recognizes, whether the calling workspace
+    is enrolled in it."""
+
+    enrollments: Optional[Dict[str, bool]] = None
+    """Whether the workspace is enrolled in each requested feature that the service recognizes, keyed
+    by feature name. A feature the service does not recognize is omitted; clients must treat a
+    missing key as not enrolled."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CheckEnrollmentsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enrollments:
+            body["enrollments"] = self.enrollments
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CheckEnrollmentsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enrollments:
+            body["enrollments"] = self.enrollments
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CheckEnrollmentsResponse:
+        """Deserializes the CheckEnrollmentsResponse from a dictionary."""
+        return cls(enrollments=d.get("enrollments", None))
 
 
 @dataclass
@@ -552,11 +611,11 @@ class Operation:
     """Monotonically increasing revision used for optimistic concurrency control (the AIP-154
     concurrency token for this resource, realized as a sequence number rather than an opaque etag).
     The server assigns 0 when the operation is created and increments it on every successful
-    UpdateOperation, so a never-updated operation is at 0 and the first successful update makes it
-    1. It is OPTIONAL rather than OUTPUT_ONLY because it is dual-purpose: GetOperation returns the
-    current value, and UpdateOperation reads the caller-supplied value as a precondition. The caller
-    must echo the value it last observed; if it no longer matches the server's value, the update is
-    rejected with ABORTED so the caller can re-read and retry."""
+    UpdateOperation or BatchUpdateOperations. The first successful update changes it from 0 to 1. It
+    is OPTIONAL rather than OUTPUT_ONLY because it is dual-purpose: reads return the current value,
+    and updates require the caller-supplied value as a precondition, including 0 for the first
+    update. The caller must echo the value it last observed; if it no longer matches the server's
+    value, the update is rejected with ABORTED so the caller can re-read and retry."""
 
     state: Optional[str] = None
     """Serialized local config state after the operation. Its presence records whether the resource is
@@ -586,7 +645,7 @@ class Operation:
 
     update_time: Optional[Timestamp] = None
     """When the operation was last updated. Set to ``create_time`` when the operation is created and to
-    the server timestamp on each successful UpdateOperation."""
+    the server timestamp on each successful UpdateOperation or BatchUpdateOperations."""
 
     def as_dict(self) -> dict:
         """Serializes the Operation into a dictionary suitable for use as a JSON request body."""
@@ -821,6 +880,67 @@ class StagedOperation:
     def from_dict(cls, d: Dict[str, Any]) -> StagedOperation:
         """Deserializes the StagedOperation from a dictionary."""
         return cls(action_type=_enum(d, "action_type", OperationActionType), resource_key=d.get("resource_key", None))
+
+
+@dataclass
+class UpdateOperationRequest:
+    """A request to update an Operation. Only ``state``, ``error_message``, ``resource_id``,
+    ``status``, and ``dashboard_metadata`` may be updated."""
+
+    name: str
+    """Resource name of the operation. Format:
+    deployments/{deployment_id}/versions/{version_id}/operations/{resource_key}"""
+
+    operation: Operation
+    """The operation to update. Its ``name`` selects the operation; the fields named in ``update_mask``
+    carry the new values; and ``sequence_id`` carries the optimistic-concurrency precondition (see
+    the field docs on Operation). All other fields are ignored."""
+
+    update_mask: FieldMask
+    """The set of fields to update. Required; supported paths are ``state``, ``error_message``,
+    ``resource_id``, ``status``, and ``dashboard_metadata``. An empty mask or any other path is
+    rejected with INVALID_PARAMETER_VALUE.
+    
+    The field mask must be a single string, with multiple fields separated by commas (no spaces).
+    The field path is relative to the resource object, using a dot (``.``) to navigate sub-fields
+    (e.g., ``author.given_name``). Specification of elements in sequence or map fields is not
+    allowed, as only the entire collection field can be specified. Field names must exactly match
+    the resource field names.
+    
+    A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list
+    the fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results
+    if the API changes in the future."""
+
+    def as_dict(self) -> dict:
+        """Serializes the UpdateOperationRequest into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.operation:
+            body["operation"] = self.operation.as_dict()
+        if self.update_mask is not None:
+            body["update_mask"] = self.update_mask.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the UpdateOperationRequest into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.operation:
+            body["operation"] = self.operation
+        if self.update_mask is not None:
+            body["update_mask"] = self.update_mask
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> UpdateOperationRequest:
+        """Deserializes the UpdateOperationRequest from a dictionary."""
+        return cls(
+            name=d.get("name", None),
+            operation=_from_dict(d, "operation", Operation),
+            update_mask=_fieldmask(d, "update_mask"),
+        )
 
 
 @dataclass
@@ -1091,6 +1211,65 @@ class BundleDeploymentsAPI:
 
     def __init__(self, api_client):
         self._api = api_client
+
+    def batch_update_operations(
+        self, parent: str, requests: List[UpdateOperationRequest]
+    ) -> BatchUpdateOperationsResponse:
+        """Updates between 1 and 20 operations belonging to the same in-progress version atomically.
+
+        Each request follows the update mask and sequence_id rules of UpdateOperation. Every operation must be
+        distinct and belong to parent. If any update fails, none of the operations or their resources are
+        changed. Updated operations are returned in the same order as the requests. Clients should keep the
+        total serialized request below 1 MiB.
+
+        :param parent: str
+          The parent version. Format: deployments/{deployment_id}/versions/{version_id}
+        :param requests: List[:class:`UpdateOperationRequest`]
+          Provide between 1 and 20 updates. Operations must be distinct and belong to parent. Clients should
+          keep the total serialized request size below 1 MiB.
+
+        :returns: :class:`BatchUpdateOperationsResponse`
+        """
+
+        body = {}
+        if requests is not None:
+            body["requests"] = [v.as_dict() for v in requests]
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/bundle/{parent}/operations:batchUpdate", body=body, headers=headers)
+        return BatchUpdateOperationsResponse.from_dict(res)
+
+    def check_enrollments(self, features: List[str]) -> CheckEnrollmentsResponse:
+        """Reports which of the requested features the calling workspace is enrolled in. If the call fails or the
+        method is not available, treat the workspace as not enrolled in any feature.
+
+        :param features: List[str]
+          Names of the features to check, for example ``record_history_auto``. Provide at least 1 and at most
+          100 names. Duplicates are ignored.
+
+        :returns: :class:`CheckEnrollmentsResponse`
+        """
+
+        query = {}
+        if features is not None:
+            query["features"] = [v for v in features]
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", "/api/2.0/bundle/enrollments:check", query=query, headers=headers)
+        return CheckEnrollmentsResponse.from_dict(res)
 
     def complete_version(
         self, name: str, completion_reason: VersionComplete, *, force: Optional[bool] = None
@@ -1547,6 +1726,16 @@ class BundleDeploymentsAPI:
           The set of fields to update. Required; supported paths are ``state``, ``error_message``,
           ``resource_id``, ``status``, and ``dashboard_metadata``. An empty mask or any other path is rejected
           with INVALID_PARAMETER_VALUE.
+
+          The field mask must be a single string, with multiple fields separated by commas (no spaces). The
+          field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
+          ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
+          the entire collection field can be specified. Field names must exactly match the resource field
+          names.
+
+          A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
+          fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
+          API changes in the future.
 
         :returns: :class:`Operation`
         """

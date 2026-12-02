@@ -4,6 +4,14 @@ Bundle Deployments
 These dataclasses are used in the SDK to represent API requests and responses for services in the ``databricks.sdk.service.bundledeployments`` module.
 
 .. py:currentmodule:: databricks.sdk.service.bundledeployments
+.. autoclass:: BatchUpdateOperationsResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: CheckEnrollmentsResponse
+   :members:
+   :undoc-members:
+
 .. autoclass:: DashboardMetadata
    :members:
    :undoc-members:
@@ -224,6 +232,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: StagedOperation
+   :members:
+   :undoc-members:
+
+.. autoclass:: UpdateOperationRequest
    :members:
    :undoc-members:
 
