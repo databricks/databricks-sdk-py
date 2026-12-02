@@ -4034,8 +4034,8 @@ class ServingModelWorkloadType(Enum):
 @dataclass
 class TelemetryConfig:
     enabled_telemetry_features: Optional[List[TelemetryFeature]] = None
-    """The telemetry signals to enable for this endpoint. If empty or omitted, all signals are enabled;
-    otherwise only the listed signals are enabled."""
+    """The telemetry signals to enable for this endpoint. If empty or omitted, all signals except
+    opt-in ones are enabled; otherwise only the listed signals are enabled."""
 
     inference_table_config: Optional[TelemetryInferenceTableConfig] = None
     """Configuration for inference table payload logging, including sampling."""

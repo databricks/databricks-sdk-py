@@ -46,23 +46,26 @@ def _json_default(o: Any) -> Any:
     raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
 
 
+def _parse_host(host: str) -> urllib.parse.ParseResult:
+    # Add a default scheme if it's missing
+    if "://" not in host:
+        host = "https://" + host
+    return urllib.parse.urlparse(host)
+
+
 def _fix_host_if_needed(host: Optional[str]) -> Optional[str]:
     if not host:
         return host
 
-    # Add a default scheme if it's missing
-    if "://" not in host:
-        host = "https://" + host
-
-    o = urllib.parse.urlparse(host)
-    # remove trailing slash
-    path = o.path.rstrip("/")
-    # remove port if 443
+    o = _parse_host(host)
+    # remove the port if it is 443 on https (the default). The port is always the last ":" part of the netloc,
+    # so rsplit keeps IPv6 literals and userinfo intact.
     netloc = o.netloc
-    if o.port == 443:
-        netloc = netloc.split(":")[0]
+    if o.scheme == "https" and o.port == 443:
+        netloc = netloc.rsplit(":", 1)[0]
 
-    return urllib.parse.urlunparse((o.scheme, netloc, path, o.params, o.query, o.fragment))
+    # Keep only the scheme and the host, like the Go SDK: request URLs are built by appending a path to the host.
+    return urllib.parse.urlunparse((o.scheme, netloc, "", "", "", ""))
 
 
 class _BaseClient:

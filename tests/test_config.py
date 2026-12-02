@@ -39,11 +39,128 @@ def test_config_supports_legacy_credentials_provider():
         ("abc.def.ghi/", "https://abc.def.ghi"),
         ("https://abc.def.ghi:443", "https://abc.def.ghi"),
         ("abc.def.ghi:443", "https://abc.def.ghi"),
+        ("https://[::1]:443", "https://[::1]"),
+        ("https://user:pw@abc.def.ghi:443/", "https://user:pw@abc.def.ghi"),
+        ("http://abc.def.ghi:443", "http://abc.def.ghi:443"),
+        ("https://abc.def.ghi/some/path/", "https://abc.def.ghi"),
     ],
 )
 def test_config_host_url_format_check(mocker, host, expected):
     mocker.patch("databricks.sdk.config.Config.init_auth")
     assert Config(host=host).host == expected
+
+
+@pytest.mark.parametrize(
+    "host,workspace_id,want_host,want_workspace_id",
+    [
+        ("https://acme.databricks.net/?o=12345", None, "https://acme.databricks.net", "12345"),
+        ("https://acme.databricks.net/?workspace_id=12345", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net/?workspace_id=5&o=7", None, "https://acme.databricks.net", "7"),
+        ("https://acme.databricks.net/?a=abc", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net/?account_id=abc", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net/?o=12345&a=abc", None, "https://acme.databricks.net", "12345"),
+        ("https://accounts.databricks.net/?a=abc", None, "https://accounts.databricks.net", None),
+        ("https://acme.databricks.net/?o=12345", "99999", "https://acme.databricks.net", "99999"),
+        ("https://acme.databricks.net/?o=notanumber", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net/?w=12345", None, "https://acme.databricks.net", "12345"),
+        (
+            "https://acme.databricks.net/?w=7a99b43c-b46c-432b-b0a7-814217701909",
+            None,
+            "https://acme.databricks.net",
+            "7a99b43c-b46c-432b-b0a7-814217701909",
+        ),
+        ("https://acme.databricks.net/?w=12345&o=99999", None, "https://acme.databricks.net", "12345"),
+        ("https://acme.databricks.net/?o=99999&w=12345", None, "https://acme.databricks.net", "12345"),
+        ("https://acme.databricks.net/?w=12345", "99999", "https://acme.databricks.net", "99999"),
+        ("https://acme.databricks.net?w=1", None, "https://acme.databricks.net", "1"),
+        ("acme.databricks.net/?o=12345", None, "https://acme.databricks.net", "12345"),
+        ("https://acme.databricks.net:443/?o=12345", None, "https://acme.databricks.net", "12345"),
+        ("https://acme.databricks.net/some/path/?o=12345", None, "https://acme.databricks.net", "12345"),
+        ("https://acme.databricks.net/?w=%E2%9C%93", None, "https://acme.databricks.net", "\u2713"),
+        ("https://acme.databricks.net/?w=%20", None, "https://acme.databricks.net", " "),
+        ("https://acme.databricks.net/?w=a%0d%0ab", None, "https://acme.databricks.net", "a\r\nb"),
+        ("https://acme.databricks.net/?w=%20&o=5", None, "https://acme.databricks.net", " "),
+        ("https://acme.databricks.net/?w=&o=5", None, "https://acme.databricks.net", "5"),
+        ("https://acme.databricks.net/?w=&w=7&o=5", None, "https://acme.databricks.net", "5"),
+        ("https://acme.databricks.net/?o=&o=7", None, "https://acme.databricks.net", None),
+        (
+            "https://acme.databricks.net/?o=9223372036854775807",
+            None,
+            "https://acme.databricks.net",
+            "9223372036854775807",
+        ),
+        ("https://acme.databricks.net/?o=99999999999999999999", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net/?o=%2B5", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net/?o=-5", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net/?o=+5", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net/?o=1_000", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net/?o=%D9%A1", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net/#fragment", None, "https://acme.databricks.net", None),
+        ("https://acme.databricks.net", None, "https://acme.databricks.net", None),
+    ],
+)
+def test_config_host_query_sets_workspace_id(mocker, host, workspace_id, want_host, want_workspace_id):
+    mocker.patch("databricks.sdk.config.Config.init_auth")
+    cfg = Config(host=host, workspace_id=workspace_id)
+    assert (cfg.host, cfg.workspace_id, cfg.account_id) == (want_host, want_workspace_id, None)
+
+
+def test_config_host_query_does_not_override_env_workspace_id(monkeypatch, mocker):
+    monkeypatch.setenv("DATABRICKS_WORKSPACE_ID", "99999")
+    mocker.patch("databricks.sdk.config.Config.init_auth")
+    cfg = Config(host="https://acme.databricks.net/?o=12345")
+    assert (cfg.host, cfg.workspace_id) == ("https://acme.databricks.net", "99999")
+
+
+@pytest.mark.parametrize(
+    "profile,want_workspace_id",
+    [
+        ("host = https://acme.databricks.net/?o=111\n", "111"),
+        ("host = https://acme.databricks.net/?o=111\nworkspace_id = 222\n", "222"),
+    ],
+)
+def test_config_host_query_in_config_file(tmp_path, mocker, profile, want_workspace_id):
+    mocker.patch("databricks.sdk.config.Config.init_auth")
+    cfg_file = tmp_path / ".databrickscfg"
+    cfg_file.write_text("[p]\n" + profile)
+    cfg = Config(config_file=str(cfg_file), profile="p")
+    assert (cfg.host, cfg.workspace_id) == ("https://acme.databricks.net", want_workspace_id)
+
+
+@pytest.mark.parametrize(
+    "metadata,want_workspace_id",
+    [
+        ({"oidc_endpoint": "https://acme.databricks.net/oidc", "workspace_id": "555"}, "555"),
+        ({"oidc_endpoint": "https://acme.databricks.net/oidc"}, "123"),
+    ],
+)
+def test_config_host_metadata_takes_precedence_over_host_query(mocker, metadata, want_workspace_id):
+    mocker.patch("databricks.sdk.config.Config.init_auth")
+    get_host_metadata = mocker.patch(
+        "databricks.sdk.config.get_host_metadata", return_value=oauth.HostMetadata.from_dict(metadata)
+    )
+    cfg = Config(host="https://acme.databricks.net/?o=123")
+    assert get_host_metadata.call_args.args[0] == "https://acme.databricks.net"
+    assert (cfg.host, cfg.workspace_id) == ("https://acme.databricks.net", want_workspace_id)
+
+
+def test_oidc_endpoint_getters_do_not_change_ids(mocker):
+    mocker.patch("databricks.sdk.config.Config.init_auth")
+    cfg = Config(host="https://acme.databricks.net")
+    cfg.host = "https://acme.databricks.net/?o=1&a=abc"
+    mocker.patch("databricks.sdk.config.get_endpoints_from_url")
+    cfg.databricks_oidc_endpoints
+    assert cfg.workspace_id is None
+    assert cfg.account_id is None
+
+
+def test_oauth_helpers_strip_query_and_fragment_from_host(requests_mock):
+    requests_mock.get(
+        "https://acme.databricks.net/.well-known/databricks-config",
+        json={"oidc_endpoint": "https://acme.databricks.net/oidc"},
+    )
+    oauth.get_host_metadata("https://acme.databricks.net/?o=123#frag")
+    assert requests_mock.last_request.url == "https://acme.databricks.net/.well-known/databricks-config"
 
 
 def test_oidc_token_filepath_env_alias(monkeypatch, mocker):
@@ -470,6 +587,17 @@ def test_workspace_id_header_on_unified_host(requests_mock):
     assert requests_mock.last_request.headers.get("X-Databricks-Workspace-Id") == "test-workspace-123"
 
 
+@pytest.mark.parametrize("query", ["?o=123", "?w=123"])
+def test_workspace_id_from_host_query_on_unified_host(requests_mock, query):
+    requests_mock.get("https://unified.databricks.com/api/2.0/preview/scim/v2/Me", json={"userName": "u"})
+
+    workspace_client = WorkspaceClient(host=f"https://unified.databricks.com/{query}", token="test-token")
+    workspace_client.current_user.me()
+
+    assert requests_mock.last_request.url == "https://unified.databricks.com/api/2.0/preview/scim/v2/Me"
+    assert requests_mock.last_request.headers.get("X-Databricks-Workspace-Id") == "123"
+
+
 def test_not_workspace_id_header_on_unified_host_on_account_endpoint(requests_mock):
     """Test that X-Databricks-Workspace-Id header is added for workspace clients on unified hosts."""
 
@@ -512,6 +640,68 @@ def test_get_workspace_id_reads_org_id_response_header_when_config_missing_works
     )
 
     workspace_client = WorkspaceClient(config=config)
+    assert workspace_client.get_workspace_id() == 7474644166319138
+    assert "X-Databricks-Workspace-Id" not in requests_mock.last_request.headers
+
+
+def test_get_workspace_id_returns_numeric_host_query_id_without_request(requests_mock):
+    workspace_client = WorkspaceClient(host="https://unified.databricks.com/?w=123", token="test-token")
+    assert workspace_client.get_workspace_id() == 123
+    assert not requests_mock.called
+
+
+def test_get_workspace_id_resolves_non_numeric_host_query_id(requests_mock):
+    requests_mock.get(
+        "https://unified.databricks.com/api/2.0/preview/scim/v2/Me",
+        json={},
+        headers={"X-Databricks-Org-Id": "7474644166319138"},
+    )
+    workspace_uuid = "7a99b43c-b46c-432b-b0a7-814217701909"
+
+    workspace_client = WorkspaceClient(host=f"https://unified.databricks.com/?w={workspace_uuid}", token="test-token")
+    assert workspace_client.get_workspace_id() == 7474644166319138
+    assert requests_mock.last_request.headers.get("X-Databricks-Workspace-Id") == workspace_uuid
+
+
+def test_get_workspace_id_caches_resolved_id(requests_mock):
+    requests_mock.get(
+        "https://unified.databricks.com/api/2.0/preview/scim/v2/Me",
+        json={},
+        headers={"X-Databricks-Org-Id": "7474644166319138"},
+    )
+    workspace_client = WorkspaceClient(host="https://unified.databricks.com/?w=abc", token="test-token")
+    assert workspace_client.get_workspace_id() == 7474644166319138
+    assert workspace_client.get_workspace_id() == 7474644166319138
+    assert requests_mock.call_count == 1
+
+
+def test_get_workspace_id_resolves_again_when_config_workspace_id_changes(requests_mock):
+    requests_mock.get(
+        "https://unified.databricks.com/api/2.0/preview/scim/v2/Me",
+        [
+            {"json": {}, "headers": {"X-Databricks-Org-Id": "111"}},
+            {"json": {}, "headers": {"X-Databricks-Org-Id": "222"}},
+        ],
+    )
+    workspace_client = WorkspaceClient(host="https://unified.databricks.com/?w=abc", token="test-token")
+    assert workspace_client.get_workspace_id() == 111
+
+    workspace_client.config.workspace_id = "def"
+    assert workspace_client.get_workspace_id() == 222
+    assert requests_mock.last_request.headers.get("X-Databricks-Workspace-Id") == "def"
+
+    workspace_client.config.workspace_id = "333"
+    assert workspace_client.get_workspace_id() == 333
+    assert requests_mock.call_count == 2
+
+
+def test_get_workspace_id_does_not_send_none_sentinel_as_header(requests_mock):
+    requests_mock.get(
+        "https://unified.databricks.com/api/2.0/preview/scim/v2/Me",
+        json={},
+        headers={"X-Databricks-Org-Id": "7474644166319138"},
+    )
+    workspace_client = WorkspaceClient(host="https://unified.databricks.com", workspace_id="none", token="test-token")
     assert workspace_client.get_workspace_id() == 7474644166319138
     assert "X-Databricks-Workspace-Id" not in requests_mock.last_request.headers
 
