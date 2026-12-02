@@ -524,6 +524,105 @@ def test_oidc_supplier_sends_group(requests_mock):
     assert token_form["assume_group"] == ["group-id"]
 
 
+def test_oidc_supplier_reuses_cached_token(requests_mock):
+    """Verifies supplier-based OIDC (github-oidc, azure-devops-oidc) exchanges
+    the ID token once and reuses the cached Databricks token across requests,
+    instead of fetching a fresh ID token and exchanging it on every request."""
+    token_endpoint = "https://workspace.cloud.databricks.com/oidc/v1/token"
+    token_request = requests_mock.post(
+        token_endpoint,
+        json={"access_token": "token", "token_type": "Bearer", "expires_in": 3600},
+    )
+    supplier_calls = []
+
+    def get_oidc_token(audience):
+        supplier_calls.append(audience)
+        return f"id-token-{len(supplier_calls)}"
+
+    supplier = Mock()
+    supplier.get_oidc_token.side_effect = get_oidc_token
+    cfg = Mock(
+        group_id="group-id",
+        token_audience="audience",
+        client_id="client-id",
+        host="https://workspace.cloud.databricks.com",
+        account_id=None,
+        databricks_oidc_endpoints=oauth.OidcEndpoints("unused", token_endpoint),
+        disable_async_token_refresh=True,
+        authorization_details="auth-details",
+    )
+    cfg.get_scopes_as_string.return_value = "all-apis"
+
+    provider = credentials_provider._oidc_credentials_provider(cfg, lambda: supplier, "test OIDC")
+    for _ in range(3):
+        assert provider() == {"Authorization": "Bearer token"}
+
+    # A single token exchange serves all three requests. The supplier is
+    # called once to validate the strategy and once for that exchange; later
+    # requests reuse the cached token without touching the supplier.
+    assert token_request.call_count == 1
+    assert supplier_calls == ["audience", "audience"]
+    token_form = parse_qs(token_request.last_request.text)
+    assert token_form["subject_token"] == ["id-token-2"]
+    assert token_form["assume_group"] == ["group-id"]
+    assert token_form["authorization_details"] == ["auth-details"]
+
+
+def test_oidc_supplier_refresh_fetches_fresh_id_token(requests_mock):
+    """Verifies that when the cached Databricks token expires, the refresh
+    fetches a fresh ID token from the supplier instead of reusing the
+    original one."""
+    token_endpoint = "https://workspace.cloud.databricks.com/oidc/v1/token"
+    token_request = requests_mock.post(
+        token_endpoint,
+        json={"access_token": "expired-token", "token_type": "Bearer", "expires_in": -1},
+    )
+    supplier_calls = []
+
+    def get_oidc_token(audience):
+        supplier_calls.append(audience)
+        return f"id-token-{len(supplier_calls)}"
+
+    supplier = Mock()
+    supplier.get_oidc_token.side_effect = get_oidc_token
+    cfg = Mock(
+        group_id=None,
+        token_audience="audience",
+        client_id="client-id",
+        host="https://workspace.cloud.databricks.com",
+        account_id=None,
+        databricks_oidc_endpoints=oauth.OidcEndpoints("unused", token_endpoint),
+        disable_async_token_refresh=True,
+        authorization_details=None,
+    )
+    cfg.get_scopes_as_string.return_value = "all-apis"
+
+    provider = credentials_provider._oidc_credentials_provider(cfg, lambda: supplier, "test OIDC")
+    provider()
+    provider()
+
+    assert token_request.call_count == 2
+    subject_tokens = [parse_qs(request.text)["subject_token"][0] for request in token_request.request_history]
+    assert subject_tokens == ["id-token-2", "id-token-3"]
+
+
+def test_oidc_supplier_no_token_returns_none():
+    """Verifies supplier-based OIDC still declines (returns None) when the
+    supplier has no token, so default auth discovery can fall through to
+    other strategies."""
+    token_endpoint = "https://workspace.cloud.databricks.com/oidc/v1/token"
+    supplier = Mock()
+    supplier.get_oidc_token.return_value = None
+    cfg = Mock(
+        token_audience="audience",
+        databricks_oidc_endpoints=oauth.OidcEndpoints("unused", token_endpoint),
+    )
+
+    provider = credentials_provider._oidc_credentials_provider(cfg, lambda: supplier, "test OIDC")
+
+    assert provider is None
+
+
 @pytest.mark.parametrize(
     "provider",
     [
