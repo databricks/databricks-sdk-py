@@ -457,6 +457,7 @@ def oidc_credentials_provider(cfg, id_token_source: oidc.IdTokenSource) -> Optio
         disable_async=cfg.disable_async_token_refresh,
         scopes=cfg.get_scopes_as_string(),
         group_id=cfg.group_id,
+        authorization_details=cfg.authorization_details,
     )
 
     def refreshed_headers() -> Dict[str, str]:
@@ -467,6 +468,24 @@ def oidc_credentials_provider(cfg, id_token_source: oidc.IdTokenSource) -> Optio
         return token_source.token()
 
     return OAuthCredentialsProvider(refreshed_headers, token)
+
+
+class _SupplierIdTokenSource(oidc.IdTokenSource):
+    """Adapts an OIDC token supplier (GitHub Actions, Azure DevOps) to the
+    IdTokenSource interface, so supplier-based strategies exchange ID tokens
+    through DatabricksOidcTokenSource and reuse its cached Databricks token
+    instead of minting a fresh one for every API request."""
+
+    def __init__(self, supplier: Any, audience: str, provider_name: str):
+        self._supplier = supplier
+        self._audience = audience
+        self._provider_name = provider_name
+
+    def id_token(self) -> oidc.IdToken:
+        jwt = self._supplier.get_oidc_token(self._audience)
+        if not jwt:
+            raise ValueError(f"Cannot get {self._provider_name} token")
+        return oidc.IdToken(jwt=jwt)
 
 
 def _oidc_credentials_provider(
@@ -495,47 +514,20 @@ def _oidc_credentials_provider(
     if audience is None:
         audience = cfg.databricks_oidc_endpoints.token_endpoint
 
-    # Try to get an OIDC token. If no supplier returns a token, we cannot use this authentication mode.
-    id_token = supplier.get_oidc_token(audience)
-    if not id_token:
+    # Exchange ID tokens through DatabricksOidcTokenSource, which caches the
+    # exchanged Databricks token and only fetches a fresh ID token when that
+    # token is stale or expired. Building a new oauth.ClientCredentials per
+    # request (the previous implementation) discarded the cache, so every API
+    # request fetched a fresh ID token and performed a fresh token exchange.
+    # oidc_credentials_provider validates the ID token source and returns None
+    # when no token is available, preserving the previous fallback behavior.
+    provider = oidc_credentials_provider(cfg, _SupplierIdTokenSource(supplier, audience, provider_name))
+    if provider is None:
         logger.debug(f"{provider_name}: no token available, skipping authentication method")
         return None
 
     logger.info(f"Configured {provider_name} authentication")
-
-    def token_source_for(audience: str) -> oauth.TokenSource:
-        id_token = supplier.get_oidc_token(audience)
-        if not id_token:
-            # Should not happen, since we checked it above.
-            raise Exception(f"Cannot get {provider_name} token")
-
-        endpoint_params = {
-            "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
-            "subject_token": id_token,
-            "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
-        }
-        if cfg.group_id:
-            endpoint_params["assume_group"] = cfg.group_id
-
-        return oauth.ClientCredentials(
-            client_id=cfg.client_id,
-            client_secret="",  # we have no (rotatable) secrets in OIDC flow
-            token_url=cfg.databricks_oidc_endpoints.token_endpoint,
-            endpoint_params=endpoint_params,
-            scopes=cfg.get_scopes_as_string(),
-            use_params=True,
-            disable_async=cfg.disable_async_token_refresh,
-            authorization_details=cfg.authorization_details,
-        )
-
-    def refreshed_headers() -> Dict[str, str]:
-        token = token_source_for(audience).token()
-        return {"Authorization": f"{token.token_type} {token.access_token}"}
-
-    def token() -> oauth.Token:
-        return token_source_for(audience).token()
-
-    return OAuthCredentialsProvider(refreshed_headers, token)
+    return provider
 
 
 @oauth_credentials_strategy("github-oidc", ["host", "client_id"], supports_group=True)
