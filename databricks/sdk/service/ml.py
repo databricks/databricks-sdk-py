@@ -3296,9 +3296,14 @@ class FirstDistinctFunction:
     n: int
     """The number of distinct values to return."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the FirstDistinctFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -3308,6 +3313,8 @@ class FirstDistinctFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the FirstDistinctFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -3317,7 +3324,7 @@ class FirstDistinctFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> FirstDistinctFunction:
         """Deserializes the FirstDistinctFunction from a dictionary."""
-        return cls(input=d.get("input", None), n=_int64(d, "n"))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None), n=_int64(d, "n"))
 
 
 @dataclass
@@ -3327,9 +3334,14 @@ class FirstFunction:
     input: str
     """The input column from which the first value is returned."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the FirstFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         return body
@@ -3337,6 +3349,8 @@ class FirstFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the FirstFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         return body
@@ -3344,7 +3358,7 @@ class FirstFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> FirstFunction:
         """Deserializes the FirstFunction from a dictionary."""
-        return cls(input=d.get("input", None))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None))
 
 
 @dataclass
@@ -3357,9 +3371,14 @@ class FirstNFunction:
     n: int
     """The number of values to return."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the FirstNFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -3369,6 +3388,8 @@ class FirstNFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the FirstNFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -3378,7 +3399,7 @@ class FirstNFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> FirstNFunction:
         """Deserializes the FirstNFunction from a dictionary."""
-        return cls(input=d.get("input", None), n=_int64(d, "n"))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None), n=_int64(d, "n"))
 
 
 @dataclass
@@ -4922,9 +4943,14 @@ class LastDistinctFunction:
     n: int
     """The number of distinct values to return."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the LastDistinctFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -4934,6 +4960,8 @@ class LastDistinctFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the LastDistinctFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -4943,7 +4971,7 @@ class LastDistinctFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> LastDistinctFunction:
         """Deserializes the LastDistinctFunction from a dictionary."""
-        return cls(input=d.get("input", None), n=_int64(d, "n"))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None), n=_int64(d, "n"))
 
 
 @dataclass
@@ -4953,9 +4981,14 @@ class LastFunction:
     input: str
     """The input column from which the last value is returned."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the LastFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         return body
@@ -4963,6 +4996,8 @@ class LastFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the LastFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         return body
@@ -4970,7 +5005,7 @@ class LastFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> LastFunction:
         """Deserializes the LastFunction from a dictionary."""
-        return cls(input=d.get("input", None))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None))
 
 
 @dataclass
@@ -4983,9 +5018,14 @@ class LastNFunction:
     n: int
     """The number of values to return."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the LastNFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -4995,6 +5035,8 @@ class LastNFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the LastNFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -5004,7 +5046,7 @@ class LastNFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> LastNFunction:
         """Deserializes the LastNFunction from a dictionary."""
-        return cls(input=d.get("input", None), n=_int64(d, "n"))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None), n=_int64(d, "n"))
 
 
 @dataclass
@@ -5601,8 +5643,7 @@ class LogParamResponse:
 
 @dataclass
 class LoggedModel:
-    """A logged model message includes logged model attributes, tags, registration info, params, and
-    linked run metrics."""
+    """A logged model message includes logged model attributes, tags, params, and linked run metrics."""
 
     data: Optional[LoggedModelData] = None
     """The params and metrics attached to the logged model."""
@@ -5672,7 +5713,7 @@ class LoggedModelData:
 
 @dataclass
 class LoggedModelInfo:
-    """A LoggedModelInfo includes logged model attributes, tags, and registration info."""
+    """A LoggedModelInfo includes logged model attributes and tags."""
 
     artifact_uri: Optional[str] = None
     """The URI of the directory where model artifacts are stored."""
@@ -5919,18 +5960,6 @@ class MaterializationFailureNotification:
     email_addresses: Optional[List[str]] = None
     """Email addresses to notify."""
 
-    final_attempt_only: Optional[bool] = None
-    """If true, notify only when the final attempt of a run fails. If false or unset, notify on every
-    failed attempt, including attempts that will be retried.
-    
-    Batch materialization does not retry failures that need a fix on your side, such as missing
-    permissions or invalid configuration, so the first attempt is the final one. Other batch
-    failures are retried up to twice.
-    
-    Streaming materialization restarts a failed update indefinitely unless the error cannot be
-    retried. With this set, a streaming materialized feature notifies only on errors that cannot be
-    retried, and never on failures that are restarted."""
-
     def as_dict(self) -> dict:
         """Serializes the MaterializationFailureNotification into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -5938,8 +5967,6 @@ class MaterializationFailureNotification:
             body["destination_ids"] = [v for v in self.destination_ids]
         if self.email_addresses:
             body["email_addresses"] = [v for v in self.email_addresses]
-        if self.final_attempt_only is not None:
-            body["final_attempt_only"] = self.final_attempt_only
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -5949,18 +5976,12 @@ class MaterializationFailureNotification:
             body["destination_ids"] = self.destination_ids
         if self.email_addresses:
             body["email_addresses"] = self.email_addresses
-        if self.final_attempt_only is not None:
-            body["final_attempt_only"] = self.final_attempt_only
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> MaterializationFailureNotification:
         """Deserializes the MaterializationFailureNotification from a dictionary."""
-        return cls(
-            destination_ids=d.get("destination_ids", None),
-            email_addresses=d.get("email_addresses", None),
-            final_attempt_only=d.get("final_attempt_only", None),
-        )
+        return cls(destination_ids=d.get("destination_ids", None), email_addresses=d.get("email_addresses", None))
 
 
 @dataclass
@@ -5968,7 +5989,7 @@ class MaterializationNotifications:
     """Notifications for the jobs and pipelines that materialize features, one field per trigger."""
 
     on_failure: Optional[MaterializationFailureNotification] = None
-    """Who to notify when a run fails, and on which attempts."""
+    """Who to notify when a run fails."""
 
     on_success: Optional[MaterializationSuccessNotification] = None
     """Who to notify when a run succeeds."""
@@ -6224,8 +6245,9 @@ class MaterializationSetOperationMetadataState(Enum):
 
 @dataclass
 class MaterializationSetTriggerProgress:
-    """Progress and outcomes of the runs requested by ``TriggerMaterializationSet``. Entries remain
-    available after the operation finishes.
+    """Progress and outcomes of the runs requested by ``TriggerMaterializationSet``. Run outcomes are
+    read from Jobs, including after the operation finishes. If Jobs no longer provides a run's
+    status, reading the operation returns a status-read error.
 
     Once all requested runs have finished, the operation fails if any run failed. Otherwise, it is
     cancelled if any run was cancelled, and succeeds if all runs succeeded."""
@@ -9022,10 +9044,10 @@ class SawtoothWindow:
     """Delay is not currently supported for Sawtooth windows."""
 
     window_duration: Optional[Duration] = None
-    """The duration of the window. Must be positive and span more than two days when set, so that both
-    the batch (N-1 day) and stale-path (N-2 day) partial aggregates are well defined. The duration
-    need not be a whole number of days (e.g. 3 days 15 minutes is allowed). Absent means lifetime
-    (aggregate over the entity's entire history)."""
+    """The duration of the window. Must be positive and span more than twice the step (two days at the
+    default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day) partial
+    aggregates are well defined. The duration need not be a whole number of days (e.g. 3 days 15
+    minutes is allowed). Absent means lifetime (aggregate over the entity's entire history)."""
 
     def as_dict(self) -> dict:
         """Serializes the SawtoothWindow into a dictionary suitable for use as a JSON request body."""
@@ -11928,7 +11950,7 @@ class ExperimentsAPI:
     def log_logged_model_params(self, model_id: str, *, params: Optional[List[LoggedModelParameter]] = None):
         """Logs params for a logged model. A param is a key-value pair (string key, string value). Examples
         include hyperparameters used for ML model training. A param can be logged only once for a logged
-        model, and attempting to overwrite an existing param with a different value will result in an error
+        model, and attempting to overwrite an existing param with a different value will result in an error.
 
         :param model_id: str
           The ID of the logged model to log params for.
@@ -13570,7 +13592,8 @@ class FeatureEngineeringAPI:
         :param request_id: str (optional)
           Idempotency token in UUID format. Reusing it returns the original operation without starting
           additional runs, even if the request differs or the operation has finished. If omitted, each request
-          triggers independently.
+          triggers independently. Supply a token to recover an uncertain submission by retrying with the same
+          request_id; requests without one cannot resume it.
 
         :returns: :class:`Operation`
         """

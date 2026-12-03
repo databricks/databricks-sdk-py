@@ -102,29 +102,52 @@ class Command:
 
 @dataclass
 class ComputeSpec:
+    cpu: Optional[float] = None
+    """Requested vCPUs, for example 8. If this is unset and memory_mib is set, the sandbox gets one
+    vCPU per 4096 MiB. Currently, CPU must be a whole number and CPU and memory must match a
+    supported regional configuration at this ratio. Supported only for Lakebox MicroVM sandboxes.
+    Cannot be combined with sandbox_size. Both fields are create-only. Reads return both resolved
+    values for explicitly sized sandboxes."""
+
     inactivity_timeout: Optional[Duration] = None
     """Idle time after which the sandbox is automatically stopped. Unset or 0 disables inactivity
     auto-stop. Negative values are rejected. Can be changed on an existing sandbox with
     UpdateSandbox."""
 
+    memory_mib: Optional[int] = None
+    """Requested memory in MiB. If this is unset and cpu is set, the sandbox gets 4096 MiB per vCPU.
+    The same restrictions apply as for cpu."""
+
     def as_dict(self) -> dict:
         """Serializes the ComputeSpec into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.cpu is not None:
+            body["cpu"] = self.cpu
         if self.inactivity_timeout is not None:
             body["inactivity_timeout"] = self.inactivity_timeout.ToJsonString()
+        if self.memory_mib is not None:
+            body["memory_mib"] = self.memory_mib
         return body
 
     def as_shallow_dict(self) -> dict:
         """Serializes the ComputeSpec into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.cpu is not None:
+            body["cpu"] = self.cpu
         if self.inactivity_timeout is not None:
             body["inactivity_timeout"] = self.inactivity_timeout
+        if self.memory_mib is not None:
+            body["memory_mib"] = self.memory_mib
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> ComputeSpec:
         """Deserializes the ComputeSpec from a dictionary."""
-        return cls(inactivity_timeout=_duration(d, "inactivity_timeout"))
+        return cls(
+            cpu=d.get("cpu", None),
+            inactivity_timeout=_duration(d, "inactivity_timeout"),
+            memory_mib=d.get("memory_mib", None),
+        )
 
 
 @dataclass
@@ -751,6 +774,9 @@ class SandboxSpec:
     network: Optional[NetworkSpec] = None
     """Network configuration requested for the sandbox."""
 
+    storage: Optional[StorageSpec] = None
+    """Persistence configuration requested for the sandbox at creation time."""
+
     def as_dict(self) -> dict:
         """Serializes the SandboxSpec into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -760,6 +786,8 @@ class SandboxSpec:
             body["environment"] = self.environment.as_dict()
         if self.network:
             body["network"] = self.network.as_dict()
+        if self.storage:
+            body["storage"] = self.storage.as_dict()
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -771,6 +799,8 @@ class SandboxSpec:
             body["environment"] = self.environment
         if self.network:
             body["network"] = self.network
+        if self.storage:
+            body["storage"] = self.storage
         return body
 
     @classmethod
@@ -780,6 +810,7 @@ class SandboxSpec:
             compute=_from_dict(d, "compute", ComputeSpec),
             environment=_from_dict(d, "environment", EnvironmentSpec),
             network=_from_dict(d, "network", NetworkSpec),
+            storage=_from_dict(d, "storage", StorageSpec),
         )
 
 
@@ -826,6 +857,36 @@ class SandboxStatus:
     def from_dict(cls, d: Dict[str, Any]) -> SandboxStatus:
         """Deserializes the SandboxStatus from a dictionary."""
         return cls(state=_enum(d, "state", SandboxState))
+
+
+@dataclass
+class StorageSpec:
+    """Storage configuration for the sandbox."""
+
+    persistence_enabled: Optional[bool] = None
+    """Whether sandbox files persist across stop and start. If omitted, the service selects a default
+    for the workspace and sandbox creator. This setting is fixed when the sandbox is created. When
+    false, no persistent volume is allocated, and StopSandbox and StartSandbox are unavailable. Use
+    CreateSandbox and DeleteSandbox for these sandboxes."""
+
+    def as_dict(self) -> dict:
+        """Serializes the StorageSpec into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.persistence_enabled is not None:
+            body["persistence_enabled"] = self.persistence_enabled
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the StorageSpec into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.persistence_enabled is not None:
+            body["persistence_enabled"] = self.persistence_enabled
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> StorageSpec:
+        """Deserializes the StorageSpec from a dictionary."""
+        return cls(persistence_enabled=d.get("persistence_enabled", None))
 
 
 class SandboxAPI:

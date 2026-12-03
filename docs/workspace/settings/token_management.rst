@@ -46,6 +46,7 @@
         :param lifetime_seconds: int (optional)
           The number of seconds before the token expires.
         :param scopes: List[str] (optional)
+          Optional scopes of the token.
 
         :returns: :class:`CreateOboTokenResponse`
         

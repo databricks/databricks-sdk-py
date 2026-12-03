@@ -39,6 +39,18 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: AsanaConfig
+   :members:
+   :undoc-members:
+
+.. autoclass:: AsanaRuleTriggerTarget
+   :members:
+   :undoc-members:
+
+.. autoclass:: AsanaTaskCreationTarget
+   :members:
+   :undoc-members:
+
 .. autoclass:: AutomaticClusterUpdateSetting
    :members:
    :undoc-members:
@@ -460,6 +472,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    The kind of destination that notifications are sent to.
 
+   .. py:attribute:: ASANA
+      :value: "ASANA"
+
    .. py:attribute:: DATABRICKS_APP_SLACK
       :value: "DATABRICKS_APP_SLACK"
 
@@ -474,6 +489,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: PAGERDUTY
       :value: "PAGERDUTY"
+
+   .. py:attribute:: SERVICE_NOW
+      :value: "SERVICE_NOW"
 
    .. py:attribute:: SLACK
       :value: "SLACK"
@@ -918,6 +936,20 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: RevokeTokenResponse
    :members:
    :undoc-members:
+
+.. autoclass:: ServiceNowConfig
+   :members:
+   :undoc-members:
+
+.. py:class:: ServiceNowTableScope
+
+   Scope of the ServiceNow table that a ServiceNow destination posts records to.
+
+   .. py:attribute:: SERVICE_NOW_TABLE_SCOPE_APPLICATION
+      :value: "SERVICE_NOW_TABLE_SCOPE_APPLICATION"
+
+   .. py:attribute:: SERVICE_NOW_TABLE_SCOPE_GLOBAL
+      :value: "SERVICE_NOW_TABLE_SCOPE_GLOBAL"
 
 .. autoclass:: SlackConfig
    :members:

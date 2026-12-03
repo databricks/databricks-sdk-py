@@ -1255,6 +1255,7 @@ class AppPermission:
 class AppPermissionLevel(Enum):
     """Permission level"""
 
+    CAN_BUILD = "CAN_BUILD"
     CAN_MANAGE = "CAN_MANAGE"
     CAN_USE = "CAN_USE"
 
@@ -1921,7 +1922,9 @@ class AppThumbnail:
     """The thumbnail for an app."""
 
     thumbnail: Optional[str] = None
-    """The thumbnail image bytes."""
+    """The thumbnail image file, such as a PNG or JPEG image. In JSON the bytes are base64-encoded. An
+    update request must include a non-empty image. The service stores the image as a PNG of at most
+    320x180 pixels and crops an image that is not 16:9, so use a 16:9 image."""
 
     def as_dict(self) -> dict:
         """Serializes the AppThumbnail into a dictionary suitable for use as a JSON request body."""
@@ -2920,6 +2923,13 @@ class Space:
     service_principal_name: Optional[str] = None
     """Display name of the app space's service principal."""
 
+    sharing_policy: Optional[SpaceSharingPolicy] = None
+    """Decides what the creator of an app in this space is granted on it. Set only at space creation."""
+
+    space_type: Optional[SpaceType] = None
+    """The kind of app space. A default space is available to every workspace user and can't be updated
+    or deleted."""
+
     status: Optional[SpaceStatus] = None
     """The status of the app space."""
 
@@ -2963,6 +2973,10 @@ class Space:
             body["service_principal_id"] = self.service_principal_id
         if self.service_principal_name is not None:
             body["service_principal_name"] = self.service_principal_name
+        if self.sharing_policy is not None:
+            body["sharing_policy"] = self.sharing_policy.value
+        if self.space_type is not None:
+            body["space_type"] = self.space_type.value
         if self.status:
             body["status"] = self.status.as_dict()
         if self.update_time is not None:
@@ -3002,6 +3016,10 @@ class Space:
             body["service_principal_id"] = self.service_principal_id
         if self.service_principal_name is not None:
             body["service_principal_name"] = self.service_principal_name
+        if self.sharing_policy is not None:
+            body["sharing_policy"] = self.sharing_policy
+        if self.space_type is not None:
+            body["space_type"] = self.space_type
         if self.status:
             body["status"] = self.status
         if self.update_time is not None:
@@ -3030,12 +3048,18 @@ class Space:
             service_principal_client_id=d.get("service_principal_client_id", None),
             service_principal_id=_int64(d, "service_principal_id"),
             service_principal_name=d.get("service_principal_name", None),
+            sharing_policy=_enum(d, "sharing_policy", SpaceSharingPolicy),
+            space_type=_enum(d, "space_type", SpaceType),
             status=_from_dict(d, "status", SpaceStatus),
             update_time=_timestamp(d, "update_time"),
             updater=d.get("updater", None),
             usage_policy_id=d.get("usage_policy_id", None),
             user_api_scopes=d.get("user_api_scopes", None),
         )
+
+
+class SpaceSharingPolicy(Enum):
+    CREATOR_CANNOT_SHARE = "CREATOR_CANNOT_SHARE"
 
 
 @dataclass
@@ -3077,6 +3101,13 @@ class SpaceStatusSpaceState(Enum):
     SPACE_DELETING = "SPACE_DELETING"
     SPACE_ERROR = "SPACE_ERROR"
     SPACE_UPDATING = "SPACE_UPDATING"
+
+
+class SpaceType(Enum):
+    """The kind of app space."""
+
+    SPACE_TYPE_DEFAULT = "SPACE_TYPE_DEFAULT"
+    SPACE_TYPE_STANDARD = "SPACE_TYPE_STANDARD"
 
 
 @dataclass
@@ -3450,7 +3481,9 @@ class AppsAPI:
         :param update_mask: str
           Comma-separated names of the ``app`` fields to update, such as ``description`` or ``resources``. A
           field named in the mask but absent from ``app`` is cleared, except ``compute_size``, which resets to
-          ``MEDIUM``. Sent in the request body together with ``app``.
+          ``MEDIUM``. Sent in the request body together with ``app``. A ``*`` mask does not include
+          ``custom_domains``; name it to set or clear them. Apps in a space can only update ``description``
+          and ``resources``.
 
           The field mask must be a single string, with multiple fields separated by commas (no spaces). The
           field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
@@ -3513,7 +3546,7 @@ class AppsAPI:
         return App.from_dict(res)
 
     def delete_app_thumbnail(self, name: str):
-        """Deletes the thumbnail for an app.
+        """Deletes the thumbnail for an app. Requires the CAN MANAGE permission on the app.
 
         :param name: str
           The name of the app.
@@ -4044,7 +4077,8 @@ class AppsAPI:
         return AppDeploymentScanFinding.from_dict(res)
 
     def update_app_thumbnail(self, name: str, *, app_thumbnail: Optional[AppThumbnail] = None) -> AppThumbnail:
-        """Updates the thumbnail for an app.
+        """Sets or replaces the thumbnail for an app. Requires the CAN MANAGE permission on the app. The response
+        is an empty object and does not include the stored image.
 
         :param name: str
           The name of the app.
