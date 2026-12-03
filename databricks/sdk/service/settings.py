@@ -309,6 +309,127 @@ class AibiDashboardEmbeddingApprovedDomainsSetting:
 
 
 @dataclass
+class AsanaConfig:
+    """Configures an Asana destination. Each notification either creates a task in a project or runs an
+    Asana rule. Databricks authenticates with an Asana personal access token, so the token's user
+    needs access to the project, rule and task."""
+
+    personal_access_token: Optional[str] = None
+    """[Input-Only] Asana personal access token used to authenticate notifications. Use a token from a
+    dedicated Asana user that can access only the target project, rule and task."""
+
+    personal_access_token_set: Optional[bool] = None
+    """[Output-Only] Whether personal access token is set."""
+
+    rule_trigger: Optional[AsanaRuleTriggerTarget] = None
+    """Runs an existing Asana rule for each notification."""
+
+    task_creation: Optional[AsanaTaskCreationTarget] = None
+    """Creates a task in an Asana project for each notification."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AsanaConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.personal_access_token is not None:
+            body["personal_access_token"] = self.personal_access_token
+        if self.personal_access_token_set is not None:
+            body["personal_access_token_set"] = self.personal_access_token_set
+        if self.rule_trigger:
+            body["rule_trigger"] = self.rule_trigger.as_dict()
+        if self.task_creation:
+            body["task_creation"] = self.task_creation.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AsanaConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.personal_access_token is not None:
+            body["personal_access_token"] = self.personal_access_token
+        if self.personal_access_token_set is not None:
+            body["personal_access_token_set"] = self.personal_access_token_set
+        if self.rule_trigger:
+            body["rule_trigger"] = self.rule_trigger
+        if self.task_creation:
+            body["task_creation"] = self.task_creation
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AsanaConfig:
+        """Deserializes the AsanaConfig from a dictionary."""
+        return cls(
+            personal_access_token=d.get("personal_access_token", None),
+            personal_access_token_set=d.get("personal_access_token_set", None),
+            rule_trigger=_from_dict(d, "rule_trigger", AsanaRuleTriggerTarget),
+            task_creation=_from_dict(d, "task_creation", AsanaTaskCreationTarget),
+        )
+
+
+@dataclass
+class AsanaRuleTriggerTarget:
+    """Asana rule that an Asana destination runs for each notification. The rule must have an incoming
+    web request trigger. Retries can run the rule again, so its actions should handle repeated
+    notifications."""
+
+    anchor_task_gid: Optional[str] = None
+    """Numeric ID of an existing task that the rule runs against. Asana requires one even when the
+    rule's actions don't use it."""
+
+    rule_trigger_gid: Optional[str] = None
+    """Numeric ID of the rule's incoming web request trigger."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AsanaRuleTriggerTarget into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.anchor_task_gid is not None:
+            body["anchor_task_gid"] = self.anchor_task_gid
+        if self.rule_trigger_gid is not None:
+            body["rule_trigger_gid"] = self.rule_trigger_gid
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AsanaRuleTriggerTarget into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.anchor_task_gid is not None:
+            body["anchor_task_gid"] = self.anchor_task_gid
+        if self.rule_trigger_gid is not None:
+            body["rule_trigger_gid"] = self.rule_trigger_gid
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AsanaRuleTriggerTarget:
+        """Deserializes the AsanaRuleTriggerTarget from a dictionary."""
+        return cls(anchor_task_gid=d.get("anchor_task_gid", None), rule_trigger_gid=d.get("rule_trigger_gid", None))
+
+
+@dataclass
+class AsanaTaskCreationTarget:
+    """Asana project that an Asana destination adds a task to for each notification. The task's title
+    and notes are derived from the notification."""
+
+    project_gid: Optional[str] = None
+    """Numeric ID of the Asana project."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AsanaTaskCreationTarget into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.project_gid is not None:
+            body["project_gid"] = self.project_gid
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AsanaTaskCreationTarget into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.project_gid is not None:
+            body["project_gid"] = self.project_gid
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AsanaTaskCreationTarget:
+        """Deserializes the AsanaTaskCreationTarget from a dictionary."""
+        return cls(project_gid=d.get("project_gid", None))
+
+
+@dataclass
 class AutomaticClusterUpdateSetting:
     automatic_cluster_update_workspace: ClusterAutoRestartMessage
 
@@ -742,6 +863,9 @@ class ComplianceStandard(Enum):
 class Config:
     """Holds the destination-specific configuration. Exactly one of the nested configs is set."""
 
+    asana: Optional[AsanaConfig] = None
+    """Configures an Asana destination."""
+
     databricks_app_slack: Optional[DatabricksAppSlackConfig] = None
     """Configures a Slack channel reached through the Databricks Genie app for Slack."""
 
@@ -761,12 +885,17 @@ class Config:
     pagerduty: Optional[PagerdutyConfig] = None
     """Configures a PagerDuty destination."""
 
+    service_now: Optional[ServiceNowConfig] = None
+    """Configures a ServiceNow destination."""
+
     slack: Optional[SlackConfig] = None
     """Configures a Slack incoming webhook destination."""
 
     def as_dict(self) -> dict:
         """Serializes the Config into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.asana:
+            body["asana"] = self.asana.as_dict()
         if self.databricks_app_slack:
             body["databricks_app_slack"] = self.databricks_app_slack.as_dict()
         if self.databricks_app_teams:
@@ -779,6 +908,8 @@ class Config:
             body["microsoft_teams"] = self.microsoft_teams.as_dict()
         if self.pagerduty:
             body["pagerduty"] = self.pagerduty.as_dict()
+        if self.service_now:
+            body["service_now"] = self.service_now.as_dict()
         if self.slack:
             body["slack"] = self.slack.as_dict()
         return body
@@ -786,6 +917,8 @@ class Config:
     def as_shallow_dict(self) -> dict:
         """Serializes the Config into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.asana:
+            body["asana"] = self.asana
         if self.databricks_app_slack:
             body["databricks_app_slack"] = self.databricks_app_slack
         if self.databricks_app_teams:
@@ -798,6 +931,8 @@ class Config:
             body["microsoft_teams"] = self.microsoft_teams
         if self.pagerduty:
             body["pagerduty"] = self.pagerduty
+        if self.service_now:
+            body["service_now"] = self.service_now
         if self.slack:
             body["slack"] = self.slack
         return body
@@ -806,12 +941,14 @@ class Config:
     def from_dict(cls, d: Dict[str, Any]) -> Config:
         """Deserializes the Config from a dictionary."""
         return cls(
+            asana=_from_dict(d, "asana", AsanaConfig),
             databricks_app_slack=_from_dict(d, "databricks_app_slack", DatabricksAppSlackConfig),
             databricks_app_teams=_from_dict(d, "databricks_app_teams", DatabricksAppTeamsConfig),
             email=_from_dict(d, "email", EmailConfig),
             generic_webhook=_from_dict(d, "generic_webhook", GenericWebhookConfig),
             microsoft_teams=_from_dict(d, "microsoft_teams", MicrosoftTeamsConfig),
             pagerduty=_from_dict(d, "pagerduty", PagerdutyConfig),
+            service_now=_from_dict(d, "service_now", ServiceNowConfig),
             slack=_from_dict(d, "slack", SlackConfig),
         )
 
@@ -884,6 +1021,7 @@ class CreateOboTokenResponse:
     """An on-behalf token was successfully created for the service principal."""
 
     token_info: Optional[TokenInfo] = None
+    """Metadata of the created token. Does not include the token value."""
 
     token_value: Optional[str] = None
     """Value of the token."""
@@ -2975,11 +3113,13 @@ class DeleteSqlResultsDownloadResponse:
 class DestinationType(Enum):
     """The kind of destination that notifications are sent to."""
 
+    ASANA = "ASANA"
     DATABRICKS_APP_SLACK = "DATABRICKS_APP_SLACK"
     DATABRICKS_APP_TEAMS = "DATABRICKS_APP_TEAMS"
     EMAIL = "EMAIL"
     MICROSOFT_TEAMS = "MICROSOFT_TEAMS"
     PAGERDUTY = "PAGERDUTY"
+    SERVICE_NOW = "SERVICE_NOW"
     SLACK = "SLACK"
     WEBHOOK = "WEBHOOK"
 
@@ -6090,6 +6230,110 @@ class RevokeTokenResponse:
     def from_dict(cls, d: Dict[str, Any]) -> RevokeTokenResponse:
         """Deserializes the RevokeTokenResponse from a dictionary."""
         return cls()
+
+
+@dataclass
+class ServiceNowConfig:
+    """Configures a ServiceNow destination. Notifications are posted as records to the table at url
+    through the ServiceNow Table API. Databricks authenticates with an access token that it obtains
+    from oauth_token_url using the OAuth 2.0 client credentials grant."""
+
+    oauth_client_id: Optional[str] = None
+    """[Input-Only] OAuth 2.0 client ID of the ServiceNow OAuth application."""
+
+    oauth_client_id_set: Optional[bool] = None
+    """[Output-Only] Whether OAuth client ID is set."""
+
+    oauth_client_secret: Optional[str] = None
+    """[Input-Only] OAuth 2.0 client secret of the ServiceNow OAuth application."""
+
+    oauth_client_secret_set: Optional[bool] = None
+    """[Output-Only] Whether OAuth client secret is set."""
+
+    oauth_token_url: Optional[str] = None
+    """[Input-Only] HTTPS token endpoint of the ServiceNow OAuth application. Must not contain
+    credentials."""
+
+    oauth_token_url_set: Optional[bool] = None
+    """[Output-Only] Whether OAuth token URL is set."""
+
+    table_scope: Optional[ServiceNowTableScope] = None
+    """Scope of the table at url. Unset means application-scoped."""
+
+    url: Optional[str] = None
+    """[Input-Only] HTTPS Table API URL of the table that receives the records. Must not contain
+    credentials."""
+
+    url_set: Optional[bool] = None
+    """[Output-Only] Whether URL is set."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceNowConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.oauth_client_id is not None:
+            body["oauth_client_id"] = self.oauth_client_id
+        if self.oauth_client_id_set is not None:
+            body["oauth_client_id_set"] = self.oauth_client_id_set
+        if self.oauth_client_secret is not None:
+            body["oauth_client_secret"] = self.oauth_client_secret
+        if self.oauth_client_secret_set is not None:
+            body["oauth_client_secret_set"] = self.oauth_client_secret_set
+        if self.oauth_token_url is not None:
+            body["oauth_token_url"] = self.oauth_token_url
+        if self.oauth_token_url_set is not None:
+            body["oauth_token_url_set"] = self.oauth_token_url_set
+        if self.table_scope is not None:
+            body["table_scope"] = self.table_scope.value
+        if self.url is not None:
+            body["url"] = self.url
+        if self.url_set is not None:
+            body["url_set"] = self.url_set
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceNowConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.oauth_client_id is not None:
+            body["oauth_client_id"] = self.oauth_client_id
+        if self.oauth_client_id_set is not None:
+            body["oauth_client_id_set"] = self.oauth_client_id_set
+        if self.oauth_client_secret is not None:
+            body["oauth_client_secret"] = self.oauth_client_secret
+        if self.oauth_client_secret_set is not None:
+            body["oauth_client_secret_set"] = self.oauth_client_secret_set
+        if self.oauth_token_url is not None:
+            body["oauth_token_url"] = self.oauth_token_url
+        if self.oauth_token_url_set is not None:
+            body["oauth_token_url_set"] = self.oauth_token_url_set
+        if self.table_scope is not None:
+            body["table_scope"] = self.table_scope
+        if self.url is not None:
+            body["url"] = self.url
+        if self.url_set is not None:
+            body["url_set"] = self.url_set
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceNowConfig:
+        """Deserializes the ServiceNowConfig from a dictionary."""
+        return cls(
+            oauth_client_id=d.get("oauth_client_id", None),
+            oauth_client_id_set=d.get("oauth_client_id_set", None),
+            oauth_client_secret=d.get("oauth_client_secret", None),
+            oauth_client_secret_set=d.get("oauth_client_secret_set", None),
+            oauth_token_url=d.get("oauth_token_url", None),
+            oauth_token_url_set=d.get("oauth_token_url_set", None),
+            table_scope=_enum(d, "table_scope", ServiceNowTableScope),
+            url=d.get("url", None),
+            url_set=d.get("url_set", None),
+        )
+
+
+class ServiceNowTableScope(Enum):
+    """Scope of the ServiceNow table that a ServiceNow destination posts records to."""
+
+    SERVICE_NOW_TABLE_SCOPE_APPLICATION = "SERVICE_NOW_TABLE_SCOPE_APPLICATION"
+    SERVICE_NOW_TABLE_SCOPE_GLOBAL = "SERVICE_NOW_TABLE_SCOPE_GLOBAL"
 
 
 @dataclass
@@ -10250,6 +10494,7 @@ class TokenManagementAPI:
         :param lifetime_seconds: int (optional)
           The number of seconds before the token expires.
         :param scopes: List[str] (optional)
+          Optional scopes of the token.
 
         :returns: :class:`CreateOboTokenResponse`
         """
