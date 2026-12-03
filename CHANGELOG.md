@@ -1,5 +1,34 @@
 # Version changelog
 
+## Release v0.172.0 (2026-12-03)
+
+### New Features and Improvements
+* Read the workspace ID from `?w=` or `?o=` in the host URL, and keep only the scheme and the host in `Config.host`. The path, the query and the fragment are removed. Before, requests were sent to a wrong URL. The URL is the last fallback: arguments, environment variables, the config file and host metadata take precedence.
+* `WorkspaceClient.get_workspace_id()` no longer raises `ValueError` when `Config.workspace_id` is not numeric (for example, from `?w=`). It asks the server for the numeric workspace ID and caches it on the client.
+* The `:443` port is now removed only from `https://` hosts, and IPv6 hosts and hosts with user info keep a valid URL when it is removed.
+
+### API Changes
+* Add `batch_update_operations()` and `check_enrollments()` methods for [w.bundle_deployments](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/bundledeployments/bundle_deployments.html) workspace-level service.
+* Add `sharing_policy` and `space_type` fields for `databricks.sdk.service.apps.Space`.
+* Add `disabled` field for `databricks.sdk.service.catalog.InferenceTableConfig`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.FirstDistinctFunction`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.FirstFunction`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.FirstNFunction`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.LastDistinctFunction`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.LastFunction`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.LastNFunction`.
+* Add `cpu` and `memory_mib` fields for `databricks.sdk.service.sandbox.ComputeSpec`.
+* Add `storage` field for `databricks.sdk.service.sandbox.SandboxSpec`.
+* Add `asana` and `service_now` fields for `databricks.sdk.service.settings.Config`.
+* Add `effective_repo_allowlist_permission` and `repo_allowlist_permission` fields for `databricks.sdk.service.settingsv2.Setting`.
+* Add `can_build` enum value for `databricks.sdk.service.apps.AppPermissionLevel`.
+* Add `can_build` enum value for `databricks.sdk.service.iam.PermissionLevel`.
+* Add `asana` and `service_now` enum values for `databricks.sdk.service.settings.DestinationType`.
+* [Breaking] Remove `final_attempt_only` field for `databricks.sdk.service.ml.MaterializationFailureNotification`.
+* [Breaking] Remove `destination_kind_designer_file` enum value for `databricks.sdk.service.geniemigrate.DestinationKind`.
+* [Breaking] Remove `source_dialect_informatica`, `source_dialect_ssis` and `source_dialect_alteryx` enum values for `databricks.sdk.service.geniemigrate.SourceDialect`.
+* [Breaking] Remove `target_framework_spark_declarative_pipelines` and `target_framework_designer` enum values for `databricks.sdk.service.geniemigrate.TargetFramework`.
+
 ## Release v0.171.0 (2026-11-25)
 
 ### API Changes

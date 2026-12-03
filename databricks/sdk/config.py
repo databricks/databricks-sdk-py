@@ -11,7 +11,7 @@ from typing import Dict, Iterable, List, Optional
 import requests
 
 from . import useragent
-from ._base_client import _BaseClient, _fix_host_if_needed
+from ._base_client import _BaseClient, _fix_host_if_needed, _parse_host
 from .client_types import ClientType, HostType
 from .clock import Clock, RealClock
 from .credentials_provider import CredentialsStrategy, DefaultCredentials, OAuthCredentialsProvider
@@ -25,6 +25,34 @@ from .oauth import (
 )
 
 logger = logging.getLogger("databricks.sdk")
+
+
+_ASCII_DIGITS_PATTERN = re.compile(r"[0-9]+")
+
+
+def _is_numeric_workspace_id(value: str) -> bool:
+    # Workspace IDs are never negative, so a sign is rejected (unlike Go's strconv.ParseInt). Python's int() also
+    # takes signs, spaces, underscores and non-ASCII digits, so the pattern is checked first.
+    return bool(_ASCII_DIGITS_PATTERN.fullmatch(value)) and int(value) <= 2**63 - 1
+
+
+def _workspace_id_from_host_query(host: Optional[str]) -> Optional[str]:
+    """Returns the workspace ID from ?w= or ?o= in a host URL copied from the Databricks UI, for example
+    https://acme.databricks.com/?o=123. Only these two parameters route a request to a workspace; others such as
+    ?workspace_id= or ?a= are ignored."""
+    if not host:
+        return None
+    # keep_blank_values=True: like Go's url.Values.Get, only the first value of a key counts.
+    query = urllib.parse.parse_qs(_parse_host(host).query, keep_blank_values=True)
+    # ?w= accepts every workspace identifier format the server understands, so it is not validated. The older ?o=
+    # only carries numeric IDs.
+    w = query.get("w", [""])[0]
+    if w:
+        return w
+    o = query.get("o", [""])[0]
+    if o and _is_numeric_workspace_id(o):
+        return o
+    return None
 
 
 class ConfigAttribute:
@@ -325,8 +353,11 @@ class Config:
             self._set_inner_config(kwargs)
             self._load_from_env()
             self._known_file_config_loader()
+            # Read before _fix_host_if_needed removes the query, and use it last so that every other source wins.
+            host_query_workspace_id = _workspace_id_from_host_query(self.host)
             self._fix_host_if_needed()
             self._resolve_host_metadata()
+            self._fall_back_to_host_query_workspace_id(host_query_workspace_id)
             self._validate()
             self.init_auth()
             self._init_product(product, product_version)
@@ -695,6 +726,12 @@ class Config:
         updated_host = _fix_host_if_needed(self.host)
         if updated_host:
             self.host = updated_host
+
+    def _fall_back_to_host_query_workspace_id(self, workspace_id: Optional[str]):
+        # Arguments, env vars, the config file and host metadata all take precedence over the host query.
+        if workspace_id and not self.workspace_id:
+            logger.debug(f"Resolved workspace_id from host query: {workspace_id}")
+            self.workspace_id = workspace_id
 
     def load_azure_tenant_id(self):
         """[Internal] Load the Azure tenant ID from the Azure Databricks login page.

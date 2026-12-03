@@ -6,6 +6,36 @@
 
     Service for managing bundle deployment metadata.
 
+    .. py:method:: batch_update_operations(parent: str, requests: List[UpdateOperationRequest]) -> BatchUpdateOperationsResponse
+
+        Updates between 1 and 20 operations belonging to the same in-progress version atomically.
+
+        Each request follows the update mask and sequence_id rules of UpdateOperation. Every operation must be
+        distinct and belong to parent. If any update fails, none of the operations or their resources are
+        changed. Updated operations are returned in the same order as the requests. Clients should keep the
+        total serialized request below 1 MiB.
+
+        :param parent: str
+          The parent version. Format: deployments/{deployment_id}/versions/{version_id}
+        :param requests: List[:class:`UpdateOperationRequest`]
+          Provide between 1 and 20 updates. Operations must be distinct and belong to parent. Clients should
+          keep the total serialized request size below 1 MiB.
+
+        :returns: :class:`BatchUpdateOperationsResponse`
+        
+
+    .. py:method:: check_enrollments(features: List[str]) -> CheckEnrollmentsResponse
+
+        Reports which of the requested features the calling workspace is enrolled in. If the call fails or the
+        method is not available, treat the workspace as not enrolled in any feature.
+
+        :param features: List[str]
+          Names of the features to check, for example ``record_history_auto``. Provide at least 1 and at most
+          100 names. Duplicates are ignored.
+
+        :returns: :class:`CheckEnrollmentsResponse`
+        
+
     .. py:method:: complete_version(name: str, completion_reason: VersionComplete [, force: Optional[bool]]) -> Version
 
         Marks a version as complete and releases the deployment lock.
@@ -246,6 +276,16 @@
           The set of fields to update. Required; supported paths are ``state``, ``error_message``,
           ``resource_id``, ``status``, and ``dashboard_metadata``. An empty mask or any other path is rejected
           with INVALID_PARAMETER_VALUE.
+
+          The field mask must be a single string, with multiple fields separated by commas (no spaces). The
+          field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
+          ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
+          the entire collection field can be specified. Field names must exactly match the resource field
+          names.
+
+          A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
+          fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
+          API changes in the future.
 
         :returns: :class:`Operation`
         

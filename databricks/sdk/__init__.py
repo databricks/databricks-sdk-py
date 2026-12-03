@@ -278,7 +278,7 @@ from databricks.sdk.service.iam import ServicePrincipalsAPI
 from databricks.sdk.service.iam import UsersAPI
 from databricks.sdk.service.provisioning import Workspace
 from databricks.sdk import azure
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 
 _LOG = logging.getLogger(__name__)
@@ -385,6 +385,8 @@ class WorkspaceClient:
                 http_adapter=http_adapter,
             )
         self._config = config.copy()
+        # ((host, configured workspace_id), numeric ID resolved through /Me)
+        self._resolved_workspace_id: Optional[Tuple[Tuple[Optional[str], Optional[str]], int]] = None
         self._api_client = client.ApiClient(self._config)
         serving_endpoints = ServingEndpointsExt(self._api_client)
         self._access_control = pkg_iam.AccessControlAPI(self._api_client)
@@ -1289,16 +1291,30 @@ class WorkspaceClient:
     def get_workspace_id(self) -> int:
         """Get the workspace ID of the workspace that this client is connected to.
 
-        If ``Config.workspace_id`` is already set (from the databrickscfg profile,
-        the ``DATABRICKS_WORKSPACE_ID`` env var, host metadata, or a ``?o=`` query
-        param), it is returned without an API round-trip. Otherwise the ID is
-        fetched from the ``X-Databricks-Org-Id`` response header on
-        ``/api/2.0/preview/scim/v2/Me``.
+        If ``Config.workspace_id`` is already set to a numeric ID (from the
+        databrickscfg profile, the ``DATABRICKS_WORKSPACE_ID`` env var, host
+        metadata, or a ``?o=`` / ``?w=`` query param), it is returned without an
+        API round-trip. Otherwise the ID is fetched from the
+        ``X-Databricks-Org-Id`` response header on ``/api/2.0/preview/scim/v2/Me``
+        and cached on the client until the host or ``Config.workspace_id`` changes.
         """
-        if self._config.workspace_id:
-            return int(self._config.workspace_id)
-        response = self._api_client.do("GET", "/api/2.0/preview/scim/v2/Me", response_headers=["X-Databricks-Org-Id"])
-        return int(response["X-Databricks-Org-Id"])
+        workspace_id = self._config.workspace_id
+        if workspace_id and workspace_id.isascii() and workspace_id.isdigit():
+            return int(workspace_id)
+        cache_key = (self._config.host, workspace_id)
+        if self._resolved_workspace_id is not None and self._resolved_workspace_id[0] == cache_key:
+            return self._resolved_workspace_id[1]
+        # ?w= can carry a non-numeric workspace identifier. Send it so the server can route the request.
+        # The CLI writes the literal "none" to .databrickscfg when no workspace was selected: it is not an ID.
+        headers = None
+        if workspace_id and workspace_id.lower() != "none":
+            headers = {"X-Databricks-Workspace-Id": workspace_id}
+        response = self._api_client.do(
+            "GET", "/api/2.0/preview/scim/v2/Me", headers=headers, response_headers=["X-Databricks-Org-Id"]
+        )
+        resolved = int(response["X-Databricks-Org-Id"])
+        self._resolved_workspace_id = (cache_key, resolved)
+        return resolved
 
     def __repr__(self):
         return f"WorkspaceClient(host='{self._config.host}', auth_type='{self._config.auth_type}', ...)"

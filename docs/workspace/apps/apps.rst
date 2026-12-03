@@ -42,7 +42,9 @@
         :param update_mask: str
           Comma-separated names of the ``app`` fields to update, such as ``description`` or ``resources``. A
           field named in the mask but absent from ``app`` is cleared, except ``compute_size``, which resets to
-          ``MEDIUM``. Sent in the request body together with ``app``.
+          ``MEDIUM``. Sent in the request body together with ``app``. A ``*`` mask does not include
+          ``custom_domains``; name it to set or clear them. Apps in a space can only update ``description``
+          and ``resources``.
 
           The field mask must be a single string, with multiple fields separated by commas (no spaces). The
           field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
@@ -77,7 +79,7 @@
 
     .. py:method:: delete_app_thumbnail(name: str)
 
-        Deletes the thumbnail for an app.
+        Deletes the thumbnail for an app. Requires the CAN MANAGE permission on the app.
 
         :param name: str
           The name of the app.
@@ -326,7 +328,8 @@
 
     .. py:method:: update_app_thumbnail(name: str [, app_thumbnail: Optional[AppThumbnail]]) -> AppThumbnail
 
-        Updates the thumbnail for an app.
+        Sets or replaces the thumbnail for an app. Requires the CAN MANAGE permission on the app. The response
+        is an empty object and does not include the stored image.
 
         :param name: str
           The name of the app.

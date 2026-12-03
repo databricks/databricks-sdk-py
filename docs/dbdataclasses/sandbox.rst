@@ -120,3 +120,7 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: SandboxStatus
    :members:
    :undoc-members:
+
+.. autoclass:: StorageSpec
+   :members:
+   :undoc-members:
