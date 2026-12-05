@@ -270,7 +270,6 @@ class DatabricksServiceExceptionWithDetailsProto:
 class DestinationKind(Enum):
     """Destination asset kind for a converted file."""
 
-    DESTINATION_KIND_DESIGNER_FILE = "DESTINATION_KIND_DESIGNER_FILE"
     DESTINATION_KIND_FILE = "DESTINATION_KIND_FILE"
     DESTINATION_KIND_NOTEBOOK = "DESTINATION_KIND_NOTEBOOK"
     DESTINATION_KIND_QUERY = "DESTINATION_KIND_QUERY"
@@ -583,8 +582,7 @@ class Project:
     ``GetProject``, and ``UpdateProject``, but not by ``ListProjects``."""
 
     display_name: str
-    """The display name of the project. Required on create, and can't be blank. Changing it renames the
-    project."""
+    """The display name of the project. Required on create, and can't be blank."""
 
     changes_locked: Optional[bool] = None
     """Whether the source dialect and target framework are locked. They lock after a conversion or
@@ -914,13 +912,10 @@ class ReviewProjectFilesResponse:
 class SourceDialect(Enum):
     """Source dialect of the files in a migration project."""
 
-    SOURCE_DIALECT_ALTERYX = "SOURCE_DIALECT_ALTERYX"
     SOURCE_DIALECT_BIGQUERY = "SOURCE_DIALECT_BIGQUERY"
-    SOURCE_DIALECT_INFORMATICA = "SOURCE_DIALECT_INFORMATICA"
     SOURCE_DIALECT_ORACLE = "SOURCE_DIALECT_ORACLE"
     SOURCE_DIALECT_REDSHIFT = "SOURCE_DIALECT_REDSHIFT"
     SOURCE_DIALECT_SNOWFLAKE = "SOURCE_DIALECT_SNOWFLAKE"
-    SOURCE_DIALECT_SSIS = "SOURCE_DIALECT_SSIS"
     SOURCE_DIALECT_TERADATA = "SOURCE_DIALECT_TERADATA"
     SOURCE_DIALECT_T_SQL = "SOURCE_DIALECT_T_SQL"
 
@@ -968,9 +963,7 @@ class SourceFileRef:
 class TargetFramework(Enum):
     """Output framework of the converted files in a migration project."""
 
-    TARGET_FRAMEWORK_DESIGNER = "TARGET_FRAMEWORK_DESIGNER"
     TARGET_FRAMEWORK_PYSPARK = "TARGET_FRAMEWORK_PYSPARK"
-    TARGET_FRAMEWORK_SPARK_DECLARATIVE_PIPELINES = "TARGET_FRAMEWORK_SPARK_DECLARATIVE_PIPELINES"
     TARGET_FRAMEWORK_SQL = "TARGET_FRAMEWORK_SQL"
 
 
