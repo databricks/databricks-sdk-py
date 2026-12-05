@@ -1,5 +1,8 @@
+import os
 import typing
 from collections import namedtuple
+
+PathLike = typing.Union[str, os.PathLike]
 
 
 class FileInfo(namedtuple("FileInfo", ["path", "name", "size", "modificationTime"])):
@@ -77,49 +80,49 @@ class dbutils:
         """
 
         @staticmethod
-        def cp(source: str, dest: str, recurse: bool = False) -> bool:
+        def cp(source: PathLike, dest: PathLike, recurse: bool = False) -> bool:
             """
             Copies a file or directory, possibly across FileSystems
             """
             ...
 
         @staticmethod
-        def head(file: str, max_bytes: int = 65536) -> str:
+        def head(file: PathLike, max_bytes: int = 65536) -> str:
             """
             Returns up to the first 'maxBytes' bytes of the given file as a String encoded in UTF-8
             """
             ...
 
         @staticmethod
-        def ls(path: str) -> typing.List[FileInfo]:
+        def ls(path: PathLike) -> typing.List[FileInfo]:
             """
             Lists the contents of a directory
             """
             ...
 
         @staticmethod
-        def mkdirs(dir: str) -> bool:
+        def mkdirs(dir: PathLike) -> bool:
             """
             Creates the given directory if it does not exist, also creating any necessary parent directories
             """
             ...
 
         @staticmethod
-        def mv(source: str, dest: str, recurse: bool = False) -> bool:
+        def mv(source: PathLike, dest: PathLike, recurse: bool = False) -> bool:
             """
             Moves a file or directory, possibly across FileSystems
             """
             ...
 
         @staticmethod
-        def put(file: str, contents: str, overwrite: bool = False) -> bool:
+        def put(file: PathLike, contents: str, overwrite: bool = False) -> bool:
             """
             Writes the given String out to a file, encoded in UTF-8
             """
             ...
 
         @staticmethod
-        def rm(dir: str, recurse: bool = False) -> bool:
+        def rm(dir: PathLike, recurse: bool = False) -> bool:
             """
             Removes a file or directory
             """
@@ -139,8 +142,8 @@ class dbutils:
 
         @staticmethod
         def mount(
-            source: str,
-            mount_point: str,
+            source: PathLike,
+            mount_point: PathLike,
             encryption_type: str = "",
             owner: typing.Optional[str] = None,
             extra_configs: typing.Mapping[str, str] = {},
@@ -152,8 +155,8 @@ class dbutils:
 
         @staticmethod
         def updateMount(
-            source: str,
-            mount_point: str,
+            source: PathLike,
+            mount_point: PathLike,
             encryption_type: str = "",
             owner: typing.Optional[str] = None,
             extra_configs: typing.Mapping[str, str] = {},
@@ -178,7 +181,7 @@ class dbutils:
             ...
 
         @staticmethod
-        def unmount(mount_point: str) -> bool:
+        def unmount(mount_point: PathLike) -> bool:
             """
             Deletes a DBFS mount point
             """
