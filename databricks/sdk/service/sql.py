@@ -2371,14 +2371,17 @@ class DefaultWarehouseOverride:
     """The type of override behavior."""
 
     default_warehouse_override_id: Optional[str] = None
-    """The ID component of the resource name (user ID)."""
+    """The numeric ID of the user that the override applies to. It is the last component of ``name``."""
 
     name: Optional[str] = None
     """The resource name of the default warehouse override. Format:
-    default-warehouse-overrides/{default_warehouse_override_id}"""
+    default-warehouse-overrides/{default_warehouse_override_id} Responses always contain the numeric
+    user ID, even when the request used ``me``."""
 
     warehouse_id: Optional[str] = None
-    """The specific warehouse ID when type is CUSTOM. Not set for LAST_SELECTED type."""
+    """The ID of the SQL warehouse to preselect when ``type`` is ``CUSTOM``. It is required for
+    ``CUSTOM`` and must be a valid warehouse ID. It is ignored for ``LAST_SELECTED`` and is not
+    returned for that type."""
 
     def as_dict(self) -> dict:
         """Serializes the DefaultWarehouseOverride into a dictionary suitable for use as a JSON request body."""
@@ -10411,7 +10414,8 @@ class WarehousesAPI:
         self, default_warehouse_override: DefaultWarehouseOverride, default_warehouse_override_id: str
     ) -> DefaultWarehouseOverride:
         """Creates a new default warehouse override for a user. Users can create their own override. Admins can
-        create overrides for any user.
+        create overrides for any user. If the user already has an override, the request fails with
+        ``ALREADY_EXISTS``.
 
         :param default_warehouse_override: :class:`DefaultWarehouseOverride`
           Required. The default warehouse override to create.
@@ -10727,8 +10731,8 @@ class WarehousesAPI:
 
     def get_default_warehouse_override(self, name: str) -> DefaultWarehouseOverride:
         """Returns the default warehouse override for a user. Users can fetch their own override. Admins can
-        fetch overrides for any user. If no override exists, the UI will fallback to the workspace default
-        warehouse.
+        fetch overrides for any user. If the user has no override, the request fails with ``NOT_FOUND`` and
+        the workspace default warehouse is used.
 
         :param name: str
           Required. The resource name of the default warehouse override to retrieve. Format:
@@ -11066,11 +11070,13 @@ class WarehousesAPI:
         allow_missing: Optional[bool] = None,
     ) -> DefaultWarehouseOverride:
         """Updates an existing default warehouse override for a user. Users can update their own override. Admins
-        can update overrides for any user.
+        can update overrides for any user. If the user has no override, the request fails with ``NOT_FOUND``
+        unless ``allow_missing`` is true.
 
         :param name: str
           The resource name of the default warehouse override. Format:
-          default-warehouse-overrides/{default_warehouse_override_id}
+          default-warehouse-overrides/{default_warehouse_override_id} Responses always contain the numeric
+          user ID, even when the request used ``me``.
         :param default_warehouse_override: :class:`DefaultWarehouseOverride`
           Required. The default warehouse override to update. The name field must be set in the format:
           default-warehouse-overrides/{default_warehouse_override_id} The default_warehouse_override_id can be
@@ -11080,8 +11086,9 @@ class WarehousesAPI:
           be updated. Use "*" to update all fields. When allow_missing is true, this field is ignored and all
           fields are applied.
         :param allow_missing: bool (optional)
-          If set to true, and the override is not found, a new override will be created. In this situation,
-          ``update_mask`` is ignored and all fields are applied. Defaults to false.
+          If set to true, and the override is not found, a new override will be created. Whenever
+          ``allow_missing`` is true, ``update_mask`` is ignored and all fields are applied, whether or not the
+          override already exists. Defaults to false.
 
         :returns: :class:`DefaultWarehouseOverride`
         """

@@ -26,7 +26,7 @@
         :param user_id: str
           User ID of the user whose setting is being retrieved.
         :param name: str
-          User Setting name.
+          Identifies the user preference to retrieve.
 
         :returns: :class:`UserPreference`
         
@@ -100,6 +100,8 @@
         :param user_id: str
           User ID of the user whose setting is being updated.
         :param name: str
+          Identifies the user preference to update. The request body's ``name`` and ``user_id`` are ignored;
+          the path parameters select the preference.
         :param setting: :class:`UserPreference`
 
         :returns: :class:`UserPreference`

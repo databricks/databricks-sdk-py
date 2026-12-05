@@ -470,7 +470,7 @@
 
         Logs params for a logged model. A param is a key-value pair (string key, string value). Examples
         include hyperparameters used for ML model training. A param can be logged only once for a logged
-        model, and attempting to overwrite an existing param with a different value will result in an error
+        model, and attempting to overwrite an existing param with a different value will result in an error.
 
         :param model_id: str
           The ID of the logged model to log params for.
