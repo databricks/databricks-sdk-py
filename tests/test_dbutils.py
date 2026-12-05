@@ -1,3 +1,7 @@
+import os
+from io import BytesIO
+from pathlib import Path
+
 import pytest as pytest
 
 from databricks.sdk.dbutils import FileInfo as DBUtilsFileInfo
@@ -113,6 +117,91 @@ def test_fs_rm(dbutils, mocker):
     inner.assert_called_with("a", recursive=False)
 
 
+def test_fs_cp_accepts_path_objects(dbutils, mocker):
+    inner = mocker.patch("databricks.sdk.mixins.files.DbfsExt.copy")
+
+    dbutils.fs.cp(Path("a"), Path("b"), recurse=True)
+
+    inner.assert_called_with("a", "b", recursive=True)
+
+
+def test_fs_cp_accepts_custom_path_like(dbutils, mocker):
+    class CustomPath(os.PathLike):
+        def __fspath__(self):
+            return "custom/path"
+
+    inner = mocker.patch("databricks.sdk.mixins.files.DbfsExt.copy")
+
+    dbutils.fs.cp(CustomPath(), Path("b"))
+
+    inner.assert_called_with("custom/path", "b", recursive=False)
+
+
+def test_fs_head_accepts_path_objects(dbutils, mocker):
+    inner = mocker.patch(
+        "databricks.sdk.mixins.files.DbfsExt.download",
+        return_value=BytesIO(b"hello"),
+    )
+
+    result = dbutils.fs.head(Path("a"))
+
+    inner.assert_called_with("a")
+    assert result == "hello"
+
+
+def test_fs_ls_accepts_path_objects(dbutils, mocker):
+    inner = mocker.patch(
+        "databricks.sdk.mixins.files.DbfsExt.list",
+        return_value=[
+            FileInfo(path="a/b", file_size=10, modification_time=20),
+            FileInfo(path="a/c", file_size=30, modification_time=40),
+        ],
+    )
+
+    result = dbutils.fs.ls(Path("a"))
+
+    inner.assert_called_with("a")
+    assert result == [
+        DBUtilsFileInfo("a/b", "b", 10, 20),
+        DBUtilsFileInfo("a/c", "c", 30, 40),
+    ]
+
+
+def test_fs_mkdirs_accepts_path_objects(dbutils, mocker):
+    inner = mocker.patch("databricks.sdk.mixins.files.DbfsExt.mkdirs")
+
+    dbutils.fs.mkdirs(Path("a"))
+
+    inner.assert_called_with("a")
+
+
+def test_fs_mv_accepts_path_objects(dbutils, mocker):
+    inner = mocker.patch("databricks.sdk.mixins.files.DbfsExt.move_")
+
+    dbutils.fs.mv(Path("a"), Path("b"))
+
+    inner.assert_called_with("a", "b", recursive=False, overwrite=True)
+
+
+def test_fs_put_accepts_path_objects(dbutils, mocker):
+    inner = mocker.patch(
+        "databricks.sdk.mixins.files.DbfsExt.open",
+        return_value=BytesIO(),
+    )
+
+    dbutils.fs.put(Path("a"), "b")
+
+    inner.assert_called_with("a", overwrite=False, write=True)
+
+
+def test_fs_rm_accepts_path_objects(dbutils, mocker):
+    inner = mocker.patch("databricks.sdk.mixins.files.DbfsExt.delete")
+
+    dbutils.fs.rm(Path("a"))
+
+    inner.assert_called_with("a", recursive=False)
+
+
 @raises("cluster_id is required in the configuration. Config: host=http://localhost, auth_type=noop")
 def test_fs_mount_without_cluster_fails(dbutils):
     dbutils.fs.mount("s3://foo", "bar")
@@ -207,6 +296,54 @@ def test_fs_update_mount(dbutils_proxy):
     dbutils, assertions = dbutils_proxy({}, command)
 
     dbutils.fs.updateMount("s3://foo2", "bar")
+
+    assertions()
+
+
+def test_fs_mount_accepts_path_objects(dbutils_proxy):
+    command = (
+        "\n"
+        "        import json\n"
+        '        (args, kwargs) = json.loads(\'[["source", "bar"], {}]\')\n'
+        "        result = dbutils.fs.mount(*args, **kwargs)\n"
+        "        dbutils.notebook.exit(json.dumps(result))\n"
+        "        "
+    )
+    dbutils, assertions = dbutils_proxy({}, command)
+
+    dbutils.fs.mount(Path("source"), Path("bar"))
+
+    assertions()
+
+
+def test_fs_update_mount_accepts_path_objects(dbutils_proxy):
+    command = (
+        "\n"
+        "        import json\n"
+        '        (args, kwargs) = json.loads(\'[["source2", "bar"], {}]\')\n'
+        "        result = dbutils.fs.updateMount(*args, **kwargs)\n"
+        "        dbutils.notebook.exit(json.dumps(result))\n"
+        "        "
+    )
+    dbutils, assertions = dbutils_proxy({}, command)
+
+    dbutils.fs.updateMount(Path("source2"), Path("bar"))
+
+    assertions()
+
+
+def test_fs_unmount_accepts_path_objects(dbutils_proxy):
+    command = (
+        "\n"
+        "        import json\n"
+        "        (args, kwargs) = json.loads('[[\"bar\"], {}]')\n"
+        "        result = dbutils.fs.unmount(*args, **kwargs)\n"
+        "        dbutils.notebook.exit(json.dumps(result))\n"
+        "        "
+    )
+    dbutils, assertions = dbutils_proxy({}, command)
+
+    dbutils.fs.unmount(Path("bar"))
 
     assertions()
 
