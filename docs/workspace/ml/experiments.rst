@@ -11,6 +11,21 @@
     Experiments are located in the workspace file tree. You manage experiments using the same tools you use to
     manage other workspace objects such as folders, notebooks, and libraries.
 
+    .. py:method:: cancel_issue_detection_run(name: str) -> CancelIssueDetectionRunResponse
+
+        Cancels an issue detection run that is running, whoever started it, and returns the run. The caller
+        needs CAN_EDIT on the experiment. The run stops once its agent's session ends, which can take a
+        moment; Issues it filed before then are kept. Cancelling a run that has already ended returns it
+        unchanged.
+
+        :param name: str
+          The run to cancel, as ``experiments/{experiment}/issue-detection-runs/{job_run_id}``, where
+          ``{experiment}`` is the experiment ID and ``{job_run_id}`` is the run's Jobs run ID. For example,
+          ``experiments/1234567890/issue-detection-runs/987654321``.
+
+        :returns: :class:`CancelIssueDetectionRunResponse`
+        
+
     .. py:method:: create_experiment(name: str [, artifact_location: Optional[str], tags: Optional[List[ExperimentTag]], trace_location: Optional[ExperimentTraceLocation]]) -> CreateExperimentResponse
 
 
@@ -148,6 +163,26 @@
 
         
 
+    .. py:method:: delete_issue(name: str [, force: Optional[bool], sql_warehouse_id: Optional[str]])
+
+        Deletes an issue. Fails if assessments on the experiment's Unity Catalog traces reference it, unless
+        ``force`` is set to delete them too. An assessment written shortly before the request might not be
+        found yet, so it is neither checked nor deleted.
+
+        :param name: str
+          The Issue to delete, as ``experiments/{experiment}/issues/{issue}``, where ``{experiment}`` is the
+          experiment ID and ``{issue}`` is the Issue ID: ``iss-`` followed by 32 lowercase hex digits. For
+          example, ``experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef``.
+        :param force: bool (optional)
+          Whether to also delete the assessments that reference the Issue on the experiment's Unity Catalog
+          traces. Defaults to false.
+        :param sql_warehouse_id: str (optional)
+          The SQL warehouse that searches and deletes the Issue's assessments. Required when the experiment's
+          traces are stored in Unity Catalog.
+
+
+        
+
     .. py:method:: delete_logged_model(model_id: str)
 
         Delete a logged model.
@@ -209,6 +244,54 @@
           Name of the tag. Maximum size is 255 bytes. Must be provided.
 
 
+        
+
+    .. py:method:: detect_issues(parent: str [, filter_string: Optional[str], idempotency_token: Optional[str], sql_warehouse_id: Optional[str], trace_ids: Optional[List[str]]]) -> DetectIssuesResponse
+
+        Starts an issue detection run over the experiment's traces, and returns the run as soon as it starts,
+        before its analysis finishes. A Genie Code agent analyzes the traces as the caller, which might take a
+        long time. The run is a Jobs run, and files its findings as Issues. The caller needs CAN_EDIT on the
+        experiment, which must store its traces in Unity Catalog; otherwise this fails with BAD_REQUEST. The
+        caller also needs SELECT on the trace tables and MODIFY on the table that stores the traces'
+        assessments, plus USE CATALOG and USE SCHEMA on their catalogs and schemas; otherwise this fails with
+        PERMISSION_DENIED before any run starts. An experiment can have several runs at once. Retrying a
+        request with the same ``idempotency_token`` returns the run the first request started.
+
+        :param parent: str
+          The experiment whose traces the run analyzes, as ``experiments/{experiment}``, where
+          ``{experiment}`` is the experiment ID. For example, ``experiments/1234567890``.
+        :param filter_string: str (optional)
+          Restricts the run to traces that match this filter, written in MLflow's trace search syntax:
+          conditions joined with AND, on fields such as trace.status, trace.name, trace.timestamp_ms,
+          trace.execution_time_ms, tags.<key> and metadata.<key>. For example: ``trace.timestamp_ms >
+          1711089570679 AND tags.env = 'prod'``. DetectIssues doesn't parse the filter, so a filter that
+          MLflow rejects fails the run. The filter can be at most 2048 UTF-8 bytes, with no control
+          characters.
+
+          The run has no default time window. When the filter has no bounds on trace.timestamp_ms, or is
+          unset, the run's agent chooses which matching traces to analyze. It starts with a broad search of
+          the most recent traces, and adds targeted searches, such as for traces with errors, slow traces and
+          particular trace names. Each search returns at most 100 traces. That limit applies to each search
+          rather than to the run, and the run doesn't promise to cover every matching trace: it analyzes the
+          traces its searches return, without sampling them at random.
+        :param idempotency_token: str (optional)
+          A token the caller generates to make the request safe to retry. Generate a new token, such as a
+          random UUID, for each run to start, and send the same token when retrying that request. A request
+          with the same token as the caller's earlier request in the experiment returns the run that request
+          started, instead of starting another. Requests with different tokens, or without one, each start a
+          run. The token can be any string of at most 64 characters, with no control characters. For example,
+          ``6b2d1c7e-4f3a-4e8b-9a1d-2c5e7f9b0a13``.
+        :param sql_warehouse_id: str (optional)
+          The SQL warehouse the run reads the experiment's traces through. If set, every trace read uses this
+          warehouse; when unset, the run uses the compute the experiment's traces page would choose for the
+          caller.
+        :param trace_ids: List[str] (optional)
+          Restricts the run to exactly these traces, such as the traces a user selected. When set, the run's
+          agent reads only these traces, and the request can't also set ``filter_string``. Each ID is a Unity
+          Catalog trace ID: 32 lowercase hex digits, with no ``tr-`` prefix. The list can hold at most 100
+          distinct IDs. For example, ``5b8aedc3e2a4f1b09c7d6e5f4a3b2c1d``.
+
+        :returns: :class:`DetectIssuesResponse`
         
 
     .. py:method:: finalize_logged_model(model_id: str, status: LoggedModelStatus) -> FinalizeLoggedModelResponse
@@ -298,6 +381,18 @@
           example, ``experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef``.
 
         :returns: :class:`Issue`
+        
+
+    .. py:method:: get_issue_detection_run(name: str) -> IssueDetectionRun
+
+        Gets an issue detection run, which anyone who can read the experiment can see, whoever started it.
+
+        :param name: str
+          The run to get, as ``experiments/{experiment}/issue-detection-runs/{job_run_id}``, where
+          ``{experiment}`` is the experiment ID and ``{job_run_id}`` is the run's Jobs run ID. For example,
+          ``experiments/1234567890/issue-detection-runs/987654321``.
+
+        :returns: :class:`IssueDetectionRun`
         
 
     .. py:method:: get_logged_model(model_id: str) -> GetLoggedModelResponse

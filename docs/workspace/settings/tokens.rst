@@ -7,7 +7,7 @@
     The Token API allows you to create, list, and revoke tokens that can be used to authenticate and access
     Databricks REST APIs.
 
-    .. py:method:: create( [, autoscope_enabled: Optional[bool], comment: Optional[str], lifetime_seconds: Optional[int], scopes: Optional[List[str]]]) -> CreateTokenResponse
+    .. py:method:: create( [, autoscope_enabled: Optional[bool], comment: Optional[str], disable_autoscoping: Optional[bool], lifetime_seconds: Optional[int], scopes: Optional[List[str]]]) -> CreateTokenResponse
 
 
         Usage:
@@ -30,11 +30,17 @@
         this call returns an error **QUOTA_EXCEEDED**.
 
         :param autoscope_enabled: bool (optional)
-          Whether to enable autoscoping for this token. When true, the token will automatically collect
-          inferred API path scopes as it is used. ``disable_autoscoping`` supersedes this field and is the one
-          read when both are set.
+          Deprecated: use ``disable_autoscoping`` instead. True enables autoscoping for this token (the
+          inverse of ``disable_autoscoping``). When both are set, ``disable_autoscoping`` is the one read.
         :param comment: str (optional)
           Optional description to attach to the token.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. When false, the token collects inferred API path
+          scopes as it is used; when unset, the workspace default applies. Setting ``scopes`` also disables
+          autoscoping, whatever this field's value. When ``autoscope_enabled`` is also set, this field wins.
+          Applies only in workspaces with the PAT autoscoping preview enabled and to tokens whose lifetime is
+          at least the scope-collection period; otherwise the field is ignored and the token is not
+          autoscoped.
         :param lifetime_seconds: int (optional)
           The lifetime of the token, in seconds.
 
@@ -76,7 +82,7 @@
         :returns: Iterator over :class:`PublicTokenInfo`
         
 
-    .. py:method:: update(token_id: str, token: PublicTokenInfo, update_mask: FieldMask) -> UpdateTokenResponse
+    .. py:method:: update(token_id: str, token: PublicTokenInfo, update_mask: FieldMask [, disable_autoscoping: Optional[bool]]) -> UpdateTokenResponse
 
         Updates the comment or scopes of a token.
 
@@ -97,6 +103,14 @@
           A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
           fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
           API changes in the future.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. Requires the PAT autoscoping preview for the
+          workspace; otherwise the request fails with ``PERMISSION_DENIED``. This field is not part of
+          ``token`` or ``update_mask``. True stops autoscoping; if ``scopes`` is also updated, the token keeps
+          those scopes. True without ``scopes`` is rejected for a token whose scopes autoscoping already
+          reduced. False is accepted but can't turn autoscoping back on, so it is rejected for a token whose
+          autoscoping is disabled unless ``scopes`` is also updated. Setting ``scopes`` disables autoscoping
+          on its own.
 
         :returns: :class:`UpdateTokenResponse`
         

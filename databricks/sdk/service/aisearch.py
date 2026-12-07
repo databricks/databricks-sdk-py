@@ -536,8 +536,8 @@ class EndpointScalingInfo:
 
     estimated_completion_time: Optional[Timestamp] = None
     """Estimated time at which the in-progress scaling change will complete. The estimate may change as
-    the scaling change progresses. Unset when no scaling change is in progress, when no estimate is
-    available, or when the change is delayed (see ``delayed_reason``)."""
+    the scaling change progresses. Unset when no scaling change is in progress, when no current
+    estimate is available, or when the change is delayed (see ``delayed_reason``)."""
 
     index_initialization_percentage: Optional[int] = None
     """Percentage of index initialization completed, from 0 to 100. Set only during the

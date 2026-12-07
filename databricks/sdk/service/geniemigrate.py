@@ -60,6 +60,34 @@ class AddProjectFilesResponse:
 
 
 @dataclass
+class AppliedSkill:
+    """A custom skill file that was read during the source file's conversion."""
+
+    path: Optional[str] = None
+    """The workspace path of the skill file. For example,
+    ``/Workspace/Users/someone@example.com/.assistant/skills/my-skill/SKILL.md``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AppliedSkill into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.path is not None:
+            body["path"] = self.path
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AppliedSkill into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.path is not None:
+            body["path"] = self.path
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AppliedSkill:
+        """Deserializes the AppliedSkill from a dictionary."""
+        return cls(path=d.get("path", None))
+
+
+@dataclass
 class ConversionRun:
     """A conversion of a migration project's files, with its state and the status of each file."""
 
@@ -73,15 +101,15 @@ class ConversionRun:
     """Why the run failed. Set only when ``state`` is ``CONVERSION_RUN_STATE_FAILED``."""
 
     files: Optional[List[ConversionRunFile]] = None
-    """The files in this run, at most 500, each with its status in this run. Later conversions and
-    reviews can change ``ProjectFile.status`` but don't change this list."""
+    """The files in this run, each with its status in this run. Later conversions and reviews change
+    ``ProjectFile.status``, not this list."""
 
     project: Optional[str] = None
     """The resource name of the project being converted, in the format ``projects/{project_id}``."""
 
-    skill_paths: Optional[List[str]] = None
-    """The skill folders that the run was started with. Empty if the run discovers skills
-    automatically."""
+    skill_selection: Optional[SkillSelection] = None
+    """The custom skill selection for this run. ``EXPLICIT`` with no ``paths`` means the run used no
+    custom skills."""
 
     state: Optional[ConversionRunState] = None
     """The state of the run."""
@@ -99,8 +127,8 @@ class ConversionRun:
             body["files"] = [v.as_dict() for v in self.files]
         if self.project is not None:
             body["project"] = self.project
-        if self.skill_paths:
-            body["skill_paths"] = [v for v in self.skill_paths]
+        if self.skill_selection:
+            body["skill_selection"] = self.skill_selection.as_dict()
         if self.state is not None:
             body["state"] = self.state.value
         return body
@@ -118,8 +146,8 @@ class ConversionRun:
             body["files"] = self.files
         if self.project is not None:
             body["project"] = self.project
-        if self.skill_paths:
-            body["skill_paths"] = self.skill_paths
+        if self.skill_selection:
+            body["skill_selection"] = self.skill_selection
         if self.state is not None:
             body["state"] = self.state
         return body
@@ -133,7 +161,7 @@ class ConversionRun:
             error_code=_enum(d, "error_code", ConversionRunErrorCode),
             files=_repeated_dict(d, "files", ConversionRunFile),
             project=d.get("project", None),
-            skill_paths=d.get("skill_paths", None),
+            skill_selection=_from_dict(d, "skill_selection", SkillSelection),
             state=_enum(d, "state", ConversionRunState),
         )
 
@@ -195,8 +223,7 @@ class ConvertProjectFilesResponse:
     """The result of a completed conversion."""
 
     run: Optional[ConversionRun] = None
-    """The completed conversion run. Each file's outcome is in ``run.files``; a completed run can
-    include files that failed to convert."""
+    """The completed conversion run. Each file's outcome is in ``run.files``."""
 
     def as_dict(self) -> dict:
         """Serializes the ConvertProjectFilesResponse into a dictionary suitable for use as a JSON request body."""
@@ -578,8 +605,7 @@ class Project:
     """A migration project: the conversion settings and source files of one migration."""
 
     project_config: ProjectConfig
-    """The conversion settings of the project. Required on create. Returned by ``CreateProject``,
-    ``GetProject``, and ``UpdateProject``, but not by ``ListProjects``."""
+    """The conversion settings of the project. Required on create. Not returned by ``ListProjects``."""
 
     display_name: str
     """The display name of the project. Required on create, and can't be blank."""
@@ -589,23 +615,20 @@ class Project:
     analysis runs on the project. Other settings stay editable."""
 
     create_time: Optional[Timestamp] = None
-    """The time the project was created, if available. Can be absent from ``CreateProject`` and
-    ``UpdateProject`` responses."""
+    """The time the project was created."""
 
     folder: Optional[str] = None
     """The workspace folder that contains the project, in the format ``folders/{folder_id}``. For
     example, ``folders/456``. If omitted on create, defaults to the caller's home folder.
-    ``UpdateProject`` can't change it, but moving the project in the workspace does. Returned when
-    available. Converted files are written to ``project_config.destination_location``, which can be
-    a different folder."""
+    ``UpdateProject`` can't change it, but moving the project in the workspace does. Converted files
+    go to ``project_config.destination_location``."""
 
     name: Optional[str] = None
     """The resource name of the project, in the format ``projects/{project_id}``. For example,
     ``projects/123``. The server assigns it when the project is created."""
 
     update_time: Optional[Timestamp] = None
-    """The time the project was last modified, if available. Can be absent from ``CreateProject`` and
-    ``UpdateProject`` responses."""
+    """The time the project was last modified."""
 
     def as_dict(self) -> dict:
         """Serializes the Project into a dictionary suitable for use as a JSON request body."""
@@ -663,6 +686,10 @@ class Project:
 class ProjectConfig:
     """Conversion settings of a migration project."""
 
+    source_dialect: SourceDialect
+    """The dialect of the project's source files. Required on create, and can't be
+    ``SOURCE_DIALECT_UNSPECIFIED``. Can't be changed when ``Project.changes_locked`` is ``true``."""
+
     target_framework: TargetFramework
     """The framework that source files are converted to. Required on create, and can't be
     ``TARGET_FRAMEWORK_UNSPECIFIED``. Can't be changed when ``Project.changes_locked`` is ``true``."""
@@ -674,10 +701,6 @@ class ProjectConfig:
     lineage_location: Optional[Location] = None
     """The workspace JSON file that holds the project's lineage report. Optional. To clear it, include
     ``project_config.lineage_location`` in ``update_mask`` and leave this field unset."""
-
-    source_dialect: Optional[SourceDialect] = None
-    """The dialect of the project's source files. Can't be changed when ``Project.changes_locked`` is
-    ``true``."""
 
     def as_dict(self) -> dict:
         """Serializes the ProjectConfig into a dictionary suitable for use as a JSON request body."""
@@ -718,17 +741,18 @@ class ProjectConfig:
 
 @dataclass
 class ProjectFile:
-    """A source file in a migration project, with its latest conversion results. The service sets the
-    conversion results. To accept the converted output, call ``ReviewProjectFiles``; to undo that,
-    call ``UnreviewProjectFiles``. Neither method changes the conversion results."""
+    """A source file in a migration project, with its latest conversion results. To accept the
+    converted output, call ``ReviewProjectFiles``."""
+
+    applied_skills: Optional[List[AppliedSkill]] = None
+    """The custom skill files that the conversion read for this file, in the order they were first
+    read."""
 
     blockers: Optional[List[str]] = None
-    """Issues that block the conversion. Returned only by ``GetProjectFile``, which reads them from the
-    converted file."""
+    """Issues that block the conversion. Returned only by ``GetProjectFile``."""
 
     changes: Optional[List[str]] = None
-    """The changes made during conversion. Returned only by ``GetProjectFile``, which reads them from
-    the converted file."""
+    """The changes made during conversion. Returned only by ``GetProjectFile``."""
 
     derived_from: Optional[Location] = None
     """The location of the asset that this file was derived from. Absent if the file wasn't derived
@@ -738,14 +762,14 @@ class ProjectFile:
     """The location of the converted file. Absent until a conversion writes it."""
 
     destination_kind: Optional[DestinationKind] = None
-    """The kind of the converted file, when recorded."""
+    """The kind of the converted file."""
 
     destination_resource: Optional[DestinationResource] = None
     """The Databricks job or pipeline that conversion created for this file, if any."""
 
     error_message: Optional[str] = None
-    """The error reported for this file, if any. ``GetProjectFile`` returns the error stored with the
-    converted file when available, and otherwise the latest error recorded for the project file."""
+    """The error reported for this file, if any. ``GetProjectFile`` returns the error saved with the
+    converted file when there is one."""
 
     has_notes: Optional[bool] = None
     """Whether the file has conversion notes. Returned by ``ListProjectFiles``; call ``GetProjectFile``
@@ -753,12 +777,11 @@ class ProjectFile:
 
     name: Optional[str] = None
     """The resource name of the file, in the format ``projects/{project_id}/files/{file_id}``. For
-    example, ``projects/123/files/789``. The server assigns ``file_id``, an opaque value of at most
-    63 characters."""
+    example, ``projects/123/files/789``. The server assigns ``file_id``; treat it as opaque."""
 
     notes: Optional[List[str]] = None
     """Informational notes about the conversion that need no decision. Returned only by
-    ``GetProjectFile``, which reads them from the converted file."""
+    ``GetProjectFile``."""
 
     source: Optional[Location] = None
     """The location of the source file."""
@@ -768,12 +791,13 @@ class ProjectFile:
     ``ConversionRun.files`` in that run's operation metadata."""
 
     todos: Optional[List[str]] = None
-    """Follow-up work (to-do items) identified during conversion. Returned only by ``GetProjectFile``,
-    which reads them from the converted file."""
+    """Follow-up work (to-do items) identified during conversion. Returned only by ``GetProjectFile``."""
 
     def as_dict(self) -> dict:
         """Serializes the ProjectFile into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.applied_skills:
+            body["applied_skills"] = [v.as_dict() for v in self.applied_skills]
         if self.blockers:
             body["blockers"] = [v for v in self.blockers]
         if self.changes:
@@ -805,6 +829,8 @@ class ProjectFile:
     def as_shallow_dict(self) -> dict:
         """Serializes the ProjectFile into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.applied_skills:
+            body["applied_skills"] = self.applied_skills
         if self.blockers:
             body["blockers"] = self.blockers
         if self.changes:
@@ -837,6 +863,7 @@ class ProjectFile:
     def from_dict(cls, d: Dict[str, Any]) -> ProjectFile:
         """Deserializes the ProjectFile from a dictionary."""
         return cls(
+            applied_skills=_repeated_dict(d, "applied_skills", AppliedSkill),
             blockers=d.get("blockers", None),
             changes=d.get("changes", None),
             derived_from=_from_dict(d, "derived_from", Location),
@@ -883,11 +910,10 @@ class RemoveProjectFilesResponse:
 
 @dataclass
 class ReviewProjectFilesResponse:
-    """The files reviewed by ``ReviewProjectFiles``, in request order."""
+    """The response to ``ReviewProjectFiles``."""
 
     project_files: Optional[List[ProjectFile]] = None
-    """The reviewed files, in request order. To read a file's changes, to-do items, blockers, and
-    notes, call ``GetProjectFile``."""
+    """The reviewed files, in request order."""
 
     def as_dict(self) -> dict:
         """Serializes the ReviewProjectFilesResponse into a dictionary suitable for use as a JSON request body."""
@@ -909,6 +935,50 @@ class ReviewProjectFilesResponse:
         return cls(project_files=_repeated_dict(d, "project_files", ProjectFile))
 
 
+@dataclass
+class SkillSelection:
+    """How a conversion chooses custom skills."""
+
+    mode: Optional[SkillSelectionMode] = None
+    """Defaults to automatic discovery. ``paths`` must be empty unless the mode is ``EXPLICIT``."""
+
+    paths: Optional[List[str]] = None
+    """Custom skills to use in ``EXPLICIT`` mode, as workspace paths of skill folders. Each folder must
+    contain a ``SKILL.md`` file and be directly inside a skills folder, such as
+    ``<home>/.assistant/skills`` or ``/Workspace/.assistant/skills``. At most 10 paths. An empty
+    list selects no custom skills."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SkillSelection into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.mode is not None:
+            body["mode"] = self.mode.value
+        if self.paths:
+            body["paths"] = [v for v in self.paths]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SkillSelection into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.mode is not None:
+            body["mode"] = self.mode
+        if self.paths:
+            body["paths"] = self.paths
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SkillSelection:
+        """Deserializes the SkillSelection from a dictionary."""
+        return cls(mode=_enum(d, "mode", SkillSelectionMode), paths=d.get("paths", None))
+
+
+class SkillSelectionMode(Enum):
+    """Whether skills are discovered automatically or selected explicitly."""
+
+    AUTO = "AUTO"
+    EXPLICIT = "EXPLICIT"
+
+
 class SourceDialect(Enum):
     """Source dialect of the files in a migration project."""
 
@@ -927,8 +997,8 @@ class SourceFileRef:
     "/Workspace/Shared/migration/source.sql"}}``."""
 
     derived_from: Optional[Location] = None
-    """The location of the asset that this file was derived from, if any. Used only by
-    ``AddProjectFiles``, and can't be changed after the file is added."""
+    """The location of the asset that this file was derived from, if any. Can't be changed after the
+    file is added."""
 
     workspace: Optional[WorkspaceLocation] = None
     """The source file in the workspace. Must identify an existing file the caller can read."""
@@ -969,11 +1039,10 @@ class TargetFramework(Enum):
 
 @dataclass
 class UnreviewProjectFilesResponse:
-    """The files unreviewed by ``UnreviewProjectFiles``, in request order."""
+    """The response to ``UnreviewProjectFiles``."""
 
     project_files: Optional[List[ProjectFile]] = None
-    """The unreviewed files, in request order. To read a file's changes, to-do items, blockers, and
-    notes, call ``GetProjectFile``."""
+    """The unreviewed files, in request order."""
 
     def as_dict(self) -> dict:
         """Serializes the UnreviewProjectFilesResponse into a dictionary suitable for use as a JSON request body."""
@@ -1045,10 +1114,8 @@ class GenieMigrateAPI:
           The resource name of the project, in the format ``projects/{project_id}``. For example,
           ``projects/123``.
         :param sources: List[:class:`SourceFileRef`]
-          The files to add, each identified by ``workspace.path`` or ``workspace.object_id``. Send at most 500
-          files per request. Duplicate files, and requests that exceed a file-count limit, return
-          ``INVALID_PARAMETER_VALUE``. Files already in the project aren't overwritten. An empty list changes
-          nothing.
+          The files to add, at most 500 per request. List each file once. Files already in the project are
+          skipped and keep their conversion results.
 
         :returns: :class:`AddProjectFilesResponse`
         """
@@ -1096,35 +1163,28 @@ class GenieMigrateAPI:
         parent: str,
         *,
         names: Optional[List[str]] = None,
-        skill_paths: Optional[List[str]] = None,
+        skill_selection: Optional[SkillSelection] = None,
         start_over: Optional[bool] = None,
     ) -> ConvertProjectFilesOperation:
         """Converts files of a migration project in a background job. Returns an operation; poll it with
         ``GetOperation``. The operation's metadata is the current ``ConversionRun``, with the run's state and
         the status of each file. When the run completes, the operation's response is a
         ``ConvertProjectFilesResponse``. A failed or cancelled run sets the operation's ``error`` instead.
-        Files that fail to convert don't fail the run.
-
-        To stop a conversion, call ``CancelOperation``. Cancellation is best effort, and the conversion can
-        complete first. ``GetOperation`` reports the final outcome.
+        Files that fail to convert don't fail the run. To stop a conversion, call ``CancelOperation``.
 
         :param parent: str
           The resource name of the project whose files to convert, in the format ``projects/{project_id}``.
           For example, ``projects/123``.
         :param names: List[str] (optional)
-          The files to convert, in the format ``projects/{project_id}/files/{file_id}``. For example,
-          ``projects/123/files/789``. All files must belong to ``parent``. At most 500 files; a workspace can
-          set a lower limit, and requests over it return ``INVALID_PARAMETER_VALUE``.
-        :param skill_paths: List[str] (optional)
-          Custom skills that the conversion can use, as workspace paths of skill folders. Each folder must
-          contain a ``SKILL.md`` file and be directly inside a skills folder: ``<home>/.assistant/skills``,
-          ``/Workspace/.assistant/skills``, or another configured skills folder. At most 10 paths, which
-          together must fit in 1000 bytes when encoded as a JSON array. Larger values return
-          ``INVALID_PARAMETER_VALUE``. If empty, the conversion discovers skills automatically.
+          The files to convert, 1 to 500 per request, in the format ``projects/{project_id}/files/{file_id}``.
+          For example, ``projects/123/files/789``. All files must belong to ``parent``.
+        :param skill_selection: :class:`SkillSelection` (optional)
+          Which custom skills the conversion uses. Omit it to discover skills automatically. To use only
+          specific skills, or none, set ``mode`` to ``EXPLICIT`` and list the skill folders in ``paths``.
         :param start_over: bool (optional)
           Whether to convert each selected file from scratch instead of continuing from its previous results
-          (changes, to-do items, blockers, and notes). Supported only for projects whose target framework is
-          ``TARGET_FRAMEWORK_SQL``; other projects return ``INVALID_PARAMETER_VALUE``. Defaults to ``false``.
+          (changes, to-do items, blockers, and notes). Supported only for SQL-source projects with target
+          framework ``TARGET_FRAMEWORK_SQL`` or ``TARGET_FRAMEWORK_PYSPARK``. Defaults to ``false``.
 
         :returns: :class:`Operation`
         """
@@ -1132,8 +1192,8 @@ class GenieMigrateAPI:
         body = {}
         if names is not None:
             body["names"] = [v for v in names]
-        if skill_paths is not None:
-            body["skill_paths"] = [v for v in skill_paths]
+        if skill_selection is not None:
+            body["skill_selection"] = skill_selection.as_dict()
         if start_over is not None:
             body["start_over"] = start_over
         headers = {
@@ -1174,8 +1234,7 @@ class GenieMigrateAPI:
         return Project.from_dict(res)
 
     def delete(self, name: str):
-        """Moves a migration project to the workspace trash. The project keeps its ID until it's removed from the
-        trash.
+        """Moves a migration project to the workspace trash.
 
         :param name: str
           The resource name of the project, in the format ``projects/{project_id}``. For example,
@@ -1217,9 +1276,8 @@ class GenieMigrateAPI:
         return Project.from_dict(res)
 
     def get_file(self, name: str) -> ProjectFile:
-        """Gets a file of a migration project, including the conversion details stored with its converted file,
-        when available. Requires ``CAN_READ`` permission on the project and, once the file is converted, on
-        the converted file.
+        """Gets a file of a migration project, including its changes, to-do items, blockers, and notes. Requires
+        ``CAN_READ`` permission on the project and, once the file is converted, on the converted file.
 
         :param name: str
           The resource name of the file, in the format ``projects/{project_id}/files/{file_id}``. For example,
@@ -1242,8 +1300,8 @@ class GenieMigrateAPI:
     def get_operation(self, name: str) -> Operation:
         """Gets the latest state of a long-running operation, such as a conversion started by
         ``ConvertProjectFiles``. Operation names have the format
-        ``projects/{project_id}/operations/{operation_id}``. Use the full name that the service returned, and
-        treat the operation ID as opaque. Requires ``CAN_READ`` permission on the project.
+        ``projects/{project_id}/operations/{operation_id}``; treat the operation ID as opaque. Requires
+        ``CAN_READ`` permission on the project.
 
         :param name: str
           The name of the operation resource.
@@ -1265,19 +1323,19 @@ class GenieMigrateAPI:
     def list(
         self, *, filter: Optional[str] = None, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> Iterator[Project]:
-        """Lists the migration projects in a workspace folder. Select the folder with ``filter``; without a
-        filter, lists the caller's home folder. Listing every project in the workspace isn't supported.
+        """Lists the migration projects in the workspace that the caller can read. To list one folder's projects,
+        set ``filter``.
 
         Returns project summaries without conversion settings; call ``GetProject`` for the full project. A
         page can be empty even when more pages follow, so keep requesting pages until ``next_page_token`` is
         empty.
 
         :param filter: str (optional)
-          The folder to list, as ``folder = "folders/{folder_id}"``. For example, ``folder = "folders/456"``.
-          No other filter is supported. Defaults to the caller's home folder.
+          Lists only the projects directly in this folder, as ``folder = "folders/{folder_id}"``. For example,
+          ``folder = "folders/456"``. No other filter is supported.
         :param page_size: int (optional)
           The maximum number of projects to return, at most 500. Defaults to 100 if omitted, zero, or
-          negative. A page can have fewer projects than requested, or none, even when more pages follow.
+          negative.
         :param page_token: str (optional)
           The ``next_page_token`` from a previous response. Omit it for the first page. Use the same
           ``filter`` for every page.
@@ -1321,9 +1379,7 @@ class GenieMigrateAPI:
           The resource name of the project, in the format ``projects/{project_id}``. For example,
           ``projects/123``.
         :param page_size: int (optional)
-          The maximum number of files to return, at most 500. If omitted, zero, or negative, the server
-          chooses. The server can return a different number of files than requested, so keep requesting pages
-          until ``next_page_token`` is empty.
+          The maximum number of files to return. Defaults to 500 if omitted, zero, or negative.
         :param page_token: str (optional)
           The ``next_page_token`` from a previous response. Omit it for the first page. Use it only with the
           same ``parent``.
@@ -1361,9 +1417,8 @@ class GenieMigrateAPI:
           The resource name of the project, in the format ``projects/{project_id}``. For example,
           ``projects/123``.
         :param names: List[str] (optional)
-          The files to remove, by ``ProjectFile.name``. For example, ``projects/123/files/789``. Every file
-          must belong to the project in ``name``. An empty list changes nothing. Send at most 10 files per
-          request, the default limit. Requests over a project's limit return ``INVALID_PARAMETER_VALUE``.
+          The files to remove, by ``ProjectFile.name``, at most 10 per request. For example,
+          ``projects/123/files/789``. Every file must belong to the project in ``name``.
 
         :returns: :class:`RemoveProjectFilesResponse`
         """
@@ -1385,8 +1440,7 @@ class GenieMigrateAPI:
 
     def review_project_files(self, parent: str, names: List[str]) -> ReviewProjectFilesResponse:
         """Marks files of a migration project as reviewed, accepting their converted output. Each file's status
-        becomes ``FILE_STATUS_REVIEWED``, and reviewed files aren't converted again. Files that are already
-        reviewed don't change. Returns the files in request order.
+        becomes ``FILE_STATUS_REVIEWED``. To convert a reviewed file again, unreview it first.
 
         :param parent: str
           The resource name of the project, in the format ``projects/{project_id}``. For example,
@@ -1415,7 +1469,7 @@ class GenieMigrateAPI:
 
     def unreview_project_files(self, parent: str, names: List[str]) -> UnreviewProjectFilesResponse:
         """Removes the reviewed status from files of a migration project. Each file returns to the status it had
-        before it was reviewed. Files that aren't reviewed don't change. Returns the files in request order.
+        before it was reviewed.
 
         :param parent: str
           The resource name of the project, in the format ``projects/{project_id}``. For example,
@@ -1443,9 +1497,8 @@ class GenieMigrateAPI:
         return UnreviewProjectFilesResponse.from_dict(res)
 
     def update(self, name: str, project: Project, update_mask: FieldMask) -> Project:
-        """Updates a migration project. Only the fields listed in ``update_mask`` change. An empty mask, or a
-        mask with an unsupported field, returns ``INVALID_PARAMETER_VALUE``. When ``changes_locked`` is
-        ``true``, the source dialect and target framework can't be changed.
+        """Updates a migration project. Only the fields listed in ``update_mask`` change, and the mask can't be
+        empty. When ``changes_locked`` is ``true``, the source dialect and target framework can't be changed.
 
         :param name: str
           The resource name of the project, in the format ``projects/{project_id}``. For example,

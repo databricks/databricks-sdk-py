@@ -12,7 +12,8 @@ class RoundTrip:
     :param response: The response object to stringify.
     :param debug_headers: Whether to include headers in the generated string.
     :param debug_truncate_bytes: The maximum number of bytes to include in the generated string.
-    :param raw: Whether the response is a stream or not. If True, the response will not be logged directly.
+    :param raw: Whether the response was requested as a stream.
+    :param raw_request: Whether the request carries raw upload data.
     """
 
     def __init__(
@@ -21,10 +22,13 @@ class RoundTrip:
         debug_headers: bool,
         debug_truncate_bytes: int,
         raw=False,
+        *,
+        raw_request: bool = False,
     ):
         self._debug_headers = debug_headers
         self._debug_truncate_bytes = max(debug_truncate_bytes, 96)
-        self._raw = raw
+        self._raw = raw or raw_request
+        self._streamed_response = raw
         self._response = response
 
     def generate(self) -> str:
@@ -46,8 +50,10 @@ class RoundTrip:
         if request.body:
             sb.append("> [raw stream]" if self._raw else self._redacted_dump("> ", request.body))
         sb.append(f"< {self._response.status_code} {self._response.reason}")
-        if self._raw and self._response.headers.get("Content-Type", None) != "application/json":
-            # Raw streams with `Transfer-Encoding: chunked` do not have `Content-Type` header
+        # Reading a successful download here consumes the caller's stream, even when the file is JSON.
+        if (self._streamed_response and self._response.ok) or (
+            self._raw and self._response.headers.get("Content-Type") != "application/json"
+        ):
             sb.append("< [raw stream]")
         elif self._response.content:
             decoded = self._response.content.decode("utf-8", errors="replace")

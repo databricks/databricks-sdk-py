@@ -1675,6 +1675,12 @@ class ComputeSpec:
     accelerator count encoded in ``accelerator_type``. For example, ``GPU_8xH100`` with
     ``accelerator_count: 16`` allocates 2 nodes (8 GPUs per node)."""
 
+    accelerator_pool_id: Optional[str] = None
+    """ID of the GPU Pool to use for this deployment. The pool must be accessible in the workspace and
+    support the requested accelerator type. An invalid or inaccessible pool is rejected and the
+    workload will not fall back to on-demand capacity. When omitted, the workspace's default
+    capacity selection applies."""
+
     provisioned_capacity_id: Optional[str] = None
     """Legacy alias for ``accelerator_pool_id``. Use ``accelerator_pool_id`` for new configurations. If
     both fields are set, they must contain the same ID."""
@@ -1684,6 +1690,8 @@ class ComputeSpec:
         body = {}
         if self.accelerator_count is not None:
             body["accelerator_count"] = self.accelerator_count
+        if self.accelerator_pool_id is not None:
+            body["accelerator_pool_id"] = self.accelerator_pool_id
         if self.accelerator_type is not None:
             body["accelerator_type"] = self.accelerator_type.value
         if self.provisioned_capacity_id is not None:
@@ -1695,6 +1703,8 @@ class ComputeSpec:
         body = {}
         if self.accelerator_count is not None:
             body["accelerator_count"] = self.accelerator_count
+        if self.accelerator_pool_id is not None:
+            body["accelerator_pool_id"] = self.accelerator_pool_id
         if self.accelerator_type is not None:
             body["accelerator_type"] = self.accelerator_type
         if self.provisioned_capacity_id is not None:
@@ -1706,6 +1716,7 @@ class ComputeSpec:
         """Deserializes the ComputeSpec from a dictionary."""
         return cls(
             accelerator_count=d.get("accelerator_count", None),
+            accelerator_pool_id=d.get("accelerator_pool_id", None),
             accelerator_type=_enum(d, "accelerator_type", ComputeSpecAcceleratorType),
             provisioned_capacity_id=d.get("provisioned_capacity_id", None),
         )
@@ -1717,6 +1728,7 @@ class ComputeSpecAcceleratorType(Enum):
 
     GPU_1X_A10 = "GPU_1xA10"
     GPU_1X_H100 = "GPU_1xH100"
+    GPU_1X_RTX6000 = "GPU_1xRTX6000"
     GPU_8X_B300 = "GPU_8xB300"
     GPU_8X_H100 = "GPU_8xH100"
 
@@ -8064,6 +8076,7 @@ class RunTask:
     """Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task"""
 
     dbt_platform_task: Optional[DbtPlatformTask] = None
+    """The task triggers a dbt platform job when the ``dbt_platform_task`` field is present."""
 
     dbt_task: Optional[DbtTask] = None
     """The task runs one or more dbt commands when the ``dbt_task`` field is present. The dbt task
@@ -8847,6 +8860,11 @@ class SqlConditionConfiguration:
     warehouse_id: str
     """The canonical identifier of the SQL warehouse to run the condition query against."""
 
+    file: Optional[SqlConditionFile] = None
+    """A SQL file to evaluate as the trigger condition. The file is read at every evaluation, as the
+    job's run-as identity, and must contain exactly one SQL statement. Exactly one of
+    ``sql_query_id`` or ``file`` must be set."""
+
     sql_query_id: Optional[str] = None
     """The ID of the SQL query to evaluate as the trigger condition. Exactly one of ``sql_query_id`` or
     ``file`` must be set."""
@@ -8861,6 +8879,8 @@ class SqlConditionConfiguration:
     def as_dict(self) -> dict:
         """Serializes the SqlConditionConfiguration into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.file:
+            body["file"] = self.file.as_dict()
         if self.sql_query_id is not None:
             body["sql_query_id"] = self.sql_query_id
         if self.trigger_mode is not None:
@@ -8872,6 +8892,8 @@ class SqlConditionConfiguration:
     def as_shallow_dict(self) -> dict:
         """Serializes the SqlConditionConfiguration into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.file:
+            body["file"] = self.file
         if self.sql_query_id is not None:
             body["sql_query_id"] = self.sql_query_id
         if self.trigger_mode is not None:
@@ -8884,10 +8906,51 @@ class SqlConditionConfiguration:
     def from_dict(cls, d: Dict[str, Any]) -> SqlConditionConfiguration:
         """Deserializes the SqlConditionConfiguration from a dictionary."""
         return cls(
+            file=_from_dict(d, "file", SqlConditionFile),
             sql_query_id=d.get("sql_query_id", None),
             trigger_mode=_enum(d, "trigger_mode", SqlConditionTriggerMode),
             warehouse_id=d.get("warehouse_id", None),
         )
+
+
+@dataclass
+class SqlConditionFile:
+    """A SQL file used as a trigger condition."""
+
+    path: str
+    """Absolute path of the SQL file in the workspace, for example
+    ``/Workspace/Users/someone@example.com/conditions/orders_ready.sql``. The path must start with
+    ``/Workspace/``."""
+
+    source: Optional[Source] = None
+    """Where the SQL file is stored. Only ``WORKSPACE`` is supported. When unset, ``WORKSPACE`` is
+    used.
+    
+    - ``WORKSPACE``: SQL file is located in the Databricks workspace.
+    - ``GIT``: Not supported for SQL conditions."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SqlConditionFile into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.path is not None:
+            body["path"] = self.path
+        if self.source is not None:
+            body["source"] = self.source.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SqlConditionFile into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.path is not None:
+            body["path"] = self.path
+        if self.source is not None:
+            body["source"] = self.source
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SqlConditionFile:
+        """Deserializes the SqlConditionFile from a dictionary."""
+        return cls(path=d.get("path", None), source=_enum(d, "source", Source))
 
 
 @dataclass
@@ -9778,6 +9841,7 @@ class SubmitTask:
     """Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task"""
 
     dbt_platform_task: Optional[DbtPlatformTask] = None
+    """The task triggers a dbt platform job when the ``dbt_platform_task`` field is present."""
 
     dbt_task: Optional[DbtTask] = None
     """The task runs one or more dbt commands when the ``dbt_task`` field is present. The dbt task
@@ -10558,6 +10622,7 @@ class Task:
     """Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task"""
 
     dbt_platform_task: Optional[DbtPlatformTask] = None
+    """The task triggers a dbt platform job when the ``dbt_platform_task`` field is present."""
 
     dbt_task: Optional[DbtTask] = None
     """The task runs one or more dbt commands when the ``dbt_task`` field is present. The dbt task

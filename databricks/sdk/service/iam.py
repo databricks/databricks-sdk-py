@@ -1664,7 +1664,6 @@ class PermissionLevel(Enum):
 
     CAN_ATTACH_TO = "CAN_ATTACH_TO"
     CAN_BIND = "CAN_BIND"
-    CAN_BUILD = "CAN_BUILD"
     CAN_CREATE = "CAN_CREATE"
     CAN_CREATE_APP = "CAN_CREATE_APP"
     CAN_EDIT = "CAN_EDIT"
