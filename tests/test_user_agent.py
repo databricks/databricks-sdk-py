@@ -1,7 +1,10 @@
 import os
+import platform
+import types
 
 import pytest
 
+from databricks.sdk import useragent
 from databricks.sdk.version import __version__
 
 
@@ -556,3 +559,41 @@ def test_meta_harness_independent_of_agent(clean_useragent_env):
     assert "agent/claude-code" in ua
     assert "meta-harness/omnigent" in ua
     assert useragent.agent_provider() == "claude-code"
+
+
+@pytest.mark.parametrize(
+    "version, want",
+    [
+        ("OpenSSL 3.0.13 30 Jan 2024", ("openssl", "3.0.13")),
+        ("OpenSSL 1.1.1w  11 Sep 2023", ("openssl", "1.1.1w")),
+        ("LibreSSL 2.8.3", ("libressl", "2.8.3")),
+        ("BoringSSL", None),
+        ("", None),
+    ],
+)
+def test_parse_tls_library(version, want):
+    assert useragent._parse_tls_library(version) == want
+
+
+class _MockUname:
+    system = "TestOS"
+
+
+@pytest.mark.parametrize(
+    "ssl_module, want",
+    [
+        (None, f"test/0.0.0 databricks-sdk-py/{__version__} python/3.0.0 os/testos"),
+        (types.SimpleNamespace(), f"test/0.0.0 databricks-sdk-py/{__version__} python/3.0.0 os/testos"),
+        (
+            types.SimpleNamespace(OPENSSL_VERSION="OpenSSL 3.0.13 30 Jan 2024"),
+            f"test/0.0.0 databricks-sdk-py/{__version__} python/3.0.0 os/testos openssl/3.0.13",
+        ),
+    ],
+)
+def test_user_agent_string_tls_library(clean_useragent_env, monkeypatch, ssl_module, want):
+    monkeypatch.setattr(useragent, "_extra", [])
+    monkeypatch.setattr(useragent, "ssl", ssl_module)
+    monkeypatch.setattr(platform, "python_version", lambda: "3.0.0")
+    monkeypatch.setattr(platform, "uname", _MockUname)
+
+    assert useragent.to_string(("test", "0.0.0")) == want

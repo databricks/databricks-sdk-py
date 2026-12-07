@@ -8,6 +8,11 @@ from typing import List, Optional, Tuple
 
 from .version import __version__
 
+try:
+    import ssl
+except ImportError:  # Python built without the _ssl module.
+    ssl = None
+
 # Constants
 RUNTIME_KEY = "runtime"
 CICD_KEY = "cicd"
@@ -144,6 +149,19 @@ def _sanitize_agent_value(value: str) -> str:
     return alphanum_inverse_pattern.sub("-", value)
 
 
+def _parse_tls_library(openssl_version: str) -> Optional[Tuple[str, str]]:
+    """Return ("openssl", "3.0.13") for "OpenSSL 3.0.13 30 Jan 2024".
+
+    Returns None unless the first two words are valid User-Agent tokens and the second word starts with a digit."""
+    parts = openssl_version.split()
+    if len(parts) < 2 or not parts[1][0].isdigit():
+        return None
+    name, version = parts[0].lower(), parts[1]
+    if not alphanum_pattern.match(name) or not alphanum_pattern.match(version):
+        return None
+    return name, version
+
+
 def to_string(
     alternate_product_info: Optional[Tuple[str, str]] = None,
     other_info: Optional[List[Tuple[str, str]]] = None,
@@ -152,8 +170,8 @@ def to_string(
 
     The User-Agent header contains the product name, version, and other metadata that is submitted to Databricks on
     every request. There are some static components that are included by default in every request, like the SDK version,
-    OS name, and Python version. Other components can be optionally overridden or augmented in DatabricksConfig, like
-    the product name, product version, and extra user-defined information."""
+    OS name, Python version, and TLS library. Other components can be optionally overridden or augmented in
+    DatabricksConfig, like the product name, product version, and extra user-defined information."""
     base = []
     if alternate_product_info:
         base.append(alternate_product_info)
@@ -166,6 +184,10 @@ def to_string(
             ("os", platform.uname().system.lower()),
         ]
     )
+    # getattr keeps a missing ssl module, or a replacement without OPENSSL_VERSION, from breaking every client.
+    tls_library = _parse_tls_library(getattr(ssl, "OPENSSL_VERSION", ""))
+    if tls_library:
+        base.append(tls_library)
     if other_info:
         base.extend(other_info)
     base.extend(_extra)

@@ -8,6 +8,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: AppliedSkill
+   :members:
+   :undoc-members:
+
 .. autoclass:: ConversionRun
    :members:
    :undoc-members:
@@ -377,6 +381,20 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: ReviewProjectFilesResponse
    :members:
    :undoc-members:
+
+.. autoclass:: SkillSelection
+   :members:
+   :undoc-members:
+
+.. py:class:: SkillSelectionMode
+
+   Whether skills are discovered automatically or selected explicitly.
+
+   .. py:attribute:: AUTO
+      :value: "AUTO"
+
+   .. py:attribute:: EXPLICIT
+      :value: "EXPLICIT"
 
 .. py:class:: SourceDialect
 

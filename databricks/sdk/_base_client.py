@@ -1,3 +1,4 @@
+import collections.abc
 import functools
 import io
 import json
@@ -139,7 +140,12 @@ class _BaseClient:
 
     def _authenticate(self, r: requests.PreparedRequest) -> requests.PreparedRequest:
         if self._header_factory:
-            headers = self._header_factory()
+            try:
+                headers = self._header_factory()
+            except requests.Timeout as err:
+                # A token request timed out while this request was prepared, so this request was not sent.
+                err._databricks_request_not_sent = True
+                raise
             for k, v in headers.items():
                 r.headers[k] = v
         return r
@@ -174,11 +180,28 @@ class _BaseClient:
 
     @staticmethod
     def _is_seekable_stream(data) -> bool:
-        if data is None:
+        # Duck typed, because requests reads any object that has read(), and upload wrappers often are not io.IOBase.
+        seekable = getattr(data, "seekable", None)
+        try:
+            if callable(seekable) and not seekable():
+                return False
+            data.seek(data.tell())
+        except (AttributeError, TypeError, ValueError, OSError):
             return False
-        if not isinstance(data, io.IOBase):
-            return False
-        return data.seekable()
+        return True
+
+    @staticmethod
+    def _file_streams(files) -> list:
+        # Mirrors how requests reads `files`: a value is a file object or a tuple whose second item is one.
+        if not files:
+            return []
+        try:
+            values = [value for _, value in requests.utils.to_key_val_list(files)]
+            file_objects = [value[1] if isinstance(value, (tuple, list)) else value for value in values]
+        except (TypeError, ValueError, IndexError):
+            # requests rejects this shape itself, with its own error, before anything is sent.
+            return []
+        return [file_object for file_object in file_objects if hasattr(file_object, "read")]
 
     def do(
         self,
@@ -200,23 +223,29 @@ class _BaseClient:
         # Wrap strings and bytes in a seekable stream so that we can rewind them.
         if isinstance(data, (str, bytes)):
             data = io.BytesIO(data.encode("utf-8") if isinstance(data, str) else data)
+        # The stream check below and every attempt read `files`, so a one-shot iterator must be read only once.
+        if isinstance(files, collections.abc.Iterator):
+            files = list(files)
 
         is_retryable = functools.partial(self._is_retryable, method=method)
-        if not data:
+        # requests reads file objects in `files` while it builds the body, so a retry must rewind them as well.
+        streams = ([data] if data else []) + self._file_streams(files)
+        if not streams:
             # The request is not a stream.
             call = retried(
                 timeout=timedelta(seconds=self._retry_timeout_seconds),
                 is_retryable=is_retryable,
                 clock=self._clock,
             )(self._perform)
-        elif self._is_seekable_stream(data):
-            # Keep track of the initial position of the stream so that we can rewind to it
+        elif all(self._is_seekable_stream(stream) for stream in streams):
+            # Keep track of the initial position of each stream so that we can rewind to it
             # if we need to retry the request.
-            initial_data_position = data.tell()
+            initial_positions = [(stream, stream.tell()) for stream in streams]
 
             def rewind():
-                logger.debug(f"Rewinding input data to offset {initial_data_position} before retry")
-                data.seek(initial_data_position)
+                for stream, position in initial_positions:
+                    logger.debug(f"Rewinding input data to offset {position} before retry")
+                    stream.seek(position)
 
             call = retried(
                 timeout=timedelta(seconds=self._retry_timeout_seconds),
@@ -227,7 +256,7 @@ class _BaseClient:
         else:
             # Do not retry if the stream is not seekable. This is necessary to avoid bugs
             # where the retry doesn't re-read already read data from the stream.
-            logger.debug(f"Retry disabled for non-seekable stream: type={type(data)}")
+            logger.debug(f"Retry disabled for non-seekable stream: types={[type(stream) for stream in streams]}")
             call = self._perform
 
         response = call(
@@ -284,10 +313,11 @@ class _BaseClient:
         if isinstance(err, requests.Timeout):
             # corresponds to `TLS handshake timeout` and `i/o timeout` in Go.
             #
-            # A connect timeout is a ConnectionError and returns above, so the request was sent and
-            # the server may have executed it. Repeating a non-idempotent method (POST) would apply
-            # its side effect twice.
-            if method is not None and method.upper() in _NON_IDEMPOTENT_HTTP_METHODS:
+            # A connect timeout is a ConnectionError and returns above. Unless _authenticate marked the error as
+            # raised before sending, the request was sent and the server may have executed it. Repeating a
+            # non-idempotent method (POST) would apply its side effect twice.
+            request_not_sent = getattr(err, "_databricks_request_not_sent", False)
+            if method is not None and method.upper() in _NON_IDEMPOTENT_HTTP_METHODS and not request_not_sent:
                 return None
             # return a simple string for debug log readability, as `raise TimeoutError(...) from err`
             # will bubble up the original exception in case we reach max retries.

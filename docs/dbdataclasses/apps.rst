@@ -214,9 +214,6 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    Permission level
 
-   .. py:attribute:: CAN_BUILD
-      :value: "CAN_BUILD"
-
    .. py:attribute:: CAN_MANAGE
       :value: "CAN_MANAGE"
 
@@ -814,11 +811,6 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: Space
    :members:
    :undoc-members:
-
-.. py:class:: SpaceSharingPolicy
-
-   .. py:attribute:: CREATOR_CANNOT_SHARE
-      :value: "CREATOR_CANNOT_SHARE"
 
 .. autoclass:: SpaceStatus
    :members:

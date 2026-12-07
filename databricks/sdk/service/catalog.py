@@ -9,6 +9,7 @@ from datetime import timedelta
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Callable, Optional
 
+from google.protobuf.duration_pb2 import Duration
 from google.protobuf.timestamp_pb2 import Timestamp
 
 import time
@@ -17,6 +18,7 @@ import logging
 
 from ..errors import OperationFailed
 from databricks.sdk.service._internal import (
+    _duration,
     _enum,
     _from_dict,
     _int64,
@@ -1975,6 +1977,7 @@ class ConnectionType(Enum):
     BIGQUERY = "BIGQUERY"
     CONFLUENCE = "CONFLUENCE"
     DATABRICKS = "DATABRICKS"
+    DBT_PLATFORM = "DBT_PLATFORM"
     DYNAMICS365 = "DYNAMICS365"
     GA4_RAW_DATA = "GA4_RAW_DATA"
     GITHUB = "GITHUB"
@@ -3609,7 +3612,9 @@ class EntityTagAssignment:
     """The key of the tag"""
 
     entity_type: str
-    """The type of the entity to which the tag is assigned."""
+    """The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+    strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+    "mcp-services"."""
 
     source_type: Optional[TagAssignmentSourceType] = None
     """The source type of the tag assignment, e.g., user-assigned or system-assigned"""
@@ -4734,16 +4739,19 @@ class ForeignKeyConstraint:
     """The name of the constraint."""
 
     child_columns: List[str]
-    """Column names for this constraint."""
+    """The names of the columns in this table that reference the parent table."""
 
     parent_table: str
-    """The full name of the parent constraint."""
+    """The full name of the parent table that the foreign key references, in the form
+    ``catalog.schema.table``."""
 
     parent_columns: List[str]
-    """Column names for this constraint."""
+    """The names of the referenced columns in the parent table, matched by position to
+    ``child_columns``. Each parent column must have the same type as its child column."""
 
     rely: Optional[bool] = None
-    """True if the constraint is RELY, false or unset if NORELY."""
+    """True if the constraint is RELY, false or unset if NORELY. With RELY, the query optimizer can
+    assume that the constraint holds and use it to rewrite queries."""
 
     def as_dict(self) -> dict:
         """Serializes the ForeignKeyConstraint into a dictionary suitable for use as a JSON request body."""
@@ -7338,10 +7346,21 @@ class McpServiceConfigSourceConnection:
     updated."""
 
     options: Optional[Dict[str, str]] = None
-    """Options needed to build the U2M authorize request, returned as a flat map. When set, it
-    includes: ``authorization_endpoint`` (OAuth authorize URL), ``token_endpoint`` (token-exchange
-    URL), ``oauth_scope`` (space-separated scopes to request), ``client_id`` (OAuth client id), and
-    ``oauth_provider`` (the OAuth provider)."""
+    """Read-only, non-secret connection options returned as a flat map. May include
+    ``authorization_endpoint`` (OAuth authorize URL), ``token_endpoint`` (token-exchange URL),
+    ``oauth_scope`` (space-separated scopes), ``client_id`` (OAuth client ID), and
+    ``oauth_provider`` (the OAuth provider) for the U2M authorize request. Enterprise-managed
+    authorization (EMA) also uses these keys:
+    
+    - ``ema_enabled``: saved enablement, as the string ``"true"`` or ``"false"``.
+    - ``aud_tenant``: configured enterprise audience.
+    - ``idp_connection_id``: UUID of the identity provider bound to a live backing connection.
+    - ``idp_connection_name``: current public name of that IdP; omitted if the IdP is deleted or its
+      name cannot be resolved, even when its UUID remains.
+    - ``ema_supported``: ``"true"`` when a non-browse GetMcpService reports EMA as available;
+      omitted from other responses and when EMA is unavailable. Unset or inapplicable keys are
+      omitted. Configure EMA through the UC Connection API; these options are read-only on MCP
+      services."""
 
     def as_dict(self) -> dict:
         """Serializes the McpServiceConfigSourceConnection into a dictionary suitable for use as a JSON request body."""
@@ -10891,13 +10910,25 @@ class PolicyInfo:
     """Full name of the securable on which the policy is defined. Required on create."""
 
     on_securable_type: Optional[SecurableType] = None
-    """Type of the securable on which the policy is defined. Only ``CATALOG``, ``SCHEMA`` and ``TABLE``
-    are supported at this moment. Required on create."""
+    """Type of the securable on which the policy is defined. Supported types depend on ``policy_type``:
+    
+    - Row filter and column mask policies support ``METASTORE``, ``CATALOG``, ``SCHEMA`` and
+      ``TABLE``.
+    - Grant and deny policies support ``METASTORE``, ``CATALOG``, ``SCHEMA``, ``MODEL``,
+      ``MODEL_SERVICE``, ``MODEL_PROVIDER_SERVICE``, ``MCP_SERVICE``, ``AGENT_SERVICE`` and
+      ``SKILL``.
+    - Service policies support ``METASTORE``, ``CATALOG``, ``SCHEMA``, ``MODEL_SERVICE``,
+      ``MODEL_PROVIDER_SERVICE`` and ``MCP_SERVICE``. Required on create."""
 
     row_filter: Optional[RowFilterOptions] = None
     """Options for row filter policies. Valid only if ``policy_type`` is ``POLICY_TYPE_ROW_FILTER``.
     Required on create and optional on update. When specified on update, the new options will
     replace the existing options as a whole."""
+
+    service: Optional[ServiceOptions] = None
+    """Options for service policies. Valid only if ``policy_type`` is ``POLICY_TYPE_SERVICE``. Required
+    on create and optional on update. When specified on update, the new options will replace the
+    existing options as a whole."""
 
     updated_at: Optional[int] = None
     """Time at which the policy was last modified, in epoch milliseconds. Output only."""
@@ -10943,6 +10974,8 @@ class PolicyInfo:
             body["policy_type"] = self.policy_type.value
         if self.row_filter:
             body["row_filter"] = self.row_filter.as_dict()
+        if self.service:
+            body["service"] = self.service.as_dict()
         if self.to_principals:
             body["to_principals"] = [v for v in self.to_principals]
         if self.updated_at is not None:
@@ -10988,6 +11021,8 @@ class PolicyInfo:
             body["policy_type"] = self.policy_type
         if self.row_filter:
             body["row_filter"] = self.row_filter
+        if self.service:
+            body["service"] = self.service
         if self.to_principals:
             body["to_principals"] = self.to_principals
         if self.updated_at is not None:
@@ -11018,6 +11053,7 @@ class PolicyInfo:
             on_securable_type=_enum(d, "on_securable_type", SecurableType),
             policy_type=_enum(d, "policy_type", PolicyType),
             row_filter=_from_dict(d, "row_filter", RowFilterOptions),
+            service=_from_dict(d, "service", ServiceOptions),
             to_principals=d.get("to_principals", None),
             updated_at=_int64(d, "updated_at"),
             updated_by=d.get("updated_by", None),
@@ -11030,6 +11066,7 @@ class PolicyType(Enum):
     POLICY_TYPE_DENY = "POLICY_TYPE_DENY"
     POLICY_TYPE_GRANT = "POLICY_TYPE_GRANT"
     POLICY_TYPE_ROW_FILTER = "POLICY_TYPE_ROW_FILTER"
+    POLICY_TYPE_SERVICE = "POLICY_TYPE_SERVICE"
 
 
 @dataclass
@@ -11038,13 +11075,17 @@ class PrimaryKeyConstraint:
     """The name of the constraint."""
 
     child_columns: List[str]
-    """Column names for this constraint."""
+    """The names of the primary key columns, in key order. Each column must exist in the table and must
+    not be nullable."""
 
     rely: Optional[bool] = None
-    """True if the constraint is RELY, false or unset if NORELY."""
+    """True if the constraint is RELY, false or unset if NORELY. With RELY, the query optimizer can
+    assume that the constraint holds and use it to rewrite queries."""
 
     timeseries_columns: Optional[List[str]] = None
-    """Column names that represent a timeseries."""
+    """The primary key column that orders the rows as a time series, as declared with the
+    ``TIMESERIES`` keyword in SQL. At most one column is allowed. It must be one of
+    ``child_columns`` and have type ``BIGINT``, ``DATE``, ``TIMESTAMP`` or ``STRING``."""
 
     def as_dict(self) -> dict:
         """Serializes the PrimaryKeyConstraint into a dictionary suitable for use as a JSON request body."""
@@ -11798,6 +11839,21 @@ class SchemaInfo:
     schema_id: Optional[str] = None
     """The unique identifier (UUID) that the server assigns to the schema when it is created."""
 
+    secret_storage: Optional[SchemaInfoSchemaSecretStorage] = None
+    """Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+    defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create. A
+    full GetSchema returns the external binding or a recorded explicit MANAGED selection. It omits
+    an implicit managed default.
+    
+    On update, omitting this field preserves the binding. An empty object or
+    STORAGE_TYPE_UNSPECIFIED without a connection name resets storage to the managed default. To
+    request managed storage explicitly, set storage_type to STORAGE_TYPE_MANAGED. Switching from
+    managed to external checks that the schema's secret store is empty. After switching between
+    external connections, earlier imports can remain visible until reconciliation. Switching to
+    managed hides imported Unity Catalog entries. Reads can remove those entries, and remaining
+    entries can prevent switching back. Reimport creates new entries with new IDs, so direct grants
+    must be reapplied. Values remain in the external secret manager."""
+
     storage_location: Optional[str] = None
     """The server derives this full storage location URL for managed tables and volumes within the
     schema from storage_root and the schema ID. It is absent when the schema has no storage root of
@@ -11849,6 +11905,8 @@ class SchemaInfo:
             body["properties"] = self.properties
         if self.schema_id is not None:
             body["schema_id"] = self.schema_id
+        if self.secret_storage:
+            body["secret_storage"] = self.secret_storage.as_dict()
         if self.storage_location is not None:
             body["storage_location"] = self.storage_location
         if self.storage_root is not None:
@@ -11892,6 +11950,8 @@ class SchemaInfo:
             body["properties"] = self.properties
         if self.schema_id is not None:
             body["schema_id"] = self.schema_id
+        if self.secret_storage:
+            body["secret_storage"] = self.secret_storage
         if self.storage_location is not None:
             body["storage_location"] = self.storage_location
         if self.storage_root is not None:
@@ -11923,11 +11983,58 @@ class SchemaInfo:
             owner=d.get("owner", None),
             properties=d.get("properties", None),
             schema_id=d.get("schema_id", None),
+            secret_storage=_from_dict(d, "secret_storage", SchemaInfoSchemaSecretStorage),
             storage_location=d.get("storage_location", None),
             storage_root=d.get("storage_root", None),
             updated_at=_int64(d, "updated_at"),
             updated_by=d.get("updated_by", None),
         )
+
+
+@dataclass
+class SchemaInfoSchemaSecretStorage:
+    """Configures how secrets in a schema are stored."""
+
+    connection_name: Optional[str] = None
+    """To bind external storage, set storage_type to STORAGE_TYPE_EXTERNAL and supply the
+    secret-manager connection name. Omit the name for managed storage. Reads return the connection's
+    current name when available. Updates resolve a supplied name at update time."""
+
+    storage_type: Optional[SchemaInfoSchemaSecretStorageStorageType] = None
+    """Whether secrets are managed by Databricks or imported from an external secret manager."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SchemaInfoSchemaSecretStorage into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.connection_name is not None:
+            body["connection_name"] = self.connection_name
+        if self.storage_type is not None:
+            body["storage_type"] = self.storage_type.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SchemaInfoSchemaSecretStorage into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.connection_name is not None:
+            body["connection_name"] = self.connection_name
+        if self.storage_type is not None:
+            body["storage_type"] = self.storage_type
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SchemaInfoSchemaSecretStorage:
+        """Deserializes the SchemaInfoSchemaSecretStorage from a dictionary."""
+        return cls(
+            connection_name=d.get("connection_name", None),
+            storage_type=_enum(d, "storage_type", SchemaInfoSchemaSecretStorageStorageType),
+        )
+
+
+class SchemaInfoSchemaSecretStorageStorageType(Enum):
+    """Identifies where the schema's secrets are stored."""
+
+    STORAGE_TYPE_EXTERNAL = "STORAGE_TYPE_EXTERNAL"
+    STORAGE_TYPE_MANAGED = "STORAGE_TYPE_MANAGED"
 
 
 @dataclass
@@ -12322,6 +12429,580 @@ class SecurableType(Enum):
     STORAGE_CREDENTIAL = "STORAGE_CREDENTIAL"
     TABLE = "TABLE"
     VOLUME = "VOLUME"
+
+
+@dataclass
+class ServiceOptions:
+    """LINT.IfChange(service_policy_limits) Configuration of a service policy, which evaluates requests
+    to and responses from model services, model provider services, and MCP services. Exactly one of
+    ``builtin``, ``custom``, or ``external`` is required."""
+
+    mode: ServiceOptionsMode
+    """Whether policy outcomes are enforced or only recorded."""
+
+    builtin: Optional[ServiceOptionsBuiltin] = None
+    """A Databricks-provided policy."""
+
+    conversation_window: Optional[ServiceOptionsConversationWindow] = None
+    """Conversation history made available to the policy evaluator. Supported only for policies on
+    model services and model provider services, and requires the PRE_CALL phase unless the policy is
+    external. Not supported for sensitive-data or HALLUCINATION policies.
+    
+    How the window applies depends on the policy:
+    
+    - LLM judges (built-in and custom) evaluate the windowed conversation in PRE_CALL. In POST_CALL
+      they evaluate only the response.
+    - External policies receive the model request trimmed to the window, in both phases.
+    - SQL and Python functions receive the windowed conversation in ``event.context.conversation``,
+      in both phases. The rest of ``event`` is not trimmed.
+    
+    If unset, the entire conversation is made available, the same as an empty window."""
+
+    custom: Optional[ServiceOptionsCustom] = None
+    """A user-defined policy, such as a Unity Catalog function or an LLM judge with your prompt."""
+
+    external: Optional[ServiceOptionsExternal] = None
+    """A policy evaluated by a partner or another external provider."""
+
+    phases: Optional[List[ServiceOptionsExecutionPhase]] = None
+    """Invocation phases in which the policy runs. Required for every policy except SQL and Python
+    function policies, which always run in both PRE_CALL and POST_CALL and distinguish them with
+    ``event.type``; for those, leave it unset or specify both."""
+
+    rank: Optional[int] = None
+    """Order in which policies that apply to the same invocation run, from 1 to 100. Lower ranks run
+    first on the request and last on the response. If unset, the policy runs after all ranked
+    policies on the request and before them on the response."""
+
+    stream_mode: Optional[ServiceOptionsStreamMode] = None
+    """How POST_CALL policies are evaluated on streamed responses. If unset, responses use full
+    response evaluation (FULLY_BUFFERED) and do not stream. Applies when the policy and request
+    support streaming evaluation. Not supported for policies on MCP services."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptions into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.builtin:
+            body["builtin"] = self.builtin.as_dict()
+        if self.conversation_window:
+            body["conversation_window"] = self.conversation_window.as_dict()
+        if self.custom:
+            body["custom"] = self.custom.as_dict()
+        if self.external:
+            body["external"] = self.external.as_dict()
+        if self.mode is not None:
+            body["mode"] = self.mode.value
+        if self.phases:
+            body["phases"] = [v.value for v in self.phases]
+        if self.rank is not None:
+            body["rank"] = self.rank
+        if self.stream_mode is not None:
+            body["stream_mode"] = self.stream_mode.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptions into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.builtin:
+            body["builtin"] = self.builtin
+        if self.conversation_window:
+            body["conversation_window"] = self.conversation_window
+        if self.custom:
+            body["custom"] = self.custom
+        if self.external:
+            body["external"] = self.external
+        if self.mode is not None:
+            body["mode"] = self.mode
+        if self.phases:
+            body["phases"] = self.phases
+        if self.rank is not None:
+            body["rank"] = self.rank
+        if self.stream_mode is not None:
+            body["stream_mode"] = self.stream_mode
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptions:
+        """Deserializes the ServiceOptions from a dictionary."""
+        return cls(
+            builtin=_from_dict(d, "builtin", ServiceOptionsBuiltin),
+            conversation_window=_from_dict(d, "conversation_window", ServiceOptionsConversationWindow),
+            custom=_from_dict(d, "custom", ServiceOptionsCustom),
+            external=_from_dict(d, "external", ServiceOptionsExternal),
+            mode=_enum(d, "mode", ServiceOptionsMode),
+            phases=_repeated_enum(d, "phases", ServiceOptionsExecutionPhase),
+            rank=d.get("rank", None),
+            stream_mode=_enum(d, "stream_mode", ServiceOptionsStreamMode),
+        )
+
+
+class ServiceOptionsAction(Enum):
+    """Action taken when a service policy detects a violation."""
+
+    ASK = "ASK"
+    BLOCK = "BLOCK"
+    MASK = "MASK"
+
+
+@dataclass
+class ServiceOptionsBuiltin:
+    """A Databricks-provided policy. Exactly one option is required."""
+
+    llm_judge: Optional[ServiceOptionsBuiltinLlmJudge] = None
+    """A Databricks-provided LLM judge."""
+
+    sensitive_data: Optional[ServiceOptionsBuiltinSensitiveData] = None
+    """Deterministic sensitive-data detection."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltin into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.llm_judge:
+            body["llm_judge"] = self.llm_judge.as_dict()
+        if self.sensitive_data:
+            body["sensitive_data"] = self.sensitive_data.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltin into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.llm_judge:
+            body["llm_judge"] = self.llm_judge
+        if self.sensitive_data:
+            body["sensitive_data"] = self.sensitive_data
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsBuiltin:
+        """Deserializes the ServiceOptionsBuiltin from a dictionary."""
+        return cls(
+            llm_judge=_from_dict(d, "llm_judge", ServiceOptionsBuiltinLlmJudge),
+            sensitive_data=_from_dict(d, "sensitive_data", ServiceOptionsBuiltinSensitiveData),
+        )
+
+
+@dataclass
+class ServiceOptionsBuiltinLlmJudge:
+    """A Databricks-provided LLM judge that checks requests or responses for a guardrail."""
+
+    guardrail: ServiceOptionsBuiltinLlmJudgeGuardrail
+    """Databricks-provided guardrail to run."""
+
+    model_service_name: str
+    """Resource name of the model service that evaluates the request or response, in the form
+    ``model-services/{catalog}.{schema}.{model_service}``."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the referenced model service has been deleted or can no longer be found. If its name can
+    no longer be determined, ``model_service_name`` is empty."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinLlmJudge into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.guardrail is not None:
+            body["guardrail"] = self.guardrail.value
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.model_service_name is not None:
+            body["model_service_name"] = self.model_service_name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinLlmJudge into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.guardrail is not None:
+            body["guardrail"] = self.guardrail
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.model_service_name is not None:
+            body["model_service_name"] = self.model_service_name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsBuiltinLlmJudge:
+        """Deserializes the ServiceOptionsBuiltinLlmJudge from a dictionary."""
+        return cls(
+            guardrail=_enum(d, "guardrail", ServiceOptionsBuiltinLlmJudgeGuardrail),
+            is_deleted=d.get("is_deleted", None),
+            model_service_name=d.get("model_service_name", None),
+        )
+
+
+class ServiceOptionsBuiltinLlmJudgeGuardrail(Enum):
+    """Databricks-provided guardrails."""
+
+    HALLUCINATION = "HALLUCINATION"
+    JAILBREAK = "JAILBREAK"
+    UNSAFE_CONTENT = "UNSAFE_CONTENT"
+
+
+@dataclass
+class ServiceOptionsBuiltinSensitiveData:
+    """Detects selected categories of sensitive data in requests or responses."""
+
+    classifiers: List[ServiceOptionsBuiltinSensitiveDataClassifier]
+    """One to 15 data classifiers to apply. Classifier names must be unique. A PATCH request that
+    selects only ``service.builtin.sensitive_data.action`` in the update mask can omit this field.
+    The policy keeps its stored classifiers."""
+
+    action: ServiceOptionsAction
+    """Action taken when a selected data category is detected: BLOCK, MASK, or ASK. ASK is supported
+    only for MCP services and only in the PRE_CALL phase."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinSensitiveData into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.action is not None:
+            body["action"] = self.action.value
+        if self.classifiers:
+            body["classifiers"] = [v.as_dict() for v in self.classifiers]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinSensitiveData into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.action is not None:
+            body["action"] = self.action
+        if self.classifiers:
+            body["classifiers"] = self.classifiers
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsBuiltinSensitiveData:
+        """Deserializes the ServiceOptionsBuiltinSensitiveData from a dictionary."""
+        return cls(
+            action=_enum(d, "action", ServiceOptionsAction),
+            classifiers=_repeated_dict(d, "classifiers", ServiceOptionsBuiltinSensitiveDataClassifier),
+        )
+
+
+@dataclass
+class ServiceOptionsBuiltinSensitiveDataClassifier:
+    """A data classifier that detects one category of sensitive data."""
+
+    classifier_name: str
+    """Resource name of a built-in data classifier, in the form
+    ``classifiers/system.data_classification.{classifier}``, such as
+    ``classifiers/system.data_classification.us_ssn``. The classifier name must be lowercase."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinSensitiveDataClassifier into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.classifier_name is not None:
+            body["classifier_name"] = self.classifier_name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinSensitiveDataClassifier into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.classifier_name is not None:
+            body["classifier_name"] = self.classifier_name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsBuiltinSensitiveDataClassifier:
+        """Deserializes the ServiceOptionsBuiltinSensitiveDataClassifier from a dictionary."""
+        return cls(classifier_name=d.get("classifier_name", None))
+
+
+@dataclass
+class ServiceOptionsConversationWindow:
+    """Limits the conversation history supplied to the policy evaluator."""
+
+    max_turns: Optional[int] = None
+    """Maximum number of recent conversation turns made available to the evaluator, from 1 to 100.
+    Unset means the entire conversation."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsConversationWindow into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.max_turns is not None:
+            body["max_turns"] = self.max_turns
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsConversationWindow into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.max_turns is not None:
+            body["max_turns"] = self.max_turns
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsConversationWindow:
+        """Deserializes the ServiceOptionsConversationWindow from a dictionary."""
+        return cls(max_turns=d.get("max_turns", None))
+
+
+@dataclass
+class ServiceOptionsCustom:
+    """A user-defined policy. Exactly one of ``llm_judge``, ``sql_function``, or ``python_function`` is
+    required."""
+
+    llm_judge: Optional[ServiceOptionsCustomLlmJudge] = None
+    """A Unity Catalog model service that evaluates requests or responses against your prompt."""
+
+    python_function: Optional[ServiceOptionsCustomPythonFunction] = None
+    """A Python Unity Catalog function."""
+
+    sql_function: Optional[ServiceOptionsCustomSqlFunction] = None
+    """A SQL Unity Catalog function."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustom into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.llm_judge:
+            body["llm_judge"] = self.llm_judge.as_dict()
+        if self.python_function:
+            body["python_function"] = self.python_function.as_dict()
+        if self.sql_function:
+            body["sql_function"] = self.sql_function.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustom into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.llm_judge:
+            body["llm_judge"] = self.llm_judge
+        if self.python_function:
+            body["python_function"] = self.python_function
+        if self.sql_function:
+            body["sql_function"] = self.sql_function
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsCustom:
+        """Deserializes the ServiceOptionsCustom from a dictionary."""
+        return cls(
+            llm_judge=_from_dict(d, "llm_judge", ServiceOptionsCustomLlmJudge),
+            python_function=_from_dict(d, "python_function", ServiceOptionsCustomPythonFunction),
+            sql_function=_from_dict(d, "sql_function", ServiceOptionsCustomSqlFunction),
+        )
+
+
+@dataclass
+class ServiceOptionsCustomLlmJudge:
+    """A Unity Catalog model service that evaluates requests or responses against your prompt."""
+
+    model_service_name: str
+    """Resource name of the model service that evaluates the request or response, in the form
+    ``model-services/{catalog}.{schema}.{model_service}``."""
+
+    prompt: str
+    """Policy prompt evaluated by the LLM judge. Must not exceed 8 KiB."""
+
+    action: ServiceOptionsAction
+    """Action taken when the judge detects a violation: BLOCK or ASK. ASK is supported only for MCP
+    services and only in the PRE_CALL phase."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the referenced model service has been deleted or can no longer be found. If its name can
+    no longer be determined, ``model_service_name`` is empty."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomLlmJudge into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.action is not None:
+            body["action"] = self.action.value
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.model_service_name is not None:
+            body["model_service_name"] = self.model_service_name
+        if self.prompt is not None:
+            body["prompt"] = self.prompt
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomLlmJudge into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.action is not None:
+            body["action"] = self.action
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.model_service_name is not None:
+            body["model_service_name"] = self.model_service_name
+        if self.prompt is not None:
+            body["prompt"] = self.prompt
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsCustomLlmJudge:
+        """Deserializes the ServiceOptionsCustomLlmJudge from a dictionary."""
+        return cls(
+            action=_enum(d, "action", ServiceOptionsAction),
+            is_deleted=d.get("is_deleted", None),
+            model_service_name=d.get("model_service_name", None),
+            prompt=d.get("prompt", None),
+        )
+
+
+@dataclass
+class ServiceOptionsCustomPythonFunction:
+    """A Python Unity Catalog function that evaluates the policy event."""
+
+    function_name: str
+    """Resource name of the existing Python Unity Catalog function, in the form
+    ``functions/{catalog}.{schema}.{function}``."""
+
+    config: Optional[Dict[str, str]] = None
+    """Configuration supplied to the Python function as its ``config`` argument. Up to 32 entries with
+    keys of up to 256 characters; the serialized configuration must not exceed 8 KiB."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the referenced function has been deleted or can no longer be found. If its name can no
+    longer be determined, ``function_name`` is empty."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomPythonFunction into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.config:
+            body["config"] = self.config
+        if self.function_name is not None:
+            body["function_name"] = self.function_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomPythonFunction into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.config:
+            body["config"] = self.config
+        if self.function_name is not None:
+            body["function_name"] = self.function_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsCustomPythonFunction:
+        """Deserializes the ServiceOptionsCustomPythonFunction from a dictionary."""
+        return cls(
+            config=d.get("config", None),
+            function_name=d.get("function_name", None),
+            is_deleted=d.get("is_deleted", None),
+        )
+
+
+@dataclass
+class ServiceOptionsCustomSqlFunction:
+    """A SQL Unity Catalog function that evaluates the policy event. Model-service events expose
+    ``context.message``; MCP-service events expose ``context.tool``."""
+
+    function_name: str
+    """Resource name of the existing Unity Catalog function, in the form
+    ``functions/{catalog}.{schema}.{function}``. The function must take one VARIANT parameter
+    (``event``) or two (``event``, ``config``) and return VARIANT or STRUCT."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the referenced function has been deleted or can no longer be found. If its name can no
+    longer be determined, ``function_name`` is empty."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomSqlFunction into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.function_name is not None:
+            body["function_name"] = self.function_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomSqlFunction into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.function_name is not None:
+            body["function_name"] = self.function_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsCustomSqlFunction:
+        """Deserializes the ServiceOptionsCustomSqlFunction from a dictionary."""
+        return cls(function_name=d.get("function_name", None), is_deleted=d.get("is_deleted", None))
+
+
+class ServiceOptionsExecutionPhase(Enum):
+    """Point in the service invocation at which the policy runs."""
+
+    POST_CALL = "POST_CALL"
+    PRE_CALL = "PRE_CALL"
+
+
+@dataclass
+class ServiceOptionsExternal:
+    """A policy evaluated by an external provider, called through a Unity Catalog connection."""
+
+    connection_name: str
+    """Resource name of the Unity Catalog connection used to call the external provider, in the form
+    ``connections/{catalog}.{schema}.{connection}``."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the referenced connection has been deleted or can no longer be found. If its name can no
+    longer be determined, ``connection_name`` is empty."""
+
+    path: Optional[str] = None
+    """Subpath appended to the connection's base URL. If unset, ``/`` is used."""
+
+    policy_config: Optional[str] = None
+    """Provider-specific configuration supplied on every evaluation, as a JSON object."""
+
+    timeout: Optional[Duration] = None
+    """Maximum external evaluation time, from 1ms to 10s. If unset, 5 seconds is used."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsExternal into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.connection_name is not None:
+            body["connection_name"] = self.connection_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.path is not None:
+            body["path"] = self.path
+        if self.policy_config is not None:
+            body["policy_config"] = self.policy_config
+        if self.timeout is not None:
+            body["timeout"] = self.timeout.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsExternal into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.connection_name is not None:
+            body["connection_name"] = self.connection_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.path is not None:
+            body["path"] = self.path
+        if self.policy_config is not None:
+            body["policy_config"] = self.policy_config
+        if self.timeout is not None:
+            body["timeout"] = self.timeout
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsExternal:
+        """Deserializes the ServiceOptionsExternal from a dictionary."""
+        return cls(
+            connection_name=d.get("connection_name", None),
+            is_deleted=d.get("is_deleted", None),
+            path=d.get("path", None),
+            policy_config=d.get("policy_config", None),
+            timeout=_duration(d, "timeout"),
+        )
+
+
+class ServiceOptionsMode(Enum):
+    """Whether policy outcomes affect the invocation or are only recorded."""
+
+    ENFORCE = "ENFORCE"
+    LOG = "LOG"
+
+
+class ServiceOptionsStreamMode(Enum):
+    """Streaming evaluation modes for POST_CALL policies."""
+
+    FULLY_BUFFERED = "FULLY_BUFFERED"
+    WINDOWED_SYNC = "WINDOWED_SYNC"
 
 
 @dataclass
@@ -12752,13 +13433,18 @@ class SystemType(Enum):
 @dataclass
 class TableConstraint:
     """A table constraint, as defined by *one* of the following fields being set:
-    **primary_key_constraint**, **foreign_key_constraint**, **named_table_constraint**."""
+    **primary_key_constraint**, **foreign_key_constraint**, **named_table_constraint**. Constraints
+    are informational: Databricks stores them as table metadata and does not enforce them on the
+    data. A constraint name must be unique among the constraints in the table's schema."""
 
     foreign_key_constraint: Optional[ForeignKeyConstraint] = None
+    """A foreign key constraint that references a key of a parent table."""
 
     named_table_constraint: Optional[NamedTableConstraint] = None
+    """A constraint that is identified only by its name."""
 
     primary_key_constraint: Optional[PrimaryKeyConstraint] = None
+    """A primary key constraint. A table can have at most one primary key."""
 
     def as_dict(self) -> dict:
         """Serializes the TableConstraint into a dictionary suitable for use as a JSON request body."""
@@ -15544,11 +16230,11 @@ class AiGatewayAPI:
         :param update_mask: FieldMask
           Fields to update. Use ``config`` to replace the configuration's supported fields. The replacement
           must include every required field. Omitted optional fields in the published schema are cleared,
-          except for the authentication binding described below. To preserve sibling fields, use granular
-          paths: ``comment``; ``config.provider`` to replace the active provider-specific value (for example,
-          ``config.openai``; the mask path remains ``config.provider``); ``config.allow_all_targets``,
-          ``config.targets``, ``config.forward_headers``, ``config.forward_query_parameters``,
-          ``config.forward_unmanaged_paths``, ``config.rate_limits``,
+          except for the authentication binding behavior described below. To preserve sibling fields, use
+          granular paths: ``comment``; ``config.provider`` to replace the active provider-specific value (for
+          example, ``config.openai``; the mask path remains ``config.provider``);
+          ``config.allow_all_targets``, ``config.targets``, ``config.forward_headers``,
+          ``config.forward_query_parameters``, ``config.forward_unmanaged_paths``, ``config.rate_limits``,
           ``config.pricing.default_discount_basis_points``, or ``config.inference_table``. For a pricing
           update, an explicitly empty ``pricing`` object clears the discount but retains the object; omitting
           ``pricing`` clears it. ``config.pricing`` is not a supported mask path. The provider type is
@@ -16757,7 +17443,9 @@ class EntityTagAssignmentsAPI:
         <https://docs.databricks.com/aws/en/admin/tag-policies/manage-permissions>`__.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param tag_key: str
@@ -16784,7 +17472,9 @@ class EntityTagAssignmentsAPI:
         """Gets a tag assignment for an Unity Catalog entity by tag key.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param tag_key: str
@@ -16818,7 +17508,9 @@ class EntityTagAssignmentsAPI:
         which is the only indication that the end of results has been reached.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param max_results: int (optional)
@@ -16872,7 +17564,9 @@ class EntityTagAssignmentsAPI:
         <https://docs.databricks.com/aws/en/admin/tag-policies/manage-permissions>`__.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param tag_key: str
@@ -20277,6 +20971,7 @@ class SchemasAPI:
         comment: Optional[str] = None,
         custom_max_retention_hours: Optional[int] = None,
         properties: Optional[Dict[str, str]] = None,
+        secret_storage: Optional[SchemaInfoSchemaSecretStorage] = None,
         storage_root: Optional[str] = None,
     ) -> SchemaInfo:
         """Creates a new schema for catalog in the Metastore. The caller must be a metastore admin, or have the
@@ -20294,6 +20989,20 @@ class SchemasAPI:
           do not set their own value inherit the parent catalog's value.
         :param properties: Dict[str,str] (optional)
           A map of key-value properties attached to the securable.
+        :param secret_storage: :class:`SchemaInfoSchemaSecretStorage` (optional)
+          Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+          defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create. A full
+          GetSchema returns the external binding or a recorded explicit MANAGED selection. It omits an
+          implicit managed default.
+
+          On update, omitting this field preserves the binding. An empty object or STORAGE_TYPE_UNSPECIFIED
+          without a connection name resets storage to the managed default. To request managed storage
+          explicitly, set storage_type to STORAGE_TYPE_MANAGED. Switching from managed to external checks that
+          the schema's secret store is empty. After switching between external connections, earlier imports
+          can remain visible until reconciliation. Switching to managed hides imported Unity Catalog entries.
+          Reads can remove those entries, and remaining entries can prevent switching back. Reimport creates
+          new entries with new IDs, so direct grants must be reapplied. Values remain in the external secret
+          manager.
         :param storage_root: str (optional)
           Managed tables and volumes in the schema are stored under this storage root URL. The path must be
           inside an external location on which the caller has the CREATE MANAGED STORAGE privilege. If
@@ -20315,6 +21024,8 @@ class SchemasAPI:
             body["name"] = name
         if properties is not None:
             body["properties"] = properties
+        if secret_storage is not None:
+            body["secret_storage"] = secret_storage.as_dict()
         if storage_root is not None:
             body["storage_root"] = storage_root
         headers = {
@@ -20457,6 +21168,7 @@ class SchemasAPI:
         new_name: Optional[str] = None,
         owner: Optional[str] = None,
         properties: Optional[Dict[str, str]] = None,
+        secret_storage: Optional[SchemaInfoSchemaSecretStorage] = None,
     ) -> SchemaInfo:
         """Updates a schema for a catalog. The caller must be the owner of the schema or a metastore admin. If
         the caller is a metastore admin, only the **owner** field can be changed in the update. If the
@@ -20482,6 +21194,20 @@ class SchemasAPI:
           only through the update method.
         :param properties: Dict[str,str] (optional)
           A map of key-value properties attached to the securable.
+        :param secret_storage: :class:`SchemaInfoSchemaSecretStorage` (optional)
+          Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+          defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create. A full
+          GetSchema returns the external binding or a recorded explicit MANAGED selection. It omits an
+          implicit managed default.
+
+          On update, omitting this field preserves the binding. An empty object or STORAGE_TYPE_UNSPECIFIED
+          without a connection name resets storage to the managed default. To request managed storage
+          explicitly, set storage_type to STORAGE_TYPE_MANAGED. Switching from managed to external checks that
+          the schema's secret store is empty. After switching between external connections, earlier imports
+          can remain visible until reconciliation. Switching to managed hides imported Unity Catalog entries.
+          Reads can remove those entries, and remaining entries can prevent switching back. Reimport creates
+          new entries with new IDs, so direct grants must be reapplied. Values remain in the external secret
+          manager.
 
         :returns: :class:`SchemaInfo`
         """
@@ -20499,6 +21225,8 @@ class SchemasAPI:
             body["owner"] = owner
         if properties is not None:
             body["properties"] = properties
+        if secret_storage is not None:
+            body["secret_storage"] = secret_storage.as_dict()
         headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
@@ -21230,6 +21958,9 @@ class TableConstraintsAPI:
     def create(self, full_name_arg: str, constraint: TableConstraint) -> TableConstraint:
         """Creates a new table constraint.
 
+        A foreign key can only be created after the key that it references exists on the parent table.
+        Constraints cannot be declared on views.
+
         For the table constraint creation to succeed, the user must satisfy both of these conditions:
 
         - the user must have the **USE_CATALOG** privilege on the table's parent catalog, the **USE_SCHEMA**
@@ -21239,8 +21970,9 @@ class TableConstraintsAPI:
           parent table's schema, and be the owner of the referenced parent table.
 
         :param full_name_arg: str
-          The full name of the table referenced by the constraint.
+          The full name of the table to declare the constraint on, in the form ``catalog.schema.table``.
         :param constraint: :class:`TableConstraint`
+          The constraint to create. Set either ``primary_key_constraint`` or ``foreign_key_constraint``.
 
         :returns: :class:`TableConstraint`
         """
@@ -21274,7 +22006,7 @@ class TableConstraintsAPI:
           the table's schema, and be the owner of the table.
 
         :param full_name: str
-          Full name of the table referenced by the constraint.
+          The full name of the table that the constraint is declared on, in the form ``catalog.schema.table``.
         :param constraint_name: str
           The name of the constraint to delete.
         :param cascade: bool

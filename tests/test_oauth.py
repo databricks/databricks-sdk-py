@@ -4,16 +4,22 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from databricks.sdk._base_client import _BaseClient
+from databricks.sdk.config import Config
+from databricks.sdk.core import ApiClient
+from databricks.sdk.credentials_provider import OAuthCredentialsProvider, OauthCredentialsStrategy
 from databricks.sdk.oauth import (
+    ClientCredentials,
     HostMetadata,
     OAuthClient,
     OidcEndpoints,
     PATOAuthTokenExchange,
+    Token,
     TokenCache,
     get_account_endpoints,
     get_endpoints_from_url,
     get_host_metadata,
     get_workspace_endpoints,
+    retrieve_token,
 )
 
 from .clock import FakeClock
@@ -372,3 +378,60 @@ def test_oauth_client_from_host(requests_mock, monkeypatch):
     authorization_url = oauth_client.initiate_consent().authorization_url
     assert authorization_url.startswith(f"{_DUMMY_HOST}/oidc/v1/authorize?")
     assert parse_qs(urlparse(authorization_url).query)["client_id"] == ["client-id"]
+
+
+_WORKSPACE_HOST = "https://workspace.cloud.databricks.com"
+_TOKEN_URL = f"{_WORKSPACE_HOST}/oidc/v1/token"
+
+
+def _api_client(http_timeout_seconds):
+    control_plane_token = Token(access_token="control-plane-token", token_type="Bearer")
+    credentials_strategy = OauthCredentialsStrategy(
+        "fixture-oauth",
+        lambda _: OAuthCredentialsProvider(
+            lambda: {"Authorization": "Bearer control-plane-token"}, lambda: control_plane_token
+        ),
+    )
+    return ApiClient(
+        Config(
+            host=_WORKSPACE_HOST, credentials_strategy=credentials_strategy, http_timeout_seconds=http_timeout_seconds
+        )
+    )
+
+
+# Each lambda starts one token request with the given timeout setting.
+_TOKEN_REQUESTS = {
+    "client_credentials": lambda timeout: ClientCredentials(
+        client_id="client-id", client_secret="secret", token_url=_TOKEN_URL, http_timeout_seconds=timeout
+    ).refresh(),
+    "pat_exchange": lambda timeout: PATOAuthTokenExchange(
+        get_original_token=lambda: "pat", host=_WORKSPACE_HOST, scopes="all-apis", http_timeout_seconds=timeout
+    ).refresh(),
+    "api_client_get_oauth_token": lambda timeout: _api_client(timeout).get_oauth_token("authDetails"),
+}
+
+
+@pytest.mark.parametrize("request_token", _TOKEN_REQUESTS.values(), ids=_TOKEN_REQUESTS.keys())
+@pytest.mark.parametrize(
+    "http_timeout_seconds,want_timeout",
+    [(None, 60), (7, 60), (60, 60), (120, 120)],
+    ids=["unset", "below_minimum", "minimum", "above_minimum"],
+)
+def test_token_request_timeout_is_http_timeout_seconds_with_minimum(
+    requests_mock, request_token, http_timeout_seconds, want_timeout
+):
+    requests_mock.post(_TOKEN_URL, json={"access_token": "token", "token_type": "Bearer", "expires_in": 3600})
+
+    request_token(http_timeout_seconds)
+
+    assert requests_mock.last_request.timeout == want_timeout
+
+
+@pytest.mark.parametrize("timeout,want_timeout", [(None, 60), (7, 7)], ids=["unset", "given"])
+def test_retrieve_token_timeout(requests_mock, timeout, want_timeout):
+    # The minimum applies to Config.http_timeout_seconds, so a caller can still pass a shorter timeout here.
+    requests_mock.post(_TOKEN_URL, json={"access_token": "token", "token_type": "Bearer", "expires_in": 3600})
+
+    retrieve_token("client-id", "", _TOKEN_URL, {}, timeout=timeout)
+
+    assert requests_mock.last_request.timeout == want_timeout
