@@ -80,6 +80,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: ListMeTransitiveParentGroupsResponse
+   :members:
+   :undoc-members:
+
 .. autoclass:: ListServicePrincipalsResponse
    :members:
    :undoc-members:
@@ -97,6 +101,14 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: ListWorkspaceAssignmentsResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: Me
+   :members:
+   :undoc-members:
+
+.. autoclass:: MeTransitiveParentGroup
    :members:
    :undoc-members:
 

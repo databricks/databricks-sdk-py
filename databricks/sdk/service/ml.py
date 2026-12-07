@@ -714,6 +714,34 @@ class BatchCreateMaterializedFeaturesResponse:
 
 
 @dataclass
+class CancelIssueDetectionRunResponse:
+    """The issue detection run after the cancellation request. A run that had already ended is returned
+    unchanged."""
+
+    issue_detection_run: Optional[IssueDetectionRun] = None
+    """The run, which reaches CANCELED once its agent's session ends, unless it had already ended."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CancelIssueDetectionRunResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.issue_detection_run:
+            body["issue_detection_run"] = self.issue_detection_run.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CancelIssueDetectionRunResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.issue_detection_run:
+            body["issue_detection_run"] = self.issue_detection_run
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CancelIssueDetectionRunResponse:
+        """Deserializes the CancelIssueDetectionRunResponse from a dictionary."""
+        return cls(issue_detection_run=_from_dict(d, "issue_detection_run", IssueDetectionRun))
+
+
+@dataclass
 class ColumnIdentifier:
     variant_expr_path: str
     """String representation of the column name using dot-prefixed path notation."""
@@ -1519,6 +1547,45 @@ class DatasetInput:
 
 
 @dataclass
+class DatePartition:
+    """Optional pruning hint relating a source column to event time."""
+
+    column: str
+    """Name of a DATE, TIMESTAMP, TIMESTAMP_NTZ, or formatted STRING column exposed after the source
+    transformation. Specify a date column that partitions the source to enable data pruning, making
+    training set generation and feature materialization more efficient."""
+
+    spark_datetime_format: Optional[str] = None
+    """Spark datetime pattern. Required for STRING columns; omit for DATE, TIMESTAMP, and TIMESTAMP_NTZ
+    columns. Pruning uses a single contiguous range of partition values. For formats with recurring
+    values, such as MM-dd, this range may include additional partitions or retain all partitions.
+    Exact event-time filters still apply."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatePartition into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.column is not None:
+            body["column"] = self.column
+        if self.spark_datetime_format is not None:
+            body["spark_datetime_format"] = self.spark_datetime_format
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatePartition into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.column is not None:
+            body["column"] = self.column
+        if self.spark_datetime_format is not None:
+            body["spark_datetime_format"] = self.spark_datetime_format
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatePartition:
+        """Deserializes the DatePartition from a dictionary."""
+        return cls(column=d.get("column", None), spark_datetime_format=d.get("spark_datetime_format", None))
+
+
+@dataclass
 class DeclarativeFeature:
     """A reference to a Feature."""
 
@@ -1837,6 +1904,10 @@ class DeltaTableSource:
     df.schema.json()). Required if transformation_sql is specified. Example:
     {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}"""
 
+    date_partition: Optional[DatePartition] = None
+    """Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+    Partition/event-time skew must be within the source's settling delay."""
+
     entity_columns: Optional[List[str]] = None
 
     filter_condition: Optional[str] = None
@@ -1855,6 +1926,8 @@ class DeltaTableSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition.as_dict()
         if self.entity_columns:
             body["entity_columns"] = [v for v in self.entity_columns]
         if self.filter_condition is not None:
@@ -1872,6 +1945,8 @@ class DeltaTableSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition
         if self.entity_columns:
             body["entity_columns"] = self.entity_columns
         if self.filter_condition is not None:
@@ -1889,12 +1964,41 @@ class DeltaTableSource:
         """Deserializes the DeltaTableSource from a dictionary."""
         return cls(
             dataframe_schema=d.get("dataframe_schema", None),
+            date_partition=_from_dict(d, "date_partition", DatePartition),
             entity_columns=d.get("entity_columns", None),
             filter_condition=d.get("filter_condition", None),
             full_name=d.get("full_name", None),
             timeseries_column=d.get("timeseries_column", None),
             transformation_sql=d.get("transformation_sql", None),
         )
+
+
+@dataclass
+class DetectIssuesResponse:
+    """The issue detection run that the request started, or that an earlier request with the same
+    ``idempotency_token`` started."""
+
+    issue_detection_run: Optional[IssueDetectionRun] = None
+    """The run DetectIssues started."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DetectIssuesResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.issue_detection_run:
+            body["issue_detection_run"] = self.issue_detection_run.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DetectIssuesResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.issue_detection_run:
+            body["issue_detection_run"] = self.issue_detection_run
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DetectIssuesResponse:
+        """Deserializes the DetectIssuesResponse from a dictionary."""
+        return cls(issue_detection_run=_from_dict(d, "issue_detection_run", IssueDetectionRun))
 
 
 @dataclass
@@ -3996,6 +4100,10 @@ class IcebergTableSource:
     df.schema.json()). Required if transformation_sql is specified. Example:
     {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}"""
 
+    date_partition: Optional[DatePartition] = None
+    """Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+    Partition/event-time skew must be within the source's settling delay."""
+
     filter_condition: Optional[str] = None
     """A single WHERE clause to filter the Iceberg table before applying transformations. The predicate
     is evaluated for each row."""
@@ -4010,6 +4118,8 @@ class IcebergTableSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition.as_dict()
         if self.filter_condition is not None:
             body["filter_condition"] = self.filter_condition
         if self.full_name is not None:
@@ -4023,6 +4133,8 @@ class IcebergTableSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition
         if self.filter_condition is not None:
             body["filter_condition"] = self.filter_condition
         if self.full_name is not None:
@@ -4036,6 +4148,7 @@ class IcebergTableSource:
         """Deserializes the IcebergTableSource from a dictionary."""
         return cls(
             dataframe_schema=d.get("dataframe_schema", None),
+            date_partition=_from_dict(d, "date_partition", DatePartition),
             filter_condition=d.get("filter_condition", None),
             full_name=d.get("full_name", None),
             transformation_sql=d.get("transformation_sql", None),
@@ -4434,6 +4547,87 @@ class Issue:
             title=d.get("title", None),
             update_time=_timestamp(d, "update_time"),
         )
+
+
+@dataclass
+class IssueDetectionRun:
+    """An issue detection run, which a Genie Code agent carries out as a Jobs run."""
+
+    end_time: Optional[Timestamp] = None
+    """The time the run ended. It is set once the run is SUCCEEDED, FAILED or CANCELED."""
+
+    error_message: Optional[str] = None
+    """The reason the run FAILED. It is unset otherwise."""
+
+    job_run_id: Optional[str] = None
+    """The run's Jobs run ID. The Issues the run files have source_type ADHOC_RUN and source_id
+    ``jobs:<job_run_id>``."""
+
+    name: Optional[str] = None
+    """The run's resource name, as ``experiments/{experiment}/issue-detection-runs/{job_run_id}``,
+    where ``{experiment}`` is the experiment ID and ``{job_run_id}`` is the run's Jobs run ID. For
+    example, ``experiments/1234567890/issue-detection-runs/987654321``."""
+
+    start_time: Optional[Timestamp] = None
+    """The time the run started, which can be before its agent begins analyzing traces."""
+
+    state: Optional[IssueDetectionRunState] = None
+    """The run's current state."""
+
+    def as_dict(self) -> dict:
+        """Serializes the IssueDetectionRun into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.end_time is not None:
+            body["end_time"] = self.end_time.ToJsonString()
+        if self.error_message is not None:
+            body["error_message"] = self.error_message
+        if self.job_run_id is not None:
+            body["job_run_id"] = self.job_run_id
+        if self.name is not None:
+            body["name"] = self.name
+        if self.start_time is not None:
+            body["start_time"] = self.start_time.ToJsonString()
+        if self.state is not None:
+            body["state"] = self.state.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the IssueDetectionRun into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.end_time is not None:
+            body["end_time"] = self.end_time
+        if self.error_message is not None:
+            body["error_message"] = self.error_message
+        if self.job_run_id is not None:
+            body["job_run_id"] = self.job_run_id
+        if self.name is not None:
+            body["name"] = self.name
+        if self.start_time is not None:
+            body["start_time"] = self.start_time
+        if self.state is not None:
+            body["state"] = self.state
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> IssueDetectionRun:
+        """Deserializes the IssueDetectionRun from a dictionary."""
+        return cls(
+            end_time=_timestamp(d, "end_time"),
+            error_message=d.get("error_message", None),
+            job_run_id=d.get("job_run_id", None),
+            name=d.get("name", None),
+            start_time=_timestamp(d, "start_time"),
+            state=_enum(d, "state", IssueDetectionRunState),
+        )
+
+
+class IssueDetectionRunState(Enum):
+    """The state of an issue detection run. The names follow MLflow's job statuses."""
+
+    ISSUE_DETECTION_RUN_STATE_CANCELED = "ISSUE_DETECTION_RUN_STATE_CANCELED"
+    ISSUE_DETECTION_RUN_STATE_FAILED = "ISSUE_DETECTION_RUN_STATE_FAILED"
+    ISSUE_DETECTION_RUN_STATE_RUNNING = "ISSUE_DETECTION_RUN_STATE_RUNNING"
+    ISSUE_DETECTION_RUN_STATE_SUCCEEDED = "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
 
 
 class IssueSeverity(Enum):
@@ -5950,6 +6144,52 @@ class Lookup:
 
 
 @dataclass
+class MaterializationDurationWarningNotification:
+    """Who to notify when a materialization run takes longer than ``threshold``."""
+
+    threshold: Duration
+    """How long a run can take before the notification is sent, in whole seconds and greater than zero."""
+
+    destination_ids: Optional[List[str]] = None
+    """IDs of the notification destinations (for example Slack, Microsoft Teams, PagerDuty, or a
+    generic webhook) to notify."""
+
+    email_addresses: Optional[List[str]] = None
+    """Email addresses to notify."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationDurationWarningNotification into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.destination_ids:
+            body["destination_ids"] = [v for v in self.destination_ids]
+        if self.email_addresses:
+            body["email_addresses"] = [v for v in self.email_addresses]
+        if self.threshold is not None:
+            body["threshold"] = self.threshold.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationDurationWarningNotification into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.destination_ids:
+            body["destination_ids"] = self.destination_ids
+        if self.email_addresses:
+            body["email_addresses"] = self.email_addresses
+        if self.threshold is not None:
+            body["threshold"] = self.threshold
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationDurationWarningNotification:
+        """Deserializes the MaterializationDurationWarningNotification from a dictionary."""
+        return cls(
+            destination_ids=d.get("destination_ids", None),
+            email_addresses=d.get("email_addresses", None),
+            threshold=_duration(d, "threshold"),
+        )
+
+
+@dataclass
 class MaterializationFailureNotification:
     """Recipients to notify when a materialization run fails."""
 
@@ -5988,6 +6228,10 @@ class MaterializationFailureNotification:
 class MaterializationNotifications:
     """Notifications for the jobs and pipelines that materialize features, one field per trigger."""
 
+    on_duration_warning: Optional[MaterializationDurationWarningNotification] = None
+    """Who to notify when a run takes longer than a threshold. Not supported for streaming materialized
+    features."""
+
     on_failure: Optional[MaterializationFailureNotification] = None
     """Who to notify when a run fails."""
 
@@ -5997,6 +6241,8 @@ class MaterializationNotifications:
     def as_dict(self) -> dict:
         """Serializes the MaterializationNotifications into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.on_duration_warning:
+            body["on_duration_warning"] = self.on_duration_warning.as_dict()
         if self.on_failure:
             body["on_failure"] = self.on_failure.as_dict()
         if self.on_success:
@@ -6006,6 +6252,8 @@ class MaterializationNotifications:
     def as_shallow_dict(self) -> dict:
         """Serializes the MaterializationNotifications into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.on_duration_warning:
+            body["on_duration_warning"] = self.on_duration_warning
         if self.on_failure:
             body["on_failure"] = self.on_failure
         if self.on_success:
@@ -6016,6 +6264,7 @@ class MaterializationNotifications:
     def from_dict(cls, d: Dict[str, Any]) -> MaterializationNotifications:
         """Deserializes the MaterializationNotifications from a dictionary."""
         return cls(
+            on_duration_warning=_from_dict(d, "on_duration_warning", MaterializationDurationWarningNotification),
             on_failure=_from_dict(d, "on_failure", MaterializationFailureNotification),
             on_success=_from_dict(d, "on_success", MaterializationSuccessNotification),
         )
@@ -6252,12 +6501,18 @@ class MaterializationSetTriggerProgress:
     Once all requested runs have finished, the operation fails if any run failed. Otherwise, it is
     cancelled if any run was cancelled, and succeeds if all runs succeeded."""
 
+    materialization_time: Optional[Timestamp] = None
+    """The requested materialization time at millisecond precision. Unset if no time was specified in
+    the request."""
+
     runs: Optional[List[MaterializationRunProgress]] = None
     """One entry per requested run, including runs that fail or are cancelled before submission."""
 
     def as_dict(self) -> dict:
         """Serializes the MaterializationSetTriggerProgress into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.materialization_time is not None:
+            body["materialization_time"] = self.materialization_time.ToJsonString()
         if self.runs:
             body["runs"] = [v.as_dict() for v in self.runs]
         return body
@@ -6265,6 +6520,8 @@ class MaterializationSetTriggerProgress:
     def as_shallow_dict(self) -> dict:
         """Serializes the MaterializationSetTriggerProgress into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.materialization_time is not None:
+            body["materialization_time"] = self.materialization_time
         if self.runs:
             body["runs"] = self.runs
         return body
@@ -6272,7 +6529,10 @@ class MaterializationSetTriggerProgress:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> MaterializationSetTriggerProgress:
         """Deserializes the MaterializationSetTriggerProgress from a dictionary."""
-        return cls(runs=_repeated_dict(d, "runs", MaterializationRunProgress))
+        return cls(
+            materialization_time=_timestamp(d, "materialization_time"),
+            runs=_repeated_dict(d, "runs", MaterializationRunProgress),
+        )
 
 
 @dataclass
@@ -7613,6 +7873,9 @@ class OnlineStoreConfig:
     online_store_name: str
     """The name of the target online store."""
 
+    serving_optimizations: Optional[OnlineStoreConfigServingOptimizations] = None
+    """Read optimizations for the online table."""
+
     def as_dict(self) -> dict:
         """Serializes the OnlineStoreConfig into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -7622,6 +7885,8 @@ class OnlineStoreConfig:
             body["online_store_name"] = self.online_store_name
         if self.schema_name is not None:
             body["schema_name"] = self.schema_name
+        if self.serving_optimizations:
+            body["serving_optimizations"] = self.serving_optimizations.as_dict()
         if self.table_name_prefix is not None:
             body["table_name_prefix"] = self.table_name_prefix
         return body
@@ -7635,6 +7900,8 @@ class OnlineStoreConfig:
             body["online_store_name"] = self.online_store_name
         if self.schema_name is not None:
             body["schema_name"] = self.schema_name
+        if self.serving_optimizations:
+            body["serving_optimizations"] = self.serving_optimizations
         if self.table_name_prefix is not None:
             body["table_name_prefix"] = self.table_name_prefix
         return body
@@ -7646,8 +7913,40 @@ class OnlineStoreConfig:
             catalog_name=d.get("catalog_name", None),
             online_store_name=d.get("online_store_name", None),
             schema_name=d.get("schema_name", None),
+            serving_optimizations=_from_dict(d, "serving_optimizations", OnlineStoreConfigServingOptimizations),
             table_name_prefix=d.get("table_name_prefix", None),
         )
+
+
+@dataclass
+class OnlineStoreConfigServingOptimizations:
+    """How the online table is tuned for the reads it will serve. Only supported for streaming
+    materializations."""
+
+    secondary_key_index: Optional[bool] = None
+    """Adds a covering index so SecondaryKeys Features can read all of an entity's rows from the index
+    alone. The index holds every Feature value, so Postgres's index limits apply: at most 32 key and
+    value columns in total, and Features with ARRAY, MAP, STRUCT, APPROX_COUNT_DISTINCT or
+    APPROX_PERCENTILE values cannot be materialized to a table with this optimization."""
+
+    def as_dict(self) -> dict:
+        """Serializes the OnlineStoreConfigServingOptimizations into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.secondary_key_index is not None:
+            body["secondary_key_index"] = self.secondary_key_index
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the OnlineStoreConfigServingOptimizations into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.secondary_key_index is not None:
+            body["secondary_key_index"] = self.secondary_key_index
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> OnlineStoreConfigServingOptimizations:
+        """Deserializes the OnlineStoreConfigServingOptimizations from a dictionary."""
+        return cls(secondary_key_index=d.get("secondary_key_index", None))
 
 
 class OnlineStoreState(Enum):
@@ -9043,6 +9342,11 @@ class SawtoothWindow:
     delay: Optional[Duration] = None
     """Delay is not currently supported for Sawtooth windows."""
 
+    step: Optional[Duration] = None
+    """How often the batch-computed part of the window refreshes. The served window covers between
+    window_duration - step and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h, 8h, 12h
+    or 24h, and window_duration must be more than twice the step. Defaults to 24h."""
+
     window_duration: Optional[Duration] = None
     """The duration of the window. Must be positive and span more than twice the step (two days at the
     default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day) partial
@@ -9054,6 +9358,8 @@ class SawtoothWindow:
         body = {}
         if self.delay is not None:
             body["delay"] = self.delay.ToJsonString()
+        if self.step is not None:
+            body["step"] = self.step.ToJsonString()
         if self.window_duration is not None:
             body["window_duration"] = self.window_duration.ToJsonString()
         return body
@@ -9063,6 +9369,8 @@ class SawtoothWindow:
         body = {}
         if self.delay is not None:
             body["delay"] = self.delay
+        if self.step is not None:
+            body["step"] = self.step
         if self.window_duration is not None:
             body["window_duration"] = self.window_duration
         return body
@@ -9070,7 +9378,9 @@ class SawtoothWindow:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> SawtoothWindow:
         """Deserializes the SawtoothWindow from a dictionary."""
-        return cls(delay=_duration(d, "delay"), window_duration=_duration(d, "window_duration"))
+        return cls(
+            delay=_duration(d, "delay"), step=_duration(d, "step"), window_duration=_duration(d, "window_duration")
+        )
 
 
 class ScalarDataType(Enum):
@@ -9279,6 +9589,11 @@ class SdpSource:
     df.schema.json()). Required if transformation_sql is specified. Example:
     {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}"""
 
+    date_partition: Optional[DatePartition] = None
+    """Optional date or ingestion-time pruning configuration for the output table. Exact event-time
+    filters still apply. Retained even before the output table exists. Partition/event-time skew
+    must be within the source's settling delay."""
+
     filter_condition: Optional[str] = None
     """Single WHERE clause to filter the pipeline's output table before applying transformations. Will
     be row-wise evaluated, so should only include conditionals and projections."""
@@ -9315,6 +9630,8 @@ class SdpSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition.as_dict()
         if self.filter_condition is not None:
             body["filter_condition"] = self.filter_condition
         if self.input_tables:
@@ -9334,6 +9651,8 @@ class SdpSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition
         if self.filter_condition is not None:
             body["filter_condition"] = self.filter_condition
         if self.input_tables:
@@ -9353,6 +9672,7 @@ class SdpSource:
         """Deserializes the SdpSource from a dictionary."""
         return cls(
             dataframe_schema=d.get("dataframe_schema", None),
+            date_partition=_from_dict(d, "date_partition", DatePartition),
             filter_condition=d.get("filter_condition", None),
             input_tables=d.get("input_tables", None),
             output_table=d.get("output_table", None),
@@ -10287,6 +10607,10 @@ class StreamSource:
     """Schema of the resulting dataframe after transformations, in Spark StructType JSON format (from
     df.schema.json()). Any subsequent functions operate against this dataframe."""
 
+    date_partition: Optional[DatePartition] = None
+    """Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+    Partition/event-time skew must be within the source's settling delay."""
+
     filter_condition: Optional[str] = None
     """The filter condition applied to the source data before aggregation."""
 
@@ -10299,6 +10623,8 @@ class StreamSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition.as_dict()
         if self.filter_condition is not None:
             body["filter_condition"] = self.filter_condition
         if self.full_name is not None:
@@ -10312,6 +10638,8 @@ class StreamSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition
         if self.filter_condition is not None:
             body["filter_condition"] = self.filter_condition
         if self.full_name is not None:
@@ -10325,6 +10653,7 @@ class StreamSource:
         """Deserializes the StreamSource from a dictionary."""
         return cls(
             dataframe_schema=d.get("dataframe_schema", None),
+            date_partition=_from_dict(d, "date_partition", DatePartition),
             filter_condition=d.get("filter_condition", None),
             full_name=d.get("full_name", None),
             transformation_sql=d.get("transformation_sql", None),
@@ -11141,6 +11470,33 @@ class ExperimentsAPI:
     def __init__(self, api_client):
         self._api = api_client
 
+    def cancel_issue_detection_run(self, name: str) -> CancelIssueDetectionRunResponse:
+        """Cancels an issue detection run that is running, whoever started it, and returns the run. The caller
+        needs CAN_EDIT on the experiment. The run stops once its agent's session ends, which can take a
+        moment; Issues it filed before then are kept. Cancelling a run that has already ended returns it
+        unchanged.
+
+        :param name: str
+          The run to cancel, as ``experiments/{experiment}/issue-detection-runs/{job_run_id}``, where
+          ``{experiment}`` is the experiment ID and ``{job_run_id}`` is the run's Jobs run ID. For example,
+          ``experiments/1234567890/issue-detection-runs/987654321``.
+
+        :returns: :class:`CancelIssueDetectionRunResponse`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/mlflow/{name}/cancel", body=body, headers=headers)
+        return CancelIssueDetectionRunResponse.from_dict(res)
+
     def create_experiment(
         self,
         name: str,
@@ -11357,6 +11713,40 @@ class ExperimentsAPI:
 
         self._api.do("POST", "/api/2.0/mlflow/experiments/delete", body=body, headers=headers)
 
+    def delete_issue(self, name: str, *, force: Optional[bool] = None, sql_warehouse_id: Optional[str] = None):
+        """Deletes an issue. Fails if assessments on the experiment's Unity Catalog traces reference it, unless
+        ``force`` is set to delete them too. An assessment written shortly before the request might not be
+        found yet, so it is neither checked nor deleted.
+
+        :param name: str
+          The Issue to delete, as ``experiments/{experiment}/issues/{issue}``, where ``{experiment}`` is the
+          experiment ID and ``{issue}`` is the Issue ID: ``iss-`` followed by 32 lowercase hex digits. For
+          example, ``experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef``.
+        :param force: bool (optional)
+          Whether to also delete the assessments that reference the Issue on the experiment's Unity Catalog
+          traces. Defaults to false.
+        :param sql_warehouse_id: str (optional)
+          The SQL warehouse that searches and deletes the Issue's assessments. Required when the experiment's
+          traces are stored in Unity Catalog.
+
+
+        """
+
+        query = {}
+        if force is not None:
+            query["force"] = force
+        if sql_warehouse_id is not None:
+            query["sql_warehouse_id"] = sql_warehouse_id
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        self._api.do("DELETE", f"/api/2.0/mlflow/{name}", query=query, headers=headers)
+
     def delete_logged_model(self, model_id: str):
         """Delete a logged model.
 
@@ -11485,6 +11875,82 @@ class ExperimentsAPI:
             headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
 
         self._api.do("POST", "/api/2.0/mlflow/runs/delete-tag", body=body, headers=headers)
+
+    def detect_issues(
+        self,
+        parent: str,
+        *,
+        filter_string: Optional[str] = None,
+        idempotency_token: Optional[str] = None,
+        sql_warehouse_id: Optional[str] = None,
+        trace_ids: Optional[List[str]] = None,
+    ) -> DetectIssuesResponse:
+        """Starts an issue detection run over the experiment's traces, and returns the run as soon as it starts,
+        before its analysis finishes. A Genie Code agent analyzes the traces as the caller, which might take a
+        long time. The run is a Jobs run, and files its findings as Issues. The caller needs CAN_EDIT on the
+        experiment, which must store its traces in Unity Catalog; otherwise this fails with BAD_REQUEST. The
+        caller also needs SELECT on the trace tables and MODIFY on the table that stores the traces'
+        assessments, plus USE CATALOG and USE SCHEMA on their catalogs and schemas; otherwise this fails with
+        PERMISSION_DENIED before any run starts. An experiment can have several runs at once. Retrying a
+        request with the same ``idempotency_token`` returns the run the first request started.
+
+        :param parent: str
+          The experiment whose traces the run analyzes, as ``experiments/{experiment}``, where
+          ``{experiment}`` is the experiment ID. For example, ``experiments/1234567890``.
+        :param filter_string: str (optional)
+          Restricts the run to traces that match this filter, written in MLflow's trace search syntax:
+          conditions joined with AND, on fields such as trace.status, trace.name, trace.timestamp_ms,
+          trace.execution_time_ms, tags.<key> and metadata.<key>. For example: ``trace.timestamp_ms >
+          1711089570679 AND tags.env = 'prod'``. DetectIssues doesn't parse the filter, so a filter that
+          MLflow rejects fails the run. The filter can be at most 2048 UTF-8 bytes, with no control
+          characters.
+
+          The run has no default time window. When the filter has no bounds on trace.timestamp_ms, or is
+          unset, the run's agent chooses which matching traces to analyze. It starts with a broad search of
+          the most recent traces, and adds targeted searches, such as for traces with errors, slow traces and
+          particular trace names. Each search returns at most 100 traces. That limit applies to each search
+          rather than to the run, and the run doesn't promise to cover every matching trace: it analyzes the
+          traces its searches return, without sampling them at random.
+        :param idempotency_token: str (optional)
+          A token the caller generates to make the request safe to retry. Generate a new token, such as a
+          random UUID, for each run to start, and send the same token when retrying that request. A request
+          with the same token as the caller's earlier request in the experiment returns the run that request
+          started, instead of starting another. Requests with different tokens, or without one, each start a
+          run. The token can be any string of at most 64 characters, with no control characters. For example,
+          ``6b2d1c7e-4f3a-4e8b-9a1d-2c5e7f9b0a13``.
+        :param sql_warehouse_id: str (optional)
+          The SQL warehouse the run reads the experiment's traces through. If set, every trace read uses this
+          warehouse; when unset, the run uses the compute the experiment's traces page would choose for the
+          caller.
+        :param trace_ids: List[str] (optional)
+          Restricts the run to exactly these traces, such as the traces a user selected. When set, the run's
+          agent reads only these traces, and the request can't also set ``filter_string``. Each ID is a Unity
+          Catalog trace ID: 32 lowercase hex digits, with no ``tr-`` prefix. The list can hold at most 100
+          distinct IDs. For example, ``5b8aedc3e2a4f1b09c7d6e5f4a3b2c1d``.
+
+        :returns: :class:`DetectIssuesResponse`
+        """
+
+        body = {}
+        if filter_string is not None:
+            body["filter_string"] = filter_string
+        if idempotency_token is not None:
+            body["idempotency_token"] = idempotency_token
+        if sql_warehouse_id is not None:
+            body["sql_warehouse_id"] = sql_warehouse_id
+        if trace_ids is not None:
+            body["trace_ids"] = [v for v in trace_ids]
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/mlflow/{parent}/issues:detect", body=body, headers=headers)
+        return DetectIssuesResponse.from_dict(res)
 
     def finalize_logged_model(self, model_id: str, status: LoggedModelStatus) -> FinalizeLoggedModelResponse:
         """Finalize a logged model.
@@ -11641,6 +12107,28 @@ class ExperimentsAPI:
 
         res = self._api.do("GET", f"/api/2.0/mlflow/{name}", headers=headers)
         return Issue.from_dict(res)
+
+    def get_issue_detection_run(self, name: str) -> IssueDetectionRun:
+        """Gets an issue detection run, which anyone who can read the experiment can see, whoever started it.
+
+        :param name: str
+          The run to get, as ``experiments/{experiment}/issue-detection-runs/{job_run_id}``, where
+          ``{experiment}`` is the experiment ID and ``{job_run_id}`` is the run's Jobs run ID. For example,
+          ``experiments/1234567890/issue-detection-runs/987654321``.
+
+        :returns: :class:`IssueDetectionRun`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/mlflow/{name}", headers=headers)
+        return IssueDetectionRun.from_dict(res)
 
     def get_logged_model(self, model_id: str) -> GetLoggedModelResponse:
         """Get a logged model.
@@ -13571,7 +14059,11 @@ class FeatureEngineeringAPI:
         return PurgeFeatureEntitiesOperation(self, operation)
 
     def trigger_materialization_set(
-        self, materialization_set_id: str, *, request_id: Optional[str] = None
+        self,
+        materialization_set_id: str,
+        *,
+        materialization_time: Optional[Timestamp] = None,
+        request_id: Optional[str] = None,
     ) -> TriggerMaterializationSetOperation:
         """Requests materialization of all members of the set. The set must be nonempty and contain only batch
         materializations. Runs are allowed while automatic scheduling is paused. Requested runs may wait in a
@@ -13589,6 +14081,17 @@ class FeatureEngineeringAPI:
 
         :param materialization_set_id: str
           The ID of the materialization set to trigger.
+        :param materialization_time: Timestamp (optional)
+          Time used to evaluate feature values. If omitted, materialization uses the current time. Configured
+          windows and delays still apply. Precision is milliseconds; sub-millisecond fractions are truncated.
+
+          Must not be in the future. Batch jobs reject a time earlier than a target snapshot's retained
+          evaluation time. That check occurs during execution: the affected run fails with
+          "materialization_time ... precedes the snapshot evaluation time ...", and the failure is reported in
+          the operation's run progress.
+
+          Uses source data available at execution time. Does not guarantee recomputation of previously
+          materialized values.
         :param request_id: str (optional)
           Idempotency token in UUID format. Reusing it returns the original operation without starting
           additional runs, even if the request differs or the operation has finished. If omitted, each request
@@ -13601,6 +14104,8 @@ class FeatureEngineeringAPI:
         if request_id is None or request_id == "":
             request_id = str(uuid.uuid4())
         body = {}
+        if materialization_time is not None:
+            body["materialization_time"] = materialization_time.ToJsonString()
         if request_id is not None:
             body["request_id"] = request_id
         headers = {

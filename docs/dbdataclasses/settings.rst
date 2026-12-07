@@ -484,6 +484,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: EMAIL
       :value: "EMAIL"
 
+   .. py:attribute:: EVENT_BRIDGE
+      :value: "EVENT_BRIDGE"
+
    .. py:attribute:: MICROSOFT_TEAMS
       :value: "MICROSOFT_TEAMS"
 
@@ -692,6 +695,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: EsmEnablementAccountSetting
+   :members:
+   :undoc-members:
+
+.. autoclass:: EventBridgeConfig
    :members:
    :undoc-members:
 

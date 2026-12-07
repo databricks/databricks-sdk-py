@@ -15,10 +15,8 @@
           The resource name of the project, in the format ``projects/{project_id}``. For example,
           ``projects/123``.
         :param sources: List[:class:`SourceFileRef`]
-          The files to add, each identified by ``workspace.path`` or ``workspace.object_id``. Send at most 500
-          files per request. Duplicate files, and requests that exceed a file-count limit, return
-          ``INVALID_PARAMETER_VALUE``. Files already in the project aren't overwritten. An empty list changes
-          nothing.
+          The files to add, at most 500 per request. List each file once. Files already in the project are
+          skipped and keep their conversion results.
 
         :returns: :class:`AddProjectFilesResponse`
         
@@ -35,34 +33,27 @@
 
         
 
-    .. py:method:: convert_project_files(parent: str [, names: Optional[List[str]], skill_paths: Optional[List[str]], start_over: Optional[bool]]) -> ConvertProjectFilesOperation
+    .. py:method:: convert_project_files(parent: str [, names: Optional[List[str]], skill_selection: Optional[SkillSelection], start_over: Optional[bool]]) -> ConvertProjectFilesOperation
 
         Converts files of a migration project in a background job. Returns an operation; poll it with
         ``GetOperation``. The operation's metadata is the current ``ConversionRun``, with the run's state and
         the status of each file. When the run completes, the operation's response is a
         ``ConvertProjectFilesResponse``. A failed or cancelled run sets the operation's ``error`` instead.
-        Files that fail to convert don't fail the run.
-
-        To stop a conversion, call ``CancelOperation``. Cancellation is best effort, and the conversion can
-        complete first. ``GetOperation`` reports the final outcome.
+        Files that fail to convert don't fail the run. To stop a conversion, call ``CancelOperation``.
 
         :param parent: str
           The resource name of the project whose files to convert, in the format ``projects/{project_id}``.
           For example, ``projects/123``.
         :param names: List[str] (optional)
-          The files to convert, in the format ``projects/{project_id}/files/{file_id}``. For example,
-          ``projects/123/files/789``. All files must belong to ``parent``. At most 500 files; a workspace can
-          set a lower limit, and requests over it return ``INVALID_PARAMETER_VALUE``.
-        :param skill_paths: List[str] (optional)
-          Custom skills that the conversion can use, as workspace paths of skill folders. Each folder must
-          contain a ``SKILL.md`` file and be directly inside a skills folder: ``<home>/.assistant/skills``,
-          ``/Workspace/.assistant/skills``, or another configured skills folder. At most 10 paths, which
-          together must fit in 1000 bytes when encoded as a JSON array. Larger values return
-          ``INVALID_PARAMETER_VALUE``. If empty, the conversion discovers skills automatically.
+          The files to convert, 1 to 500 per request, in the format ``projects/{project_id}/files/{file_id}``.
+          For example, ``projects/123/files/789``. All files must belong to ``parent``.
+        :param skill_selection: :class:`SkillSelection` (optional)
+          Which custom skills the conversion uses. Omit it to discover skills automatically. To use only
+          specific skills, or none, set ``mode`` to ``EXPLICIT`` and list the skill folders in ``paths``.
         :param start_over: bool (optional)
           Whether to convert each selected file from scratch instead of continuing from its previous results
-          (changes, to-do items, blockers, and notes). Supported only for projects whose target framework is
-          ``TARGET_FRAMEWORK_SQL``; other projects return ``INVALID_PARAMETER_VALUE``. Defaults to ``false``.
+          (changes, to-do items, blockers, and notes). Supported only for SQL-source projects with target
+          framework ``TARGET_FRAMEWORK_SQL`` or ``TARGET_FRAMEWORK_PYSPARK``. Defaults to ``false``.
 
         :returns: :class:`Operation`
         
@@ -80,8 +71,7 @@
 
     .. py:method:: delete(name: str)
 
-        Moves a migration project to the workspace trash. The project keeps its ID until it's removed from the
-        trash.
+        Moves a migration project to the workspace trash.
 
         :param name: str
           The resource name of the project, in the format ``projects/{project_id}``. For example,
@@ -104,9 +94,8 @@
 
     .. py:method:: get_file(name: str) -> ProjectFile
 
-        Gets a file of a migration project, including the conversion details stored with its converted file,
-        when available. Requires ``CAN_READ`` permission on the project and, once the file is converted, on
-        the converted file.
+        Gets a file of a migration project, including its changes, to-do items, blockers, and notes. Requires
+        ``CAN_READ`` permission on the project and, once the file is converted, on the converted file.
 
         :param name: str
           The resource name of the file, in the format ``projects/{project_id}/files/{file_id}``. For example,
@@ -119,8 +108,8 @@
 
         Gets the latest state of a long-running operation, such as a conversion started by
         ``ConvertProjectFiles``. Operation names have the format
-        ``projects/{project_id}/operations/{operation_id}``. Use the full name that the service returned, and
-        treat the operation ID as opaque. Requires ``CAN_READ`` permission on the project.
+        ``projects/{project_id}/operations/{operation_id}``; treat the operation ID as opaque. Requires
+        ``CAN_READ`` permission on the project.
 
         :param name: str
           The name of the operation resource.
@@ -130,19 +119,19 @@
 
     .. py:method:: list( [, filter: Optional[str], page_size: Optional[int], page_token: Optional[str]]) -> Iterator[Project]
 
-        Lists the migration projects in a workspace folder. Select the folder with ``filter``; without a
-        filter, lists the caller's home folder. Listing every project in the workspace isn't supported.
+        Lists the migration projects in the workspace that the caller can read. To list one folder's projects,
+        set ``filter``.
 
         Returns project summaries without conversion settings; call ``GetProject`` for the full project. A
         page can be empty even when more pages follow, so keep requesting pages until ``next_page_token`` is
         empty.
 
         :param filter: str (optional)
-          The folder to list, as ``folder = "folders/{folder_id}"``. For example, ``folder = "folders/456"``.
-          No other filter is supported. Defaults to the caller's home folder.
+          Lists only the projects directly in this folder, as ``folder = "folders/{folder_id}"``. For example,
+          ``folder = "folders/456"``. No other filter is supported.
         :param page_size: int (optional)
           The maximum number of projects to return, at most 500. Defaults to 100 if omitted, zero, or
-          negative. A page can have fewer projects than requested, or none, even when more pages follow.
+          negative.
         :param page_token: str (optional)
           The ``next_page_token`` from a previous response. Omit it for the first page. Use the same
           ``filter`` for every page.
@@ -161,9 +150,7 @@
           The resource name of the project, in the format ``projects/{project_id}``. For example,
           ``projects/123``.
         :param page_size: int (optional)
-          The maximum number of files to return, at most 500. If omitted, zero, or negative, the server
-          chooses. The server can return a different number of files than requested, so keep requesting pages
-          until ``next_page_token`` is empty.
+          The maximum number of files to return. Defaults to 500 if omitted, zero, or negative.
         :param page_token: str (optional)
           The ``next_page_token`` from a previous response. Omit it for the first page. Use it only with the
           same ``parent``.
@@ -180,9 +167,8 @@
           The resource name of the project, in the format ``projects/{project_id}``. For example,
           ``projects/123``.
         :param names: List[str] (optional)
-          The files to remove, by ``ProjectFile.name``. For example, ``projects/123/files/789``. Every file
-          must belong to the project in ``name``. An empty list changes nothing. Send at most 10 files per
-          request, the default limit. Requests over a project's limit return ``INVALID_PARAMETER_VALUE``.
+          The files to remove, by ``ProjectFile.name``, at most 10 per request. For example,
+          ``projects/123/files/789``. Every file must belong to the project in ``name``.
 
         :returns: :class:`RemoveProjectFilesResponse`
         
@@ -190,8 +176,7 @@
     .. py:method:: review_project_files(parent: str, names: List[str]) -> ReviewProjectFilesResponse
 
         Marks files of a migration project as reviewed, accepting their converted output. Each file's status
-        becomes ``FILE_STATUS_REVIEWED``, and reviewed files aren't converted again. Files that are already
-        reviewed don't change. Returns the files in request order.
+        becomes ``FILE_STATUS_REVIEWED``. To convert a reviewed file again, unreview it first.
 
         :param parent: str
           The resource name of the project, in the format ``projects/{project_id}``. For example,
@@ -206,7 +191,7 @@
     .. py:method:: unreview_project_files(parent: str, names: List[str]) -> UnreviewProjectFilesResponse
 
         Removes the reviewed status from files of a migration project. Each file returns to the status it had
-        before it was reviewed. Files that aren't reviewed don't change. Returns the files in request order.
+        before it was reviewed.
 
         :param parent: str
           The resource name of the project, in the format ``projects/{project_id}``. For example,
@@ -220,9 +205,8 @@
 
     .. py:method:: update(name: str, project: Project, update_mask: FieldMask) -> Project
 
-        Updates a migration project. Only the fields listed in ``update_mask`` change. An empty mask, or a
-        mask with an unsupported field, returns ``INVALID_PARAMETER_VALUE``. When ``changes_locked`` is
-        ``true``, the source dialect and target framework can't be changed.
+        Updates a migration project. Only the fields listed in ``update_mask`` change, and the mask can't be
+        empty. When ``changes_locked`` is ``true``, the source dialect and target framework can't be changed.
 
         :param name: str
           The resource name of the project, in the format ``projects/{project_id}``. For example,

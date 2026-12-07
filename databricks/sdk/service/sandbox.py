@@ -1200,13 +1200,13 @@ class SandboxAPI:
     def list_commands(
         self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> ListCommandsResponse:
-        """Lists the tracked command executions (running and completed) in a sandbox.
+        """Lists the tracked command executions (running and completed) in a sandbox, newest first.
 
         :param parent: str
           The sandbox whose commands to list, in the form ``sandboxes/{sandbox_id}``.
         :param page_size: int (optional)
-          Maximum number of commands to return. The server may return fewer. If unspecified, the server
-          returns all commands.
+          Maximum number of commands to return. The server may return fewer. If unspecified or 0, the server
+          chooses a default. The server coerces larger values to its maximum.
         :param page_token: str (optional)
           Page token returned by a previous ListCommands call. Use this to retrieve the next page of results.
 

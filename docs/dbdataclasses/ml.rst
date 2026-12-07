@@ -120,6 +120,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: CancelIssueDetectionRunResponse
+   :members:
+   :undoc-members:
+
 .. autoclass:: ColumnIdentifier
    :members:
    :undoc-members:
@@ -237,6 +241,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: DatePartition
+   :members:
+   :undoc-members:
+
 .. autoclass:: DeclarativeFeature
    :members:
    :undoc-members:
@@ -298,6 +306,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: DeltaTableSource
+   :members:
+   :undoc-members:
+
+.. autoclass:: DetectIssuesResponse
    :members:
    :undoc-members:
 
@@ -850,6 +862,26 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: IssueDetectionRun
+   :members:
+   :undoc-members:
+
+.. py:class:: IssueDetectionRunState
+
+   The state of an issue detection run. The names follow MLflow's job statuses.
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_CANCELED
+      :value: "ISSUE_DETECTION_RUN_STATE_CANCELED"
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_FAILED
+      :value: "ISSUE_DETECTION_RUN_STATE_FAILED"
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_RUNNING
+      :value: "ISSUE_DETECTION_RUN_STATE_RUNNING"
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_SUCCEEDED
+      :value: "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
+
 .. py:class:: IssueSeverity
 
    How serious an Issue is, ordered LOW < MEDIUM < HIGH.
@@ -1083,6 +1115,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: MaterializationDurationWarningNotification
+   :members:
+   :undoc-members:
+
 .. autoclass:: MaterializationFailureNotification
    :members:
    :undoc-members:
@@ -1251,6 +1287,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: OnlineStoreConfig
+   :members:
+   :undoc-members:
+
+.. autoclass:: OnlineStoreConfigServingOptimizations
    :members:
    :undoc-members:
 

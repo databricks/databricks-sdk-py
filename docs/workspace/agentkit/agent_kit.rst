@@ -35,11 +35,9 @@
     .. py:method:: create_memory(parent: str, managed_memory_entry: ManagedMemoryEntry [, managed_memory_entry_id: Optional[str]]) -> ManagedMemoryEntry
 
         Creates a memory entry using exclusive-create semantics. Callers may choose the entry ID; the service
-        generates one when it is omitted. Returns ``ALREADY_EXISTS`` when an entry with the same actor,
-        session, and path already exists. Omitted ``session_id`` is its own uniqueness key: two
-        omitted-session entries with the same actor and path conflict, but an omitted-session entry does not
-        conflict with a session-scoped entry at the same actor and path. ``session_id`` is deprecated: once it
-        is ignored, the uniqueness key becomes actor and path.
+        generates one when it is omitted. Returns ``ALREADY_EXISTS`` when an entry with the same actor and
+        path already exists. ``session_id`` is deprecated and ignored: a created entry is stored without a
+        session, and an entry is unique by actor and path.
 
         :param parent: str
           Memory store that will contain the entry, in the form ``memory-stores/{managed_memory_store_id}``.
@@ -162,14 +160,16 @@
           When true, extract and return the entries without writing them to the memory store. Defaults to
           false, which persists the extracted entries and returns them.
         :param instructions: str (optional)
-          Instructions steering what is extracted from the session.
+          Instructions steering what is extracted from the session. The value can be at most 10,000 characters
+          long.
 
         :returns: :class:`ExtractMemoriesResponse`
         
 
     .. py:method:: fork_session(parent: str, source_session_id: str, actor_id: str [, metadata: Optional[Dict[str, str]], session_id: Optional[str], up_to_item_id: Optional[str]]) -> ForkSessionResponse
 
-        Forks a session into an independent top-level copy.
+        Forks a session into an independent top-level copy. Copied items receive new IDs but keep their
+        original ``create_time``.
 
         :param parent: str
           Resource name of the containing session store, in the form ``session-stores/{session_store_id}``.
@@ -289,9 +289,10 @@
 
     .. py:method:: list_memories(parent: str, actor_id: str [, page_size: Optional[int], page_token: Optional[str], path_prefix: Optional[str], session_id: Optional[str], view: Optional[ManagedMemoryEntryView]]) -> Iterator[ManagedMemoryEntry]
 
-        Lists memory entries for one actor. An exact ``path`` filters entries across sessions, ignoring
-        session metadata. Otherwise, ``path_prefix`` and the deprecated ``session_id`` restrict the actor
-        partition. ``view`` controls whether each returned entry includes memory content.
+        Lists memory entries for one actor. An exact ``path`` returns the actor's entries at that path,
+        ignoring session metadata. Otherwise, ``path_prefix`` restricts the actor partition. Where the
+        deprecated ``session_id`` is ignored, each returned entry is the newest for its actor and path.
+        ``view`` controls whether each returned entry includes memory content.
 
         :param parent: str
           Memory store whose entries are listed, in the form ``memory-stores/{managed_memory_store_id}``.
@@ -306,9 +307,9 @@
         :param path_prefix: str (optional)
           Optional path prefix used to restrict entries within the actor partition.
         :param session_id: str (optional)
-          Deprecated: the service will ignore this filter. Until then, when set, only entries with this exact
-          ``session_id`` are returned, and omitted-session (cross-session) entries are not included. Ignored
-          when path is set.
+          Deprecated: ignored where the service ignores ``session_id``. Otherwise, when set, only entries with
+          this exact ``session_id`` are returned, and omitted-session (cross-session) entries are not
+          included. Ignored when path is set.
         :param view: :class:`ManagedMemoryEntryView` (optional)
           Controls whether each returned entry includes memory content. Defaults to ``FULL``.
 
@@ -394,7 +395,7 @@
         :param parent: str
           Resource name of the containing session store, in the form ``session-stores/{session_store_id}``.
         :param filter: str (optional)
-          Filter expression. Supported fields include ``actor_id`` and ``metadata``; for example, ``actor_id =
+          Filter expression. The only supported expression is ``actor_id`` equality; for example, ``actor_id =
           "support-customer-123"``.
         :param order_by: str (optional)
           Sort order. Defaults to ``last_activity_time desc``. Page-token continuation is exactly-once when
@@ -469,8 +470,9 @@
           Optional absolute, case-sensitive path prefix used to restrict searched entries within the actor
           partition. The prefix must begin with ``/`` and must not contain empty, ``.`` or ``..`` segments.
         :param session_id: str (optional)
-          Deprecated: the service will ignore this filter. Until then, when set, only entries with this exact
-          ``session_id`` are searched, and omitted-session (cross-session) entries are not included.
+          Deprecated: ignored where the service ignores ``session_id``. Otherwise, when set, only entries with
+          this exact ``session_id`` are searched, and omitted-session (cross-session) entries are not
+          included.
         :param view: :class:`ManagedMemoryEntryView` (optional)
           Controls whether each returned entry includes memory content. Search scores are always returned.
           Defaults to ``FULL``.
@@ -519,6 +521,7 @@
           Session to update.
         :param update_mask: FieldMask
           Fields to update. Only ``metadata`` is mutable; any other path returns ``INVALID_PARAMETER_VALUE``.
+          The supplied ``metadata`` map replaces the session's labels; an empty map clears them.
 
         :returns: :class:`Session`
         

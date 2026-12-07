@@ -18,8 +18,8 @@
         :param genie_agent_id: str (optional)
           The ID for the new Genie Agent: 32 lowercase hexadecimal characters (a UUID without dashes), not all
           zeros. Assigned by the server if omitted. Fails with ALREADY_EXISTS if the ID is in use in the
-          workspace, including by a Genie Agent in the trash, or PERMISSION_DENIED if the caller cannot view
-          the Genie Agent using it.
+          workspace, including by a Genie Agent in the trash, or PERMISSION_DENIED if the ID belongs to a
+          Genie Agent the caller can't view.
 
         :returns: :class:`GenieAgent`
         
@@ -60,19 +60,20 @@
           this method is rejected with INVALID_PARAMETER_VALUE.
         :param view: :class:`GenieAgentView` (optional)
           The fields to return for each Genie Agent. Defaults to ``GENIE_AGENT_VIEW_BASIC``. Use
-          ``GENIE_AGENT_VIEW_FULL`` only when the agent bodies are needed, since it returns smaller pages.
+          ``GENIE_AGENT_VIEW_FULL`` only when the Genie Agent definitions are needed, since it returns smaller
+          pages.
 
         :returns: Iterator over :class:`GenieAgent`
         
 
     .. py:method:: update_genie_agent(name: str, genie_agent: GenieAgent, update_mask: FieldMask [, etag: Optional[str]]) -> GenieAgent
 
-        Updates a Genie Agent. Only the fields named in update_mask are applied.
+        Updates a Genie Agent. Only the fields named in ``update_mask`` are applied.
 
         :param name: str
           The resource name of the Genie Agent, in the form ``agents/{genie_agent_id}``. Ignored on create.
         :param genie_agent: :class:`GenieAgent`
-          The Genie Agent to update. Its ``name`` identifies the resource; fields named in update_mask are
+          The Genie Agent to update. Its ``name`` identifies the resource; fields named in ``update_mask`` are
           applied.
         :param update_mask: FieldMask
           The set of fields to update. The mask is required and must name at least one field; an empty or
@@ -92,7 +93,8 @@
           Genie Agent later is also replaced, so a client unaware of it may clear it.
         :param etag: str (optional)
           Etag from a previous read. On mismatch the update fails with ABORTED (metadata changes may already
-          be applied); get the agent and retry. May return TEMPORARILY_UNAVAILABLE.
+          be applied); get the Genie Agent and retry. The update can also fail with TEMPORARILY_UNAVAILABLE;
+          retry it.
 
         :returns: :class:`GenieAgent`
         

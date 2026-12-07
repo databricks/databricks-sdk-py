@@ -77,7 +77,10 @@
 
         Create a CDF configuration that materializes the change data feed for all tables in a Postgres schema
         as open-format Delta tables in Unity Catalog. Once created, each table's change history is
-        continuously written to its corresponding Lakehouse table.
+        continuously written to its corresponding Lakehouse table. The creating identity, or the run-as
+        service principal, needs USE CATALOG on the catalog and USE SCHEMA and CREATE TABLE on the schema. The
+        returned operation is already done: it means the configuration was saved, not that the initial
+        snapshot has finished. Track each table's progress with its CdfStatus.
 
         :param parent: str
           The parent database under which to create the CdfConfig. Format:
@@ -289,7 +292,8 @@
 
         Delete a CDF configuration and stop materializing the change data feed. When force=true, also drops
         the Delta tables in Unity Catalog. When force=false (default), the existing tables are preserved at
-        their last state.
+        their last state. Returns NOT_FOUND if the configuration does not exist. The returned operation is
+        already done.
 
         :param name: str
           The resource name of the CdfConfig to delete. Format:
@@ -468,7 +472,7 @@
     .. py:method:: get_cdf_config(name: str) -> CdfConfig
 
         Get a single Lakebase CDF configuration, including the source Postgres schema and target Unity Catalog
-        schema.
+        schema. Returns NOT_FOUND if the configuration does not exist.
 
         :param name: str
           The resource name of the CdfConfig to retrieve. Format:
@@ -480,7 +484,8 @@
     .. py:method:: get_cdf_status(name: str) -> CdfStatus
 
         Get the CDF status of a single table within a Lakebase CDF configuration, including its current state
-        and the last committed position in the feed.
+        and the last committed position in the feed. Returns RESOURCE_DOES_NOT_EXIST if the table is not
+        currently replicated under the configuration.
 
         :param name: str
           The resource name of the CdfStatus to retrieve. Format:
@@ -581,7 +586,8 @@
     .. py:method:: get_snapshot_schedule(name: str) -> SnapshotSchedule
 
         Retrieves the snapshot schedule for a branch. A branch with no configured schedule returns an empty
-        schedule (not NOT_FOUND).
+        schedule (not NOT_FOUND). Snapshots that the schedule takes are returned by List Snapshots along with
+        the project's other snapshots.
 
         :param name: str
           The resource name of the branch's snapshot schedule. Format:
@@ -642,7 +648,8 @@
           The parent database to list CdfConfigs for. Format:
           projects/{project}/branches/{branch}/databases/{database}
         :param page_size: int (optional)
-          Maximum number of CdfConfigs to return.
+          Maximum number of CdfConfigs to return. Defaults to 50 when unset or zero, and larger values are
+          capped at 50. Negative values are rejected.
         :param page_token: str (optional)
           Pagination token returned by a previous ListCdfConfigs call. Empty on the first page.
 
@@ -658,7 +665,8 @@
           The parent CdfConfig to list CdfStatuses for. Format:
           projects/{project}/branches/{branch}/databases/{database}/cdf-configs/{cdf_config}
         :param page_size: int (optional)
-          Maximum number of CdfStatuses to return.
+          Maximum number of CdfStatuses to return. Defaults to 100 when unset or zero, and larger values are
+          capped at the server's maximum page size. Negative values are rejected.
         :param page_token: str (optional)
           Pagination token returned by a previous ListCdfStatuses call. Empty on the first page.
 
@@ -955,7 +963,7 @@
     .. py:method:: update_snapshot_schedule(name: str, snapshot_schedule: SnapshotSchedule, update_mask: FieldMask) -> UpdateSnapshotScheduleOperation
 
         Sets the snapshot schedule for a branch. The ``schedule`` field is replaced wholesale; an empty
-        schedule disables automatic snapshots.
+        schedule disables automatic snapshots. The caller needs CAN_MANAGE permission on the project.
 
         :param name: str
           The resource name of the branch's snapshot schedule. Format:

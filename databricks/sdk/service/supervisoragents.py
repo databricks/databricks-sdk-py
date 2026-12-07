@@ -32,7 +32,7 @@ class App:
     """Databricks app. Supported app: custom mcp, custom agent."""
 
     name: str
-    """App name"""
+    """The name of the Databricks app."""
 
     def as_dict(self) -> dict:
         """Serializes the App into a dictionary suitable for use as a JSON request body."""
@@ -56,20 +56,22 @@ class App:
 
 @dataclass
 class Example:
-    """An example associated with a Supervisor Agent. Contains a question and guidelines for how the
-    agent should respond."""
+    """An example associated with a Supervisor Agent. An example is a sample question with guidelines
+    for answering it. The agent uses its examples to steer how it answers matching questions."""
 
     question: str
-    """The example question."""
+    """The sample question the example teaches the agent to answer."""
 
     guidelines: List[str]
-    """Guidelines for answering the question."""
+    """Guidelines for answering the question, such as which tool to use or how to cite sources."""
 
     example_id: Optional[str] = None
-    """The universally unique identifier (UUID) of the example."""
+    """The universally unique identifier (UUID) of the example. It is the last segment of ``name``."""
 
     name: Optional[str] = None
-    """Full resource name: supervisor-agents/{supervisor_agent_id}/examples/{example_id}"""
+    """The resource name of the example. Format:
+    supervisor-agents/{supervisor_agent_id}/examples/{example_id} The server assigns the name when
+    the example is created."""
 
     def as_dict(self) -> dict:
         """Serializes the Example into a dictionary suitable for use as a JSON request body."""
@@ -111,8 +113,7 @@ class Example:
 @dataclass
 class GenieSpace:
     id: str
-    """Deprecated: use space_id instead. Still REQUIRED for backward compatibility until a future API
-    version removes it."""
+    """Deprecated: The ID of the Genie space to attach."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieSpace into a dictionary suitable for use as a JSON request body."""
@@ -201,6 +202,8 @@ class ListExamplesResponse:
     examples: Optional[List[Example]] = None
 
     next_page_token: Optional[str] = None
+    """A token that can be sent as ``page_token`` to retrieve the next page. If this field is omitted,
+    there are no subsequent pages."""
 
     def as_dict(self) -> dict:
         """Serializes the ListExamplesResponse into a dictionary suitable for use as a JSON request body."""
@@ -264,6 +267,8 @@ class ListSupervisorAgentsResponse:
 @dataclass
 class ListToolsResponse:
     next_page_token: Optional[str] = None
+    """A token that can be sent as ``page_token`` to retrieve the next page. If this field is omitted,
+    there are no subsequent pages."""
 
     tools: Optional[List[Tool]] = None
 
@@ -634,17 +639,13 @@ class SupervisorAgentPermissionsDescription:
 @dataclass
 class Tool:
     tool_type: str
-    """Tool type. Must be one of: "genie_space", "knowledge_assistant", "uc_function", "uc_connection",
-    "uc_mcp", "app", "volume", "dashboard", "serving_endpoint", "table", "vector_search_index",
-    "catalog", "schema", "supervisor_agent", "databricks_web_search", "skill". The legacy values
-    "lakeview_dashboard", "uc_table", and "web_search" are also accepted and remain equivalent to
-    "dashboard", "table", and "databricks_web_search" respectively. The "databricks_web_search"
-    tool_type maps to the ``web_search`` spec field."""
+    """The type of tool to attach. It must match the spec field that is set in the same request:
+    "genie_space", "knowledge_assistant", "uc_function", "uc_connection", "app", or "volume"."""
 
     app: Optional[App] = None
 
     description: Optional[str] = None
-    """Description of what this tool does (user-facing)."""
+    """A description of what the tool does. It is shown to users of the Supervisor Agent."""
 
     genie_space: Optional[GenieSpace] = None
 
@@ -654,10 +655,11 @@ class Tool:
     knowledge_assistant: Optional[KnowledgeAssistant] = None
 
     name: Optional[str] = None
-    """Full resource name: supervisor-agents/{supervisor_agent_id}/tools/{tool_id}"""
+    """The resource name of the Tool. Format: supervisor-agents/{supervisor_agent_id}/tools/{tool_id}
+    The server builds the name from the parent agent and the tool ID."""
 
     tool_id: Optional[str] = None
-    """User specified id of the Tool."""
+    """The ID of the tool. It is the last segment of ``name``."""
 
     uc_connection: Optional[UcConnection] = None
 
@@ -742,6 +744,7 @@ class UcConnection:
     """Databricks UC connection. Supported connection: external mcp server."""
 
     name: str
+    """The name of the Unity Catalog connection."""
 
     def as_dict(self) -> dict:
         """Serializes the UcConnection into a dictionary suitable for use as a JSON request body."""
@@ -766,7 +769,7 @@ class UcConnection:
 @dataclass
 class UcFunction:
     name: str
-    """Full uc function name"""
+    """The full name of the Unity Catalog function, in the format catalog.schema.function_name."""
 
     def as_dict(self) -> dict:
         """Serializes the UcFunction into a dictionary suitable for use as a JSON request body."""
@@ -791,7 +794,7 @@ class UcFunction:
 @dataclass
 class Volume:
     name: str
-    """Full uc volume name"""
+    """The full name of the Unity Catalog volume, in the format catalog.schema.volume_name."""
 
     def as_dict(self) -> dict:
         """Serializes the Volume into a dictionary suitable for use as a JSON request body."""
@@ -869,18 +872,16 @@ class SupervisorAgentsAPI:
         return SupervisorAgent.from_dict(res)
 
     def create_tool(self, parent: str, tool: Tool, tool_id: str) -> Tool:
-        """Creates a Tool under a Supervisor Agent. Specify one of "genie_space", "knowledge_assistant",
-        "uc_function", "uc_connection", "app", "volume", "dashboard", "table", "vector_search_index",
-        "catalog", "schema", "supervisor_agent", "databricks_web_search", "skill" in the request body. The
-        legacy values "lakeview_dashboard", "uc_table", and "web_search" are also accepted and remain
-        equivalent to "dashboard", "table", and "databricks_web_search" respectively. The
-        "databricks_web_search" tool_type maps to the ``web_search`` spec field.
+        """Creates a Tool under a Supervisor Agent. Set tool_type and the matching spec field in the same
+        request, for example tool_type "genie_space" with the genie_space field.
 
         :param parent: str
           Parent resource where this tool will be created. Format: supervisor-agents/{supervisor_agent_id}
         :param tool: :class:`Tool`
+          The tool to create.
         :param tool_id: str
-          The ID to use for the tool, which will become the final component of the tool's resource name.
+          The ID to use for the tool. It becomes the final component of the tool's resource name. It can
+          contain letters, digits, underscores, periods and hyphens, and must be 4 to 63 characters long.
 
         :returns: :class:`Tool`
         """
@@ -1148,7 +1149,11 @@ class SupervisorAgentsAPI:
         :param parent: str
           Parent resource to list from. Format: supervisor-agents/{supervisor_agent_id}
         :param page_size: int (optional)
+          The maximum number of tools to return. If unspecified, at most 100 tools will be returned. The
+          maximum value is 100; values above 100 will be coerced to 100.
         :param page_token: str (optional)
+          A page token, received from a previous ``ListTools`` call. Provide this to retrieve the subsequent
+          page. If unspecified, the first page will be returned.
 
         :returns: Iterator over :class:`Tool`
         """
@@ -1314,11 +1319,13 @@ class SupervisorAgentsAPI:
         type, spec, or tool ID, delete the tool and recreate it.
 
         :param name: str
-          Full resource name: supervisor-agents/{supervisor_agent_id}/tools/{tool_id}
+          The resource name of the Tool. Format: supervisor-agents/{supervisor_agent_id}/tools/{tool_id} The
+          server builds the name from the parent agent and the tool ID.
         :param tool: :class:`Tool`
           The Tool to update.
         :param update_mask: FieldMask
-          Field mask for fields to be updated.
+          Comma-separated list of fields to update. The only supported value is ``description``. The request
+          fails if the mask is empty or names any other field.
 
         :returns: :class:`Tool`
         """
