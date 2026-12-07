@@ -2632,12 +2632,23 @@ class ServedEntityInput:
     max_provisioned_throughput: Optional[int] = None
     """The maximum tokens per second that the endpoint can scale up to."""
 
+    max_replicas: Optional[int] = None
+    """The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can
+    scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size
+    is specified. If provisioned concurrency is also set, it must match."""
+
     min_provisioned_concurrency: Optional[int] = None
     """The minimum provisioned concurrency that the endpoint can scale down to. Do not use if
     workload_size is specified."""
 
     min_provisioned_throughput: Optional[int] = None
     """The minimum tokens per second that the endpoint can scale down to."""
+
+    min_replicas: Optional[int] = None
+    """The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can
+    scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly
+    fall below it during startup and recovery. Do not use if workload_size is specified. If
+    provisioned concurrency is also set, it must match."""
 
     name: Optional[str] = None
     """The name of a served entity. It must be unique across an endpoint. A served entity name can
@@ -2686,10 +2697,14 @@ class ServedEntityInput:
             body["max_provisioned_concurrency"] = self.max_provisioned_concurrency
         if self.max_provisioned_throughput is not None:
             body["max_provisioned_throughput"] = self.max_provisioned_throughput
+        if self.max_replicas is not None:
+            body["max_replicas"] = self.max_replicas
         if self.min_provisioned_concurrency is not None:
             body["min_provisioned_concurrency"] = self.min_provisioned_concurrency
         if self.min_provisioned_throughput is not None:
             body["min_provisioned_throughput"] = self.min_provisioned_throughput
+        if self.min_replicas is not None:
+            body["min_replicas"] = self.min_replicas
         if self.name is not None:
             body["name"] = self.name
         if self.provisioned_model_units is not None:
@@ -2721,10 +2736,14 @@ class ServedEntityInput:
             body["max_provisioned_concurrency"] = self.max_provisioned_concurrency
         if self.max_provisioned_throughput is not None:
             body["max_provisioned_throughput"] = self.max_provisioned_throughput
+        if self.max_replicas is not None:
+            body["max_replicas"] = self.max_replicas
         if self.min_provisioned_concurrency is not None:
             body["min_provisioned_concurrency"] = self.min_provisioned_concurrency
         if self.min_provisioned_throughput is not None:
             body["min_provisioned_throughput"] = self.min_provisioned_throughput
+        if self.min_replicas is not None:
+            body["min_replicas"] = self.min_replicas
         if self.name is not None:
             body["name"] = self.name
         if self.provisioned_model_units is not None:
@@ -2749,8 +2768,10 @@ class ServedEntityInput:
             instance_profile_arn=d.get("instance_profile_arn", None),
             max_provisioned_concurrency=d.get("max_provisioned_concurrency", None),
             max_provisioned_throughput=d.get("max_provisioned_throughput", None),
+            max_replicas=d.get("max_replicas", None),
             min_provisioned_concurrency=d.get("min_provisioned_concurrency", None),
             min_provisioned_throughput=d.get("min_provisioned_throughput", None),
+            min_replicas=d.get("min_replicas", None),
             name=d.get("name", None),
             provisioned_model_units=_int64(d, "provisioned_model_units"),
             scale_to_zero_enabled=d.get("scale_to_zero_enabled", None),
@@ -2810,12 +2831,23 @@ class ServedEntityOutput:
     max_provisioned_throughput: Optional[int] = None
     """The maximum tokens per second that the endpoint can scale up to."""
 
+    max_replicas: Optional[int] = None
+    """The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can
+    scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size
+    is specified. If provisioned concurrency is also set, it must match."""
+
     min_provisioned_concurrency: Optional[int] = None
     """The minimum provisioned concurrency that the endpoint can scale down to. Do not use if
     workload_size is specified."""
 
     min_provisioned_throughput: Optional[int] = None
     """The minimum tokens per second that the endpoint can scale down to."""
+
+    min_replicas: Optional[int] = None
+    """The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can
+    scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly
+    fall below it during startup and recovery. Do not use if workload_size is specified. If
+    provisioned concurrency is also set, it must match."""
 
     name: Optional[str] = None
     """The name of a served entity. It must be unique across an endpoint. A served entity name can
@@ -2873,10 +2905,14 @@ class ServedEntityOutput:
             body["max_provisioned_concurrency"] = self.max_provisioned_concurrency
         if self.max_provisioned_throughput is not None:
             body["max_provisioned_throughput"] = self.max_provisioned_throughput
+        if self.max_replicas is not None:
+            body["max_replicas"] = self.max_replicas
         if self.min_provisioned_concurrency is not None:
             body["min_provisioned_concurrency"] = self.min_provisioned_concurrency
         if self.min_provisioned_throughput is not None:
             body["min_provisioned_throughput"] = self.min_provisioned_throughput
+        if self.min_replicas is not None:
+            body["min_replicas"] = self.min_replicas
         if self.name is not None:
             body["name"] = self.name
         if self.provisioned_model_units is not None:
@@ -2916,10 +2952,14 @@ class ServedEntityOutput:
             body["max_provisioned_concurrency"] = self.max_provisioned_concurrency
         if self.max_provisioned_throughput is not None:
             body["max_provisioned_throughput"] = self.max_provisioned_throughput
+        if self.max_replicas is not None:
+            body["max_replicas"] = self.max_replicas
         if self.min_provisioned_concurrency is not None:
             body["min_provisioned_concurrency"] = self.min_provisioned_concurrency
         if self.min_provisioned_throughput is not None:
             body["min_provisioned_throughput"] = self.min_provisioned_throughput
+        if self.min_replicas is not None:
+            body["min_replicas"] = self.min_replicas
         if self.name is not None:
             body["name"] = self.name
         if self.provisioned_model_units is not None:
@@ -2949,8 +2989,10 @@ class ServedEntityOutput:
             instance_profile_arn=d.get("instance_profile_arn", None),
             max_provisioned_concurrency=d.get("max_provisioned_concurrency", None),
             max_provisioned_throughput=d.get("max_provisioned_throughput", None),
+            max_replicas=d.get("max_replicas", None),
             min_provisioned_concurrency=d.get("min_provisioned_concurrency", None),
             min_provisioned_throughput=d.get("min_provisioned_throughput", None),
+            min_replicas=d.get("min_replicas", None),
             name=d.get("name", None),
             provisioned_model_units=_int64(d, "provisioned_model_units"),
             scale_to_zero_enabled=d.get("scale_to_zero_enabled", None),

@@ -223,9 +223,6 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: CAN_BIND
       :value: "CAN_BIND"
 
-   .. py:attribute:: CAN_BUILD
-      :value: "CAN_BUILD"
-
    .. py:attribute:: CAN_CREATE
       :value: "CAN_CREATE"
 

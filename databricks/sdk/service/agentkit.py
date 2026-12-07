@@ -442,8 +442,8 @@ class ManagedMemoryEntry:
     """Customer-provided identifier for the actor whose memory this entry represents."""
 
     path: str
-    """Absolute, case-sensitive path identifying the entry within its actor and, until the deprecated
-    ``session_id`` is ignored, its optional session. Paths must begin with ``/`` and must not
+    """Absolute, case-sensitive path identifying the entry within its actor and, where the deprecated
+    ``session_id`` is not ignored, its optional session. Paths must begin with ``/`` and must not
     contain empty, ``.`` or ``..`` segments."""
 
     content: Optional[str] = None
@@ -461,8 +461,8 @@ class ManagedMemoryEntry:
     updates; assigned by the service on creation."""
 
     session_id: Optional[str] = None
-    """Deprecated: memory entries will be identified by ``(actor_id, path)``, and the service will
-    ignore this field on writes and omit it from responses. Until then, an omitted value means the
+    """Deprecated: memory entries are identified by ``(actor_id, path)``. Where the service ignores
+    this field, writes store no session and responses omit it. Otherwise, an omitted value means the
     entry applies across the actor's sessions."""
 
     source_type: Optional[ManagedMemoryEntrySourceType] = None
@@ -734,7 +734,7 @@ class PopSessionItemResponse:
     """Response containing the popped item."""
 
     item: Optional[SessionItem] = None
-    """Removed item, if any."""
+    """Removed item, if any. Unset when the session has no items."""
 
     def as_dict(self) -> dict:
         """Serializes the PopSessionItemResponse into a dictionary suitable for use as a JSON request body."""
@@ -852,7 +852,8 @@ class SearchManagedMemoryEntriesResponse:
 
 @dataclass
 class Session:
-    """A durable logical interaction stored within a Session Store."""
+    """A durable interaction with an agent, stored as an ordered history of items in a session store. A
+    session can be a root, a child of another session, or an independent fork."""
 
     actor_id: str
     """Opaque caller-provided identifier for the application actor associated with the session.
@@ -1242,11 +1243,9 @@ class AgentKitAPI:
         self, parent: str, managed_memory_entry: ManagedMemoryEntry, *, managed_memory_entry_id: Optional[str] = None
     ) -> ManagedMemoryEntry:
         """Creates a memory entry using exclusive-create semantics. Callers may choose the entry ID; the service
-        generates one when it is omitted. Returns ``ALREADY_EXISTS`` when an entry with the same actor,
-        session, and path already exists. Omitted ``session_id`` is its own uniqueness key: two
-        omitted-session entries with the same actor and path conflict, but an omitted-session entry does not
-        conflict with a session-scoped entry at the same actor and path. ``session_id`` is deprecated: once it
-        is ignored, the uniqueness key becomes actor and path.
+        generates one when it is omitted. Returns ``ALREADY_EXISTS`` when an entry with the same actor and
+        path already exists. ``session_id`` is deprecated and ignored: a created entry is stored without a
+        session, and an entry is unique by actor and path.
 
         :param parent: str
           Memory store that will contain the entry, in the form ``memory-stores/{managed_memory_store_id}``.
@@ -1475,7 +1474,8 @@ class AgentKitAPI:
           When true, extract and return the entries without writing them to the memory store. Defaults to
           false, which persists the extracted entries and returns them.
         :param instructions: str (optional)
-          Instructions steering what is extracted from the session.
+          Instructions steering what is extracted from the session. The value can be at most 10,000 characters
+          long.
 
         :returns: :class:`ExtractMemoriesResponse`
         """
@@ -1511,7 +1511,8 @@ class AgentKitAPI:
         session_id: Optional[str] = None,
         up_to_item_id: Optional[str] = None,
     ) -> ForkSessionResponse:
-        """Forks a session into an independent top-level copy.
+        """Forks a session into an independent top-level copy. Copied items receive new IDs but keep their
+        original ``create_time``.
 
         :param parent: str
           Resource name of the containing session store, in the form ``session-stores/{session_store_id}``.
@@ -1762,9 +1763,10 @@ class AgentKitAPI:
         session_id: Optional[str] = None,
         view: Optional[ManagedMemoryEntryView] = None,
     ) -> Iterator[ManagedMemoryEntry]:
-        """Lists memory entries for one actor. An exact ``path`` filters entries across sessions, ignoring
-        session metadata. Otherwise, ``path_prefix`` and the deprecated ``session_id`` restrict the actor
-        partition. ``view`` controls whether each returned entry includes memory content.
+        """Lists memory entries for one actor. An exact ``path`` returns the actor's entries at that path,
+        ignoring session metadata. Otherwise, ``path_prefix`` restricts the actor partition. Where the
+        deprecated ``session_id`` is ignored, each returned entry is the newest for its actor and path.
+        ``view`` controls whether each returned entry includes memory content.
 
         :param parent: str
           Memory store whose entries are listed, in the form ``memory-stores/{managed_memory_store_id}``.
@@ -1779,9 +1781,9 @@ class AgentKitAPI:
         :param path_prefix: str (optional)
           Optional path prefix used to restrict entries within the actor partition.
         :param session_id: str (optional)
-          Deprecated: the service will ignore this filter. Until then, when set, only entries with this exact
-          ``session_id`` are returned, and omitted-session (cross-session) entries are not included. Ignored
-          when path is set.
+          Deprecated: ignored where the service ignores ``session_id``. Otherwise, when set, only entries with
+          this exact ``session_id`` are returned, and omitted-session (cross-session) entries are not
+          included. Ignored when path is set.
         :param view: :class:`ManagedMemoryEntryView` (optional)
           Controls whether each returned entry includes memory content. Defaults to ``FULL``.
 
@@ -2026,7 +2028,7 @@ class AgentKitAPI:
         :param parent: str
           Resource name of the containing session store, in the form ``session-stores/{session_store_id}``.
         :param filter: str (optional)
-          Filter expression. Supported fields include ``actor_id`` and ``metadata``; for example, ``actor_id =
+          Filter expression. The only supported expression is ``actor_id`` equality; for example, ``actor_id =
           "support-customer-123"``.
         :param order_by: str (optional)
           Sort order. Defaults to ``last_activity_time desc``. Page-token continuation is exactly-once when
@@ -2182,8 +2184,9 @@ class AgentKitAPI:
           Optional absolute, case-sensitive path prefix used to restrict searched entries within the actor
           partition. The prefix must begin with ``/`` and must not contain empty, ``.`` or ``..`` segments.
         :param session_id: str (optional)
-          Deprecated: the service will ignore this filter. Until then, when set, only entries with this exact
-          ``session_id`` are searched, and omitted-session (cross-session) entries are not included.
+          Deprecated: ignored where the service ignores ``session_id``. Otherwise, when set, only entries with
+          this exact ``session_id`` are searched, and omitted-session (cross-session) entries are not
+          included.
         :param view: :class:`ManagedMemoryEntryView` (optional)
           Controls whether each returned entry includes memory content. Search scores are always returned.
           Defaults to ``FULL``.
@@ -2300,6 +2303,7 @@ class AgentKitAPI:
           Session to update.
         :param update_mask: FieldMask
           Fields to update. Only ``metadata`` is mutable; any other path returns ``INVALID_PARAMETER_VALUE``.
+          The supplied ``metadata`` map replaces the session's labels; an empty map clears them.
 
         :returns: :class:`Session`
         """

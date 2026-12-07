@@ -31,18 +31,16 @@
 
     .. py:method:: create_tool(parent: str, tool: Tool, tool_id: str) -> Tool
 
-        Creates a Tool under a Supervisor Agent. Specify one of "genie_space", "knowledge_assistant",
-        "uc_function", "uc_connection", "app", "volume", "dashboard", "table", "vector_search_index",
-        "catalog", "schema", "supervisor_agent", "databricks_web_search", "skill" in the request body. The
-        legacy values "lakeview_dashboard", "uc_table", and "web_search" are also accepted and remain
-        equivalent to "dashboard", "table", and "databricks_web_search" respectively. The
-        "databricks_web_search" tool_type maps to the ``web_search`` spec field.
+        Creates a Tool under a Supervisor Agent. Set tool_type and the matching spec field in the same
+        request, for example tool_type "genie_space" with the genie_space field.
 
         :param parent: str
           Parent resource where this tool will be created. Format: supervisor-agents/{supervisor_agent_id}
         :param tool: :class:`Tool`
+          The tool to create.
         :param tool_id: str
-          The ID to use for the tool, which will become the final component of the tool's resource name.
+          The ID to use for the tool. It becomes the final component of the tool's resource name. It can
+          contain letters, digits, underscores, periods and hyphens, and must be 4 to 63 characters long.
 
         :returns: :class:`Tool`
         
@@ -168,7 +166,11 @@
         :param parent: str
           Parent resource to list from. Format: supervisor-agents/{supervisor_agent_id}
         :param page_size: int (optional)
+          The maximum number of tools to return. If unspecified, at most 100 tools will be returned. The
+          maximum value is 100; values above 100 will be coerced to 100.
         :param page_token: str (optional)
+          A page token, received from a previous ``ListTools`` call. Provide this to retrieve the subsequent
+          page. If unspecified, the first page will be returned.
 
         :returns: Iterator over :class:`Tool`
         
@@ -239,11 +241,13 @@
         type, spec, or tool ID, delete the tool and recreate it.
 
         :param name: str
-          Full resource name: supervisor-agents/{supervisor_agent_id}/tools/{tool_id}
+          The resource name of the Tool. Format: supervisor-agents/{supervisor_agent_id}/tools/{tool_id} The
+          server builds the name from the parent agent and the tool ID.
         :param tool: :class:`Tool`
           The Tool to update.
         :param update_mask: FieldMask
-          Field mask for fields to be updated.
+          Comma-separated list of fields to update. The only supported value is ``description``. The request
+          fails if the mask is empty or names any other field.
 
         :returns: :class:`Tool`
         

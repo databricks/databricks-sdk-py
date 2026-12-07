@@ -4,6 +4,8 @@ from typing import Optional
 
 import requests
 
+from .oauth import _MIN_TOKEN_REQUEST_TIMEOUT_SECONDS
+
 logger = logging.getLogger("databricks.sdk")
 
 
@@ -20,7 +22,7 @@ class GitHubOIDCTokenSupplier:
         # See https://docs.github.com/en/actions/deployment/security-hardening-your-deployments/configuring-openid-connect-in-cloud-providers
         headers = {"Authorization": f"Bearer {os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']}"}
         endpoint = f"{os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']}&audience={audience}"
-        response = requests.get(endpoint, headers=headers)
+        response = requests.get(endpoint, headers=headers, timeout=_MIN_TOKEN_REQUEST_TIMEOUT_SECONDS)
         if not response.ok:
             return None
 
@@ -90,7 +92,7 @@ class AzureDevOpsOIDCTokenSupplier:
             }
 
             # Azure DevOps OIDC endpoint requires POST request with empty body.
-            response = requests.post(endpoint, headers=headers)
+            response = requests.post(endpoint, headers=headers, timeout=_MIN_TOKEN_REQUEST_TIMEOUT_SECONDS)
             if not response.ok:
                 logger.debug(f"Azure DevOps OIDC: token request failed with status {response.status_code}")
                 return None
@@ -103,6 +105,9 @@ class AzureDevOpsOIDCTokenSupplier:
 
             logger.debug("Azure DevOps OIDC: successfully obtained token")
             return response_json["oidcToken"]
+        except requests.Timeout:
+            # Stops authentication instead of trying another method, which could use a different identity.
+            raise
         except Exception as e:
             logger.debug(f"Azure DevOps OIDC: failed to get token: {e}")
             return None

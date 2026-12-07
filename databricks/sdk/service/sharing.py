@@ -1430,6 +1430,14 @@ class ProviderShare:
 
 @dataclass
 class RecipientInfo:
+    """A recipient is the party that a provider shares data with through Delta Sharing. A recipient
+    with the **DATABRICKS** authentication type is identified by the global metastore ID of its
+    Unity Catalog metastore (Databricks-to-Databricks sharing). A recipient with the **TOKEN**
+    authentication type receives an activation link to download a credential file with a bearer
+    token (open sharing). A recipient with the **OIDC_FEDERATION** authentication type authenticates
+    with short-lived OIDC tokens from its own identity provider, validated by the recipient's
+    federation policies (open sharing)."""
+
     activated: Optional[bool] = None
     """A boolean status field showing whether the Recipient's activation URL has been exercised or not."""
 
@@ -1438,6 +1446,8 @@ class RecipientInfo:
     retrieved."""
 
     authentication_type: Optional[AuthenticationType] = None
+    """Authentication type that the recipient uses to access shared data. The type is set when the
+    recipient is created and cannot be changed afterwards."""
 
     cloud: Optional[str] = None
     """Cloud vendor of the recipient's Unity Catalog Metastore. This field is only present when the
@@ -1461,10 +1471,14 @@ class RecipientInfo:
     """Expiration timestamp of the token, in epoch milliseconds."""
 
     id: Optional[str] = None
-    """[Create,Update:IGN] common - id of the recipient"""
+    """Unique identifier of the recipient."""
 
     ip_access_list: Optional[IpAccessList] = None
-    """IP Access List"""
+    """IP addresses from which a recipient with the **TOKEN** or **OIDC_FEDERATION** authentication
+    type can access shared data. For a **TOKEN** recipient, the list also restricts where the token
+    can be activated. Access is allowed from any IP address when the list is not set. On update, the
+    provided list replaces the existing one, and an empty list removes the restriction. The list
+    cannot be set when the **authentication_type** is **DATABRICKS**."""
 
     metastore_id: Optional[str] = None
     """Unique identifier of recipient's Unity Catalog Metastore. This field is only present when the
@@ -1474,7 +1488,7 @@ class RecipientInfo:
     """Name of Recipient."""
 
     owner: Optional[str] = None
-    """Username of the recipient owner."""
+    """Username of the recipient owner. When omitted on create, the caller becomes the owner."""
 
     properties_kvpairs: Optional[SecurablePropertiesKvPairs] = None
     """Recipient properties as map of string key-value pairs. When provided in update request, the
@@ -1490,7 +1504,8 @@ class RecipientInfo:
     **authentication_type** is **DATABRICKS**."""
 
     tokens: Optional[List[RecipientTokenInfo]] = None
-    """This field is only present when the **authentication_type** is **TOKEN**."""
+    """Bearer tokens issued to the recipient. This field is only present when the
+    **authentication_type** is **TOKEN**."""
 
     updated_at: Optional[int] = None
     """Time at which the recipient was updated, in epoch milliseconds."""
@@ -3140,6 +3155,8 @@ class RecipientsAPI:
         :param name: str
           Name of Recipient.
         :param authentication_type: :class:`AuthenticationType`
+          Authentication type that the recipient uses to access shared data. The type is set when the
+          recipient is created and cannot be changed afterwards.
         :param comment: str (optional)
           Description about the recipient.
         :param data_recipient_global_metastore_id: str (optional)
@@ -3149,11 +3166,15 @@ class RecipientsAPI:
         :param expiration_time: int (optional)
           Expiration timestamp of the token, in epoch milliseconds.
         :param id: str (optional)
-          [Create,Update:IGN] common - id of the recipient
+          Unique identifier of the recipient.
         :param ip_access_list: :class:`IpAccessList` (optional)
-          IP Access List
+          IP addresses from which a recipient with the **TOKEN** or **OIDC_FEDERATION** authentication type
+          can access shared data. For a **TOKEN** recipient, the list also restricts where the token can be
+          activated. Access is allowed from any IP address when the list is not set. On update, the provided
+          list replaces the existing one, and an empty list removes the restriction. The list cannot be set
+          when the **authentication_type** is **DATABRICKS**.
         :param owner: str (optional)
-          Username of the recipient owner.
+          Username of the recipient owner. When omitted on create, the caller becomes the owner.
         :param properties_kvpairs: :class:`SecurablePropertiesKvPairs` (optional)
           Recipient properties as map of string key-value pairs. When provided in update request, the
           specified properties will override the existing properties. To add and remove properties, one would
@@ -3252,8 +3273,8 @@ class RecipientsAPI:
         - the caller is the owner. There is no guarantee of a specific ordering of the elements in the array.
 
         :param data_recipient_global_metastore_id: str (optional)
-          If not provided, all recipients will be returned. If no recipients exist with this ID, no results
-          will be returned.
+          Global Unity Catalog metastore ID of a **DATABRICKS** recipient to filter by. If not provided, all
+          recipients will be returned. If no recipients exist with this ID, no results will be returned.
         :param max_results: int (optional)
           Maximum number of recipients to return.
 
@@ -3299,14 +3320,16 @@ class RecipientsAPI:
 
     def rotate_token(self, name: str, existing_token_expire_in_seconds: int) -> RecipientInfo:
         """Refreshes the specified recipient's delta sharing authentication token with the provided token info.
-        The caller must be the owner of the recipient.
+        The caller must be the owner of the recipient. Rotation issues a new token with a new activation URL
+        and is only supported for recipients with the **TOKEN** authentication type. Rotation fails with
+        **INVALID_PARAMETER_VALUE** when the recipient already has two activated tokens.
 
         :param name: str
           The name of the Recipient.
         :param existing_token_expire_in_seconds: int
-          The expiration time of the bearer token in ISO 8601 format. This will set the expiration_time of
-          existing token only to a smaller timestamp, it cannot extend the expiration_time. Use 0 to expire
-          the existing token immediately, negative number will return an error.
+          Number of seconds from now after which the existing bearer token expires. The rotation can only move
+          the expiration_time of the existing token earlier, and a value that would extend it returns an
+          error. Use 0 to expire the existing token immediately. A negative number returns an error.
 
         :returns: :class:`RecipientInfo`
         """
@@ -3392,13 +3415,17 @@ class RecipientsAPI:
         :param expiration_time: int (optional)
           Expiration timestamp of the token, in epoch milliseconds.
         :param id: str (optional)
-          [Create,Update:IGN] common - id of the recipient
+          Unique identifier of the recipient.
         :param ip_access_list: :class:`IpAccessList` (optional)
-          IP Access List
+          IP addresses from which a recipient with the **TOKEN** or **OIDC_FEDERATION** authentication type
+          can access shared data. For a **TOKEN** recipient, the list also restricts where the token can be
+          activated. Access is allowed from any IP address when the list is not set. On update, the provided
+          list replaces the existing one, and an empty list removes the restriction. The list cannot be set
+          when the **authentication_type** is **DATABRICKS**.
         :param new_name: str (optional)
           New name for the recipient. .
         :param owner: str (optional)
-          Username of the recipient owner.
+          Username of the recipient owner. When omitted on create, the caller becomes the owner.
         :param properties_kvpairs: :class:`SecurablePropertiesKvPairs` (optional)
           Recipient properties as map of string key-value pairs. When provided in update request, the
           specified properties will override the existing properties. To add and remove properties, one would

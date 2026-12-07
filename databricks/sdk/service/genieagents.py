@@ -32,7 +32,7 @@ class GenieAgent:
     """A Genie Agent resource."""
 
     display_name: str
-    """Display name of the Genie Agent. Must be unique within its folder (effective_parent_path): a
+    """Display name of the Genie Agent. Must be unique within its folder (``effective_parent_path``): a
     create, rename, or move that would collide with an existing Genie Agent's name in the target
     folder is rejected with ALREADY_EXISTS.
     
@@ -40,15 +40,15 @@ class GenieAgent:
     INVALID_PARAMETER_VALUE."""
 
     definition: GenieAgentDefinition
-    """The definition of the Genie Agent: its sample questions, data sources, instructions, and
+    """The definition of the Genie Agent: its sample questions, resources, instructions, and
     benchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in
-    ``data_sources``. Returned on get and on list with ``GENIE_AGENT_VIEW_FULL``. Create and update
-    return a submitted definition unchanged; one the service would store differently, or with a
-    column config the workspace can't keep (unknown column, or a display name while those are
-    disabled), is rejected with INVALID_PARAMETER_VALUE."""
+    ``resources``. Returned on get and on list with ``GENIE_AGENT_VIEW_FULL``. Create and update
+    return a submitted definition unchanged. A definition that the service would not store exactly
+    as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config for a column
+    that doesn't exist, or a column display name when display names are disabled for the workspace."""
 
     warehouse_id: str
-    """Warehouse associated with the Genie Agent."""
+    """The ID of the SQL warehouse the Genie Agent uses to run queries."""
 
     create_time: Optional[Timestamp] = None
     """Time when the Genie Agent was created."""
@@ -73,7 +73,8 @@ class GenieAgent:
     parent_path: Optional[str] = None
     """The workspace folder to create the Genie Agent in. If omitted, the caller's home folder is used.
     Returned exactly as submitted; see ``effective_parent_path`` for the current folder. On update,
-    setting it moves the Genie Agent and clearing it does not. At most 4,096 characters."""
+    setting it moves the Genie Agent and clearing it does not. The maximum length is 4,096
+    characters."""
 
     update_time: Optional[Timestamp] = None
     """Time when the Genie Agent was last modified."""
@@ -1306,7 +1307,7 @@ class ListGenieAgentsResponse:
     """The Genie Agents, with the fields selected by the request's ``view``."""
 
     next_page_token: Optional[str] = None
-    """Token to get the next page of results."""
+    """Token to get the next page of results. Absent when there are no more results."""
 
     unreachable: Optional[List[str]] = None
     """Resource names, in the form ``agents/{genie_agent_id}``, of Genie Agents in this page that could
@@ -1363,8 +1364,8 @@ class GenieAgentsAPI:
         :param genie_agent_id: str (optional)
           The ID for the new Genie Agent: 32 lowercase hexadecimal characters (a UUID without dashes), not all
           zeros. Assigned by the server if omitted. Fails with ALREADY_EXISTS if the ID is in use in the
-          workspace, including by a Genie Agent in the trash, or PERMISSION_DENIED if the caller cannot view
-          the Genie Agent using it.
+          workspace, including by a Genie Agent in the trash, or PERMISSION_DENIED if the ID belongs to a
+          Genie Agent the caller can't view.
 
         :returns: :class:`GenieAgent`
         """
@@ -1448,7 +1449,8 @@ class GenieAgentsAPI:
           this method is rejected with INVALID_PARAMETER_VALUE.
         :param view: :class:`GenieAgentView` (optional)
           The fields to return for each Genie Agent. Defaults to ``GENIE_AGENT_VIEW_BASIC``. Use
-          ``GENIE_AGENT_VIEW_FULL`` only when the agent bodies are needed, since it returns smaller pages.
+          ``GENIE_AGENT_VIEW_FULL`` only when the Genie Agent definitions are needed, since it returns smaller
+          pages.
 
         :returns: Iterator over :class:`GenieAgent`
         """
@@ -1480,12 +1482,12 @@ class GenieAgentsAPI:
     def update_genie_agent(
         self, name: str, genie_agent: GenieAgent, update_mask: FieldMask, *, etag: Optional[str] = None
     ) -> GenieAgent:
-        """Updates a Genie Agent. Only the fields named in update_mask are applied.
+        """Updates a Genie Agent. Only the fields named in ``update_mask`` are applied.
 
         :param name: str
           The resource name of the Genie Agent, in the form ``agents/{genie_agent_id}``. Ignored on create.
         :param genie_agent: :class:`GenieAgent`
-          The Genie Agent to update. Its ``name`` identifies the resource; fields named in update_mask are
+          The Genie Agent to update. Its ``name`` identifies the resource; fields named in ``update_mask`` are
           applied.
         :param update_mask: FieldMask
           The set of fields to update. The mask is required and must name at least one field; an empty or
@@ -1505,7 +1507,8 @@ class GenieAgentsAPI:
           Genie Agent later is also replaced, so a client unaware of it may clear it.
         :param etag: str (optional)
           Etag from a previous read. On mismatch the update fails with ABORTED (metadata changes may already
-          be applied); get the agent and retry. May return TEMPORARILY_UNAVAILABLE.
+          be applied); get the Genie Agent and retry. The update can also fail with TEMPORARILY_UNAVAILABLE;
+          retry it.
 
         :returns: :class:`GenieAgent`
         """

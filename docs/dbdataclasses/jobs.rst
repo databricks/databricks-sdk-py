@@ -237,6 +237,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: GPU_1X_H100
       :value: "GPU_1X_H100"
 
+   .. py:attribute:: GPU_1X_RTX6000
+      :value: "GPU_1X_RTX6000"
+
    .. py:attribute:: GPU_8X_B300
       :value: "GPU_8X_B300"
 
@@ -1123,6 +1126,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
       :value: "UNKNOWN"
 
 .. autoclass:: SqlConditionConfiguration
+   :members:
+   :undoc-members:
+
+.. autoclass:: SqlConditionFile
    :members:
    :undoc-members:
 

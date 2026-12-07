@@ -36,6 +36,9 @@ URL_ENCODED_CONTENT_TYPE = "application/x-www-form-urlencoded"
 JWT_BEARER_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 OIDC_TOKEN_PATH = "/oidc/v1/token"
 
+# An auth server can be slower than a short Config.http_timeout_seconds allows, so token requests never time out sooner.
+_MIN_TOKEN_REQUEST_TIMEOUT_SECONDS = 60
+
 logger = logging.getLogger(__name__)
 
 
@@ -192,6 +195,10 @@ class TokenSource:
         pass
 
 
+def _token_request_timeout(http_timeout_seconds: Optional[float]) -> float:
+    return max(http_timeout_seconds or 0, _MIN_TOKEN_REQUEST_TIMEOUT_SECONDS)
+
+
 def retrieve_token(
     client_id,
     client_secret,
@@ -200,6 +207,7 @@ def retrieve_token(
     use_params=False,
     use_header=False,
     headers=None,
+    timeout: Optional[float] = None,
 ) -> Token:
     logger.debug(f"Retrieving token for {client_id}")
     if use_params:
@@ -212,7 +220,9 @@ def retrieve_token(
         auth = requests.auth.HTTPBasicAuth(client_id, client_secret)
     else:
         auth = IgnoreNetrcAuth()
-    resp = requests.post(token_url, params, auth=auth, headers=headers)
+    resp = requests.post(
+        token_url, params, auth=auth, headers=headers, timeout=timeout or _MIN_TOKEN_REQUEST_TIMEOUT_SECONDS
+    )
     if not resp.ok:
         if resp.headers["Content-Type"].startswith("application/json"):
             err = resp.json()
@@ -861,6 +871,7 @@ class ClientCredentials(Refreshable):
     use_header: bool = False
     disable_async: bool = True
     authorization_details: str = None
+    http_timeout_seconds: Optional[float] = None
 
     def __post_init__(self):
         super().__init__(disable_async=self.disable_async)
@@ -881,6 +892,7 @@ class ClientCredentials(Refreshable):
             params,
             use_params=self.use_params,
             use_header=self.use_header,
+            timeout=_token_request_timeout(self.http_timeout_seconds),
         )
 
 
@@ -900,6 +912,7 @@ class PATOAuthTokenExchange(Refreshable):
         authorization_details: Optional JSON string containing authorization details as defined in
             AuthorizationDetail class above.
         disable_async: Whether to disable asynchronous token refresh. Defaults to True.
+        http_timeout_seconds: Optional timeout of the token request. It is never less than 60 seconds.
     """
 
     get_original_token: Callable[[], Optional[str]]
@@ -908,6 +921,7 @@ class PATOAuthTokenExchange(Refreshable):
     authorization_details: str = None
     group_id: str = None
     disable_async: bool = True
+    http_timeout_seconds: Optional[float] = None
 
     def __post_init__(self):
         super().__init__(disable_async=self.disable_async)
@@ -926,7 +940,7 @@ class PATOAuthTokenExchange(Refreshable):
         if self.group_id:
             params["assume_group"] = self.group_id
 
-        resp = requests.post(token_exchange_url, params)
+        resp = requests.post(token_exchange_url, params, timeout=_token_request_timeout(self.http_timeout_seconds))
         if not resp.ok:
             if resp.headers["Content-Type"].startswith("application/json"):
                 err = resp.json()
