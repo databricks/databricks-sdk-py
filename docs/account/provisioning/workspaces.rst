@@ -87,9 +87,11 @@
         :param compute_mode: :class:`CustomerFacingComputeMode` (optional)
           If the compute mode is ``SERVERLESS``, a serverless workspace is created that comes pre-configured
           with serverless compute and default storage, providing a fully-managed, enterprise-ready SaaS
-          experience. This means you don't need to provide any resources managed by you, such as credentials,
-          storage, or network. If the compute mode is ``HYBRID`` (which is the default option), a classic
-          workspace is created that uses customer-managed resources.
+          experience. You don't need to provide any resources managed by you, such as credentials, storage, or
+          network. On AWS, you can optionally set ``storage_configuration_id`` to use your own S3 bucket for
+          workspace storage instead of default storage. When you do, ``credentials_id`` and ``network_id`` are
+          not supported. If the compute mode is ``HYBRID`` (which is the default option), a classic workspace
+          is created that uses customer-managed resources.
         :param credentials_id: str (optional)
           ID of the workspace's credential configuration object.
         :param custom_tags: Dict[str,str] (optional)
@@ -136,7 +138,8 @@
           connection types. Before configuring PrivateLink, read the `Databricks article about PrivateLink
           <https://docs.databricks.com/administration-guide/cloud-configurations/aws/privatelink.html>`__.",
         :param storage_configuration_id: str (optional)
-          ID of the workspace's storage configuration object.
+          ID of the workspace's storage configuration object. For ``SERVERLESS`` workspaces this is optional:
+          if set, workspace storage uses your S3 bucket instead of default storage.
         :param storage_customer_managed_key_id: str (optional)
           The ID of the workspace's storage encryption key configuration object. This is used to encrypt the
           workspace's root S3 bucket (root DBFS and system data) and, optionally, cluster EBS volumes. The

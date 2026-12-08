@@ -317,6 +317,28 @@
         :returns: :class:`IdentityVisibilityFilter`
         
 
+    .. py:method:: get_me(name: str) -> Me
+
+        Gets the principal's identity.
+
+        :param name: str
+          The Me resource name. Use accounts/{account_id}/me on an account host or me on a workspace host.
+
+        :returns: :class:`Me`
+        
+
+    .. py:method:: get_me_transitive_parent_group(name: str) -> MeTransitiveParentGroup
+
+        Gets one direct or inherited parent group of the principal. Returns a NOT_FOUND error if the group is
+        not a direct or inherited parent group of the principal.
+
+        :param name: str
+          The parent group name. Use accounts/{account_id}/me/transitive-parent-groups/{group_id} on an
+          account host or me/transitive-parent-groups/{group_id} on a workspace host.
+
+        :returns: :class:`MeTransitiveParentGroup`
+        
+
     .. py:method:: get_service_principal(name: str) -> ServicePrincipal
 
         Gets a service principal by its Databricks ID.
@@ -434,6 +456,22 @@
           The ``next_page_token`` from a previous response, to get the next page.
 
         :returns: Iterator over :class:`IdentityVisibilityFilter`
+        
+
+    .. py:method:: list_me_transitive_parent_groups(parent: str [, page_size: Optional[int], page_token: Optional[str]]) -> Iterator[MeTransitiveParentGroup]
+
+        Lists direct and inherited parent groups for the principal.
+
+        :param parent: str
+          The parent Me view. Use accounts/{account_id}/me on an account host or me on a workspace host.
+        :param page_size: int (optional)
+          Omitted or zero defaults to 1,000. Values above 1,000 are clamped to 1,000. Negative values return
+          an INVALID_PARAMETER_VALUE error.
+        :param page_token: str (optional)
+          Cursor from a prior page. Use it with the same parent and request context to continue the listing;
+          the page size may change between requests.
+
+        :returns: Iterator over :class:`MeTransitiveParentGroup`
         
 
     .. py:method:: list_service_principals(parent: str [, filter: Optional[str], page_size: Optional[int], page_token: Optional[str]]) -> Iterator[ServicePrincipal]

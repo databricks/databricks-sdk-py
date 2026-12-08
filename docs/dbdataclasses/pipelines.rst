@@ -326,6 +326,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: ORACLE
       :value: "ORACLE"
 
+   .. py:attribute:: OUTLOOK
+      :value: "OUTLOOK"
+
    .. py:attribute:: POSTGRESQL
       :value: "POSTGRESQL"
 

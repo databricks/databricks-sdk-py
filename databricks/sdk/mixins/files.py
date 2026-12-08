@@ -26,6 +26,7 @@ from urllib import parse
 
 import requests
 import requests.adapters
+import urllib3
 
 from .._base_client import _BaseClient, _json_default, _StreamingResponse
 from .._property import _cached_property
@@ -1822,7 +1823,7 @@ class _SingleAttemptApi:
             stream=raw,
             timeout=api_client._http_timeout_seconds,
         )
-        api_client._record_request_log(response, raw=raw or data is not None)
+        api_client._record_request_log(response, raw=raw, raw_request=data is not None)
         error = api_client._error_parser.get_api_error(response)
         if error is not None:
             raise _RequestFailed(error, response.status_code)
@@ -1880,8 +1881,33 @@ def _range_headers(byte_range: _ByteRange, if_unmodified_since_opt: Optional[str
     return headers
 
 
+def _stored_bytes(response, chunk_size: Optional[int]) -> Iterator[bytes]:
+    """The body as stored, never decoded: Content-Length, Range and resume offsets count the stored bytes.
+
+    A file stored with a Content-Encoding such as gzip must come back as it was stored. requests' iter_content always
+    decodes, so this reads urllib3's stream with decoding off and raises the requests errors iter_content would, so
+    that a broken stream is still resumed.
+    """
+    raw = getattr(response, "raw", None)
+    if not hasattr(raw, "stream"):
+        # Not a urllib3 response, so nothing decodes the body.
+        return response.iter_content(chunk_size=chunk_size, decode_unicode=False)
+
+    def chunks() -> Iterator[bytes]:
+        try:
+            yield from raw.stream(chunk_size, decode_content=False)
+        except urllib3.exceptions.ProtocolError as e:
+            raise requests.exceptions.ChunkedEncodingError(e)
+        except urllib3.exceptions.ReadTimeoutError as e:
+            raise requests.exceptions.ConnectionError(e)
+        except urllib3.exceptions.SSLError as e:
+            raise requests.exceptions.SSLError(e)
+
+    return chunks()
+
+
 def _range_response(response, chunk_size: Optional[int]) -> _RangeResponse:
-    chunks = response.iter_content(chunk_size=chunk_size, decode_unicode=False)
+    chunks = _stored_bytes(response, chunk_size)
 
     def close() -> None:
         for closable in (chunks, response):

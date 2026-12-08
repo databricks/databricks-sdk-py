@@ -656,7 +656,7 @@ class EndpointScalingInfo:
     estimated_completion_timestamp: Optional[int] = None
     """Estimated time at which the in-progress scaling change will complete, in milliseconds since the
     Unix epoch. The estimate may change as the scaling change progresses. Unset when no scaling
-    change is in progress, when no estimate is available, or when the change is delayed (see
+    change is in progress, when no current estimate is available, or when the change is delayed (see
     ``delayed_reason``)."""
 
     index_initialization_percentage: Optional[int] = None
@@ -1090,11 +1090,11 @@ class Metric:
     Endpoint-level metrics do not accept labels."""
 
     name: Optional[str] = None
-    """Metric name. Supported metrics include: ``EndpointHealthStatus``, ``EndpointConcurrency``,
-    ``IndexRequestCount``, ``IndexRequestLatency``, ``IndexRequestErrorSourceCount``,
-    ``IndexRequestGuidanceCount``, ``IndexRequestGuidancePeakRate``, ``IndexIngestedRows``, and
-    ``IndexEmbeddedRows``. An unknown name is rejected with an error that lists the available metric
-    names."""
+    """Metric name. Supported metrics include: ``EndpointHealthStatus``, ``IndexRequestCount``,
+    ``IndexRequestLatency``, ``IndexRequestErrorSourceCount``, ``IndexRequestGuidanceCount``,
+    ``IndexRequestGuidancePeakRate``, ``IndexIngestedRows``, and ``IndexEmbeddedRows``. Availability
+    depends on the endpoint type and region. An unknown name is rejected with an error that lists
+    the available metric names."""
 
     percentile: Optional[float] = None
     """Percentile for latency metrics, such as ``IndexRequestLatency``, which require it. One of 0.5,

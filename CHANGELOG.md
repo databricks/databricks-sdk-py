@@ -1,6 +1,58 @@
 # Version changelog
 
-## Release v0.172.0 (2026-12-03)
+## Release v0.173.0 (2026-12-07)
+
+### New Features and Improvements
+* Add the TLS library and version loaded by Python's `ssl` module to the User-Agent header, for example `openssl/3.0.13`.
+
+### API Changes
+* Add `get_me()`, `get_me_transitive_parent_group()` and `list_me_transitive_parent_groups()` methods for [a.account_iam_v2](https://databricks-sdk-py.readthedocs.io/en/latest/account/iamv2/account_iam_v2.html) account-level service.
+* Add `cancel_issue_detection_run()`, `delete_issue()`, `detect_issues()` and `get_issue_detection_run()` methods for [w.experiments](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/ml/experiments.html) workspace-level service.
+* Add `secret_storage` field for `databricks.sdk.service.catalog.CreateSchema`.
+* Add `service` field for `databricks.sdk.service.catalog.PolicyInfo`.
+* Add `secret_storage` field for `databricks.sdk.service.catalog.SchemaInfo`.
+* Add `secret_storage` field for `databricks.sdk.service.catalog.UpdateSchema`.
+* Add `skill_selection` field for `databricks.sdk.service.geniemigrate.ConvertProjectFilesRequest`.
+* Add `applied_skills` field for `databricks.sdk.service.geniemigrate.ProjectFile`.
+* Add `accelerator_pool_id` field for `databricks.sdk.service.jobs.ComputeSpec`.
+* Add `file` field for `databricks.sdk.service.jobs.SqlConditionConfiguration`.
+* Add `date_partition` field for `databricks.sdk.service.ml.DeltaTableSource`.
+* Add `date_partition` field for `databricks.sdk.service.ml.IcebergTableSource`.
+* Add `on_duration_warning` field for `databricks.sdk.service.ml.MaterializationNotifications`.
+* Add `serving_optimizations` field for `databricks.sdk.service.ml.OnlineStoreConfig`.
+* Add `step` field for `databricks.sdk.service.ml.SawtoothWindow`.
+* Add `date_partition` field for `databricks.sdk.service.ml.SdpSource`.
+* Add `date_partition` field for `databricks.sdk.service.ml.StreamSource`.
+* Add `materialization_time` field for `databricks.sdk.service.ml.TriggerMaterializationSetRequest`.
+* Add `max_replicas` and `min_replicas` fields for `databricks.sdk.service.serving.ServedEntityInput`.
+* Add `max_replicas` and `min_replicas` fields for `databricks.sdk.service.serving.ServedEntityOutput`.
+* Add `event_bridge` field for `databricks.sdk.service.settings.Config`.
+* Add `disable_autoscoping` field for `databricks.sdk.service.settings.CreateOboTokenRequest`.
+* Add `disable_autoscoping` field for `databricks.sdk.service.settings.CreateTokenRequest`.
+* Add `disable_autoscoping` and `effective_scopes` fields for `databricks.sdk.service.settings.PublicTokenInfo`.
+* Add `disable_autoscoping` and `effective_scopes` fields for `databricks.sdk.service.settings.TokenInfo`.
+* Add `disable_autoscoping` field for `databricks.sdk.service.settings.UpdateTokenManagementRequest`.
+* Add `disable_autoscoping` field for `databricks.sdk.service.settings.UpdateTokenRequest`.
+* Add `dbt_platform` enum value for `databricks.sdk.service.catalog.ConnectionType`.
+* Add `policy_type_service` enum value for `databricks.sdk.service.catalog.PolicyType`.
+* Add `gpu_1x_rtx6000` enum value for `databricks.sdk.service.jobs.ComputeSpecAcceleratorType`.
+* Add `outlook` enum value for `databricks.sdk.service.pipelines.IngestionSourceType`.
+* Add `event_bridge` enum value for `databricks.sdk.service.settings.DestinationType`.
+* [Breaking] Change `source_dialect` field for `databricks.sdk.service.geniemigrate.ProjectConfig` to be required.
+* Change `source_dialect` field for `databricks.sdk.service.geniemigrate.ProjectConfig` to be required.
+* [Breaking] Remove `sharing_policy` field for `databricks.sdk.service.apps.Space`.
+* [Breaking] Remove `skill_paths` field for `databricks.sdk.service.geniemigrate.ConvertProjectFilesRequest`.
+* [Breaking] Remove `can_build` enum value for `databricks.sdk.service.apps.AppPermissionLevel`.
+* [Breaking] Remove `can_build` enum value for `databricks.sdk.service.iam.PermissionLevel`.
+
+### Bug Fixes
+* OAuth token requests now time out instead of waiting indefinitely. The access token requests of the `oauth-m2m`, `runtime-oauth`, `azure-client-secret`, `env-oidc`, `file-oidc`, `github-oidc`, `azure-devops-oidc` and `github-oidc-azure` authentication types, and of `ApiClient.get_oauth_token`, use `Config.http_timeout_seconds`, but never less than 60 seconds. Without `http_timeout_seconds`, they use 60 seconds. The token requests of the `external-browser` flow, and token requests that set no timeout, such as the data-plane token exchange, use 60 seconds. A caller that waits for one of these requests gets `requests.Timeout` when it times out. While the client is built, a timeout of the `external-browser` login, or of the `azure-client-secret` token request made while finding the workspace URL from `azure_workspace_resource_id`, raises `ValueError` instead. If refreshing a cached `external-browser` session times out while the client is built, the SDK raises this `ValueError` and does not start a new browser login, which could sign in as a different user. Inside an API call, the API request has not been sent yet, so the SDK retries the call for every HTTP method, including `POST`, and the call can raise `TimeoutError` once `Config.retry_timeout_seconds` has passed.
+* A retried API call now rewinds the streams it uploads in `files` before each attempt, as it already did for `data`. Before, the retry uploaded the rest of the stream, which is empty once the first attempt has read it. A stream in `data` or `files` can be rewound when its `seek` and `tell` methods work and its `seekable` method, if it has one, returns true, even if it is not an `io.IOBase`. A call that uploads a stream in `data` or `files` that cannot be rewound is not retried after any error, including a 429 or 503 response, a connection error and a token request timeout. Before, the SDK could retry a call with such a stream in `files`, and the retry uploaded an empty file.
+* Requests for the GitHub Actions and Azure DevOps OIDC ID tokens now time out after 60 seconds. If one of these requests times out while the SDK selects the authentication method, building the client raises `ValueError` with the timeout. The SDK does not try the next method, because it could authenticate as a different identity. This holds for `github-oidc`, `github-oidc-azure` and `azure-devops-oidc`, whether `auth_type` names the method or not. After `github-oidc` or `azure-devops-oidc` is selected, it requests a new ID token each time it builds the headers of a request. A timeout of that request raises `requests.Timeout`, and inside an API call the SDK retries the call as for other token requests.
+* Fix `WorkspaceClient.files.download` and `WorkspaceClient.files.download_to` decompressing files stored with a `Content-Encoding` such as `gzip`. They now return the stored bytes. Before, such downloads over presigned URLs or Files API 3.0 failed with "The download went past byte N" or `ContentDecodingError`, or returned the decompressed contents without an error.
+* Fix Files API downloads of files served as `application/json` failing or returning an empty stream when SDK debug logging is enabled.
+
+## Release v0.172.0 (2026-12-02)
 
 ### New Features and Improvements
 * Read the workspace ID from `?w=` or `?o=` in the host URL, and keep only the scheme and the host in `Config.host`. The path, the query and the fragment are removed. Before, requests were sent to a wrong URL. The URL is the last fallback: arguments, environment variables, the config file and host metadata take precedence.

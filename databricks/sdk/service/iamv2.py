@@ -715,6 +715,43 @@ class ListIdentityVisibilityFiltersResponse:
 
 
 @dataclass
+class ListMeTransitiveParentGroupsResponse:
+    """Response to listing the principal's transitive parent groups."""
+
+    me_transitive_parent_groups: Optional[List[MeTransitiveParentGroup]] = None
+    """The direct and inherited parent groups visible in the current request context."""
+
+    next_page_token: Optional[str] = None
+    """A token for the next page. Omitted when there are no more groups."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListMeTransitiveParentGroupsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.me_transitive_parent_groups:
+            body["me_transitive_parent_groups"] = [v.as_dict() for v in self.me_transitive_parent_groups]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListMeTransitiveParentGroupsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.me_transitive_parent_groups:
+            body["me_transitive_parent_groups"] = self.me_transitive_parent_groups
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListMeTransitiveParentGroupsResponse:
+        """Deserializes the ListMeTransitiveParentGroupsResponse from a dictionary."""
+        return cls(
+            me_transitive_parent_groups=_repeated_dict(d, "me_transitive_parent_groups", MeTransitiveParentGroup),
+            next_page_token=d.get("next_page_token", None),
+        )
+
+
+@dataclass
 class ListServicePrincipalsResponse:
     """A page of service principals."""
 
@@ -893,6 +930,144 @@ class ListWorkspaceAssignmentsResponse:
         return cls(
             next_page_token=d.get("next_page_token", None),
             workspace_assignments=_repeated_dict(d, "workspace_assignments", WorkspaceAssignment),
+        )
+
+
+@dataclass
+class Me:
+    """This API allows retrieving information about the current user, service principal, or group whose
+    permissions are being used to make the request."""
+
+    display_name: Optional[str] = None
+    """The user's given and family names joined with a space, when available. This field is absent for
+    groups and service principals."""
+
+    group: Optional[Group] = None
+    """The principal is a group."""
+
+    identity_attributes: Optional[Dict[str, List[any]]] = None
+    """Identity attributes for a user or service principal, with each key mapped to a list of strings.
+    Includes allowed predefined and custom attributes with stored values. Unset attributes are
+    omitted; groups have an empty map. Country uses an ISO 3166-1 alpha-2 code, and manager contains
+    the IdP-provided value without user resolution."""
+
+    name: Optional[str] = None
+    """The Me resource name, in the format accounts/{account_id}/me on an account host or me on a
+    workspace host."""
+
+    service_principal: Optional[ServicePrincipal] = None
+    """The principal is a service principal."""
+
+    user: Optional[User] = None
+    """The principal is a user."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Me into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.group:
+            body["group"] = self.group.as_dict()
+        if self.identity_attributes:
+            body["identity_attributes"] = self.identity_attributes
+        if self.name is not None:
+            body["name"] = self.name
+        if self.service_principal:
+            body["service_principal"] = self.service_principal.as_dict()
+        if self.user:
+            body["user"] = self.user.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Me into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.group:
+            body["group"] = self.group
+        if self.identity_attributes:
+            body["identity_attributes"] = self.identity_attributes
+        if self.name is not None:
+            body["name"] = self.name
+        if self.service_principal:
+            body["service_principal"] = self.service_principal
+        if self.user:
+            body["user"] = self.user
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Me:
+        """Deserializes the Me from a dictionary."""
+        return cls(
+            display_name=d.get("display_name", None),
+            group=_from_dict(d, "group", Group),
+            identity_attributes=d.get("identity_attributes", None),
+            name=d.get("name", None),
+            service_principal=_from_dict(d, "service_principal", ServicePrincipal),
+            user=_from_dict(d, "user", User),
+        )
+
+
+@dataclass
+class MeTransitiveParentGroup:
+    """A direct or inherited parent group of the principal in the current request context."""
+
+    account_id: Optional[str] = None
+    """The account ID of the parent group."""
+
+    external_id: Optional[str] = None
+    """The external ID of the parent group in the customer's identity provider, if present."""
+
+    group_id: Optional[str] = None
+    """The internal ID of the parent group."""
+
+    group_name: Optional[str] = None
+    """The name of the parent group."""
+
+    name: Optional[str] = None
+    """The parent group resource name, in the format
+    accounts/{account_id}/me/transitive-parent-groups/{group_id} on an account host or
+    me/transitive-parent-groups/{group_id} on a workspace host."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MeTransitiveParentGroup into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.account_id is not None:
+            body["account_id"] = self.account_id
+        if self.external_id is not None:
+            body["external_id"] = self.external_id
+        if self.group_id is not None:
+            body["group_id"] = self.group_id
+        if self.group_name is not None:
+            body["group_name"] = self.group_name
+        if self.name is not None:
+            body["name"] = self.name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MeTransitiveParentGroup into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.account_id is not None:
+            body["account_id"] = self.account_id
+        if self.external_id is not None:
+            body["external_id"] = self.external_id
+        if self.group_id is not None:
+            body["group_id"] = self.group_id
+        if self.group_name is not None:
+            body["group_name"] = self.group_name
+        if self.name is not None:
+            body["name"] = self.name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MeTransitiveParentGroup:
+        """Deserializes the MeTransitiveParentGroup from a dictionary."""
+        return cls(
+            account_id=d.get("account_id", None),
+            external_id=d.get("external_id", None),
+            group_id=d.get("group_id", None),
+            group_name=d.get("group_name", None),
+            name=d.get("name", None),
         )
 
 
@@ -2186,6 +2361,40 @@ class AccountIamV2API:
         res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
         return IdentityVisibilityFilter.from_dict(res)
 
+    def get_me(self, name: str) -> Me:
+        """Gets the principal's identity.
+
+        :param name: str
+          The Me resource name. Use accounts/{account_id}/me on an account host or me on a workspace host.
+
+        :returns: :class:`Me`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
+        return Me.from_dict(res)
+
+    def get_me_transitive_parent_group(self, name: str) -> MeTransitiveParentGroup:
+        """Gets one direct or inherited parent group of the principal. Returns a NOT_FOUND error if the group is
+        not a direct or inherited parent group of the principal.
+
+        :param name: str
+          The parent group name. Use accounts/{account_id}/me/transitive-parent-groups/{group_id} on an
+          account host or me/transitive-parent-groups/{group_id} on a workspace host.
+
+        :returns: :class:`MeTransitiveParentGroup`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
+        return MeTransitiveParentGroup.from_dict(res)
+
     def get_service_principal(self, name: str) -> ServicePrincipal:
         """Gets a service principal by its Databricks ID.
 
@@ -2406,6 +2615,43 @@ class AccountIamV2API:
             if "identity_visibility_filters" in json:
                 for v in json["identity_visibility_filters"]:
                     yield IdentityVisibilityFilter.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
+
+    def list_me_transitive_parent_groups(
+        self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> Iterator[MeTransitiveParentGroup]:
+        """Lists direct and inherited parent groups for the principal.
+
+        :param parent: str
+          The parent Me view. Use accounts/{account_id}/me on an account host or me on a workspace host.
+        :param page_size: int (optional)
+          Omitted or zero defaults to 1,000. Values above 1,000 are clamped to 1,000. Negative values return
+          an INVALID_PARAMETER_VALUE error.
+        :param page_token: str (optional)
+          Cursor from a prior page. Use it with the same parent and request context to continue the listing;
+          the page size may change between requests.
+
+        :returns: Iterator over :class:`MeTransitiveParentGroup`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        while True:
+            json = self._api.do(
+                "GET", f"/api/2.0/identity/{parent}/transitive-parent-groups", query=query, headers=headers
+            )
+            if "me_transitive_parent_groups" in json:
+                for v in json["me_transitive_parent_groups"]:
+                    yield MeTransitiveParentGroup.from_dict(v)
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]

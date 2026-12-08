@@ -9,7 +9,7 @@
     the USE_SCHEMA data permission on the schema and its parent catalog, and they must have the SELECT
     permission on the table or view.
 
-    .. py:method:: create(name: str, catalog_name: str [, comment: Optional[str], custom_max_retention_hours: Optional[int], properties: Optional[Dict[str, str]], storage_root: Optional[str]]) -> SchemaInfo
+    .. py:method:: create(name: str, catalog_name: str [, comment: Optional[str], custom_max_retention_hours: Optional[int], properties: Optional[Dict[str, str]], secret_storage: Optional[SchemaInfoSchemaSecretStorage], storage_root: Optional[str]]) -> SchemaInfo
 
 
         Usage:
@@ -45,6 +45,20 @@
           do not set their own value inherit the parent catalog's value.
         :param properties: Dict[str,str] (optional)
           A map of key-value properties attached to the securable.
+        :param secret_storage: :class:`SchemaInfoSchemaSecretStorage` (optional)
+          Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+          defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create. A full
+          GetSchema returns the external binding or a recorded explicit MANAGED selection. It omits an
+          implicit managed default.
+
+          On update, omitting this field preserves the binding. An empty object or STORAGE_TYPE_UNSPECIFIED
+          without a connection name resets storage to the managed default. To request managed storage
+          explicitly, set storage_type to STORAGE_TYPE_MANAGED. Switching from managed to external checks that
+          the schema's secret store is empty. After switching between external connections, earlier imports
+          can remain visible until reconciliation. Switching to managed hides imported Unity Catalog entries.
+          Reads can remove those entries, and remaining entries can prevent switching back. Reimport creates
+          new entries with new IDs, so direct grants must be reapplied. Values remain in the external secret
+          manager.
         :param storage_root: str (optional)
           Managed tables and volumes in the schema are stored under this storage root URL. The path must be
           inside an external location on which the caller has the CREATE MANAGED STORAGE privilege. If
@@ -153,7 +167,7 @@
         :returns: Iterator over :class:`SchemaInfo`
         
 
-    .. py:method:: update(full_name: str [, comment: Optional[str], custom_max_retention_hours: Optional[int], enable_predictive_optimization: Optional[EnablePredictiveOptimization], new_name: Optional[str], owner: Optional[str], properties: Optional[Dict[str, str]]]) -> SchemaInfo
+    .. py:method:: update(full_name: str [, comment: Optional[str], custom_max_retention_hours: Optional[int], enable_predictive_optimization: Optional[EnablePredictiveOptimization], new_name: Optional[str], owner: Optional[str], properties: Optional[Dict[str, str]], secret_storage: Optional[SchemaInfoSchemaSecretStorage]]) -> SchemaInfo
 
 
         Usage:
@@ -200,6 +214,20 @@
           only through the update method.
         :param properties: Dict[str,str] (optional)
           A map of key-value properties attached to the securable.
+        :param secret_storage: :class:`SchemaInfoSchemaSecretStorage` (optional)
+          Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+          defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create. A full
+          GetSchema returns the external binding or a recorded explicit MANAGED selection. It omits an
+          implicit managed default.
+
+          On update, omitting this field preserves the binding. An empty object or STORAGE_TYPE_UNSPECIFIED
+          without a connection name resets storage to the managed default. To request managed storage
+          explicitly, set storage_type to STORAGE_TYPE_MANAGED. Switching from managed to external checks that
+          the schema's secret store is empty. After switching between external connections, earlier imports
+          can remain visible until reconciliation. Switching to managed hides imported Unity Catalog entries.
+          Reads can remove those entries, and remaining entries can prevent switching back. Reimport creates
+          new entries with new IDs, so direct grants must be reapplied. Values remain in the external secret
+          manager.
 
         :returns: :class:`SchemaInfo`
         

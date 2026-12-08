@@ -170,6 +170,7 @@ class DatabricksOidcTokenSource(oauth.Refreshable):
         disable_async: bool = False,
         scopes: Optional[str] = None,
         group_id: Optional[str] = None,
+        http_timeout_seconds: Optional[float] = None,
     ):
         self._host = host
         self._id_token_source = id_token_source
@@ -179,6 +180,7 @@ class DatabricksOidcTokenSource(oauth.Refreshable):
         self._audience = audience
         self._scopes = scopes
         self._group_id = group_id
+        self._http_timeout_seconds = http_timeout_seconds
         # Refreshable.__init__ stores disable_async as self._disable_async, which
         # _exchange_id_token reads — no need to duplicate it here.
         super().__init__(disable_async=disable_async)
@@ -230,6 +232,7 @@ class DatabricksOidcTokenSource(oauth.Refreshable):
             scopes=self._scopes,
             use_params=True,
             disable_async=self._disable_async,
+            http_timeout_seconds=self._http_timeout_seconds,
         )
 
         return client.token()

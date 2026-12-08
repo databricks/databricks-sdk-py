@@ -356,7 +356,7 @@
         :returns: :class:`Operation`
         
 
-    .. py:method:: trigger_materialization_set(materialization_set_id: str [, request_id: Optional[str]]) -> TriggerMaterializationSetOperation
+    .. py:method:: trigger_materialization_set(materialization_set_id: str [, materialization_time: Optional[Timestamp], request_id: Optional[str]]) -> TriggerMaterializationSetOperation
 
         Requests materialization of all members of the set. The set must be nonempty and contain only batch
         materializations. Runs are allowed while automatic scheduling is paused. Requested runs may wait in a
@@ -374,6 +374,17 @@
 
         :param materialization_set_id: str
           The ID of the materialization set to trigger.
+        :param materialization_time: Timestamp (optional)
+          Time used to evaluate feature values. If omitted, materialization uses the current time. Configured
+          windows and delays still apply. Precision is milliseconds; sub-millisecond fractions are truncated.
+
+          Must not be in the future. Batch jobs reject a time earlier than a target snapshot's retained
+          evaluation time. That check occurs during execution: the affected run fails with
+          "materialization_time ... precedes the snapshot evaluation time ...", and the failure is reported in
+          the operation's run progress.
+
+          Uses source data available at execution time. Does not guarantee recomputation of previously
+          materialized values.
         :param request_id: str (optional)
           Idempotency token in UUID format. Reusing it returns the original operation without starting
           additional runs, even if the request differs or the operation has finished. If omitted, each request

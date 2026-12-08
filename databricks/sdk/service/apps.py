@@ -544,9 +544,9 @@ class AppDeployment:
     per-deployment findings cap. Non-zero means the listed findings are incomplete."""
 
     scan_status: Optional[AppDeploymentScanStatus] = None
-    """The security scan outcome for this deployment. UNSPECIFIED means no scan result has been
-    recorded: the scan may still be in flight, or it ended without recording one, so don't wait
-    indefinitely for it to change. The other values are terminal."""
+    """The security scan outcome for this deployment. Unset means no scan result has been recorded: the
+    scan may still be in flight, or it ended without recording one, so don't wait indefinitely for
+    it to change. The other values are terminal."""
 
     source_code_path: Optional[str] = None
     """The workspace file system path of the source code used to create the app deployment. This is
@@ -711,10 +711,11 @@ class AppDeploymentScanFinding:
     """The scanner rule that produced the finding."""
 
     scanner_type: Optional[ScanFindingScannerType] = None
-    """The scanner that produced the finding."""
+    """The scanner that produced the finding. Unset when the scanner is not recognized."""
 
     severity: Optional[ScanFindingSeverity] = None
-    """The severity reported by the scanner."""
+    """The severity reported by the scanner. Unset when the scanner did not report a recognized
+    severity."""
 
     status: Optional[ScanFindingStatus] = None
     """The triage status of the finding. This is the only client-writable field; set it to resolve or
@@ -1255,7 +1256,6 @@ class AppPermission:
 class AppPermissionLevel(Enum):
     """Permission level"""
 
-    CAN_BUILD = "CAN_BUILD"
     CAN_MANAGE = "CAN_MANAGE"
     CAN_USE = "CAN_USE"
 
@@ -2923,9 +2923,6 @@ class Space:
     service_principal_name: Optional[str] = None
     """Display name of the app space's service principal."""
 
-    sharing_policy: Optional[SpaceSharingPolicy] = None
-    """Decides what the creator of an app in this space is granted on it. Set only at space creation."""
-
     space_type: Optional[SpaceType] = None
     """The kind of app space. A default space is available to every workspace user and can't be updated
     or deleted."""
@@ -2973,8 +2970,6 @@ class Space:
             body["service_principal_id"] = self.service_principal_id
         if self.service_principal_name is not None:
             body["service_principal_name"] = self.service_principal_name
-        if self.sharing_policy is not None:
-            body["sharing_policy"] = self.sharing_policy.value
         if self.space_type is not None:
             body["space_type"] = self.space_type.value
         if self.status:
@@ -3016,8 +3011,6 @@ class Space:
             body["service_principal_id"] = self.service_principal_id
         if self.service_principal_name is not None:
             body["service_principal_name"] = self.service_principal_name
-        if self.sharing_policy is not None:
-            body["sharing_policy"] = self.sharing_policy
         if self.space_type is not None:
             body["space_type"] = self.space_type
         if self.status:
@@ -3048,7 +3041,6 @@ class Space:
             service_principal_client_id=d.get("service_principal_client_id", None),
             service_principal_id=_int64(d, "service_principal_id"),
             service_principal_name=d.get("service_principal_name", None),
-            sharing_policy=_enum(d, "sharing_policy", SpaceSharingPolicy),
             space_type=_enum(d, "space_type", SpaceType),
             status=_from_dict(d, "status", SpaceStatus),
             update_time=_timestamp(d, "update_time"),
@@ -3056,10 +3048,6 @@ class Space:
             usage_policy_id=d.get("usage_policy_id", None),
             user_api_scopes=d.get("user_api_scopes", None),
         )
-
-
-class SpaceSharingPolicy(Enum):
-    CREATOR_CANNOT_SHARE = "CREATOR_CANNOT_SHARE"
 
 
 @dataclass

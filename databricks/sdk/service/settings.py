@@ -876,6 +876,9 @@ class Config:
     email: Optional[EmailConfig] = None
     """Configures an email destination."""
 
+    event_bridge: Optional[EventBridgeConfig] = None
+    """Configures an AWS EventBridge destination."""
+
     generic_webhook: Optional[GenericWebhookConfig] = None
     """Configures a generic HTTPS webhook destination."""
 
@@ -902,6 +905,8 @@ class Config:
             body["databricks_app_teams"] = self.databricks_app_teams.as_dict()
         if self.email:
             body["email"] = self.email.as_dict()
+        if self.event_bridge:
+            body["event_bridge"] = self.event_bridge.as_dict()
         if self.generic_webhook:
             body["generic_webhook"] = self.generic_webhook.as_dict()
         if self.microsoft_teams:
@@ -925,6 +930,8 @@ class Config:
             body["databricks_app_teams"] = self.databricks_app_teams
         if self.email:
             body["email"] = self.email
+        if self.event_bridge:
+            body["event_bridge"] = self.event_bridge
         if self.generic_webhook:
             body["generic_webhook"] = self.generic_webhook
         if self.microsoft_teams:
@@ -945,6 +952,7 @@ class Config:
             databricks_app_slack=_from_dict(d, "databricks_app_slack", DatabricksAppSlackConfig),
             databricks_app_teams=_from_dict(d, "databricks_app_teams", DatabricksAppTeamsConfig),
             email=_from_dict(d, "email", EmailConfig),
+            event_bridge=_from_dict(d, "event_bridge", EventBridgeConfig),
             generic_webhook=_from_dict(d, "generic_webhook", GenericWebhookConfig),
             microsoft_teams=_from_dict(d, "microsoft_teams", MicrosoftTeamsConfig),
             pagerduty=_from_dict(d, "pagerduty", PagerdutyConfig),
@@ -3117,6 +3125,7 @@ class DestinationType(Enum):
     DATABRICKS_APP_SLACK = "DATABRICKS_APP_SLACK"
     DATABRICKS_APP_TEAMS = "DATABRICKS_APP_TEAMS"
     EMAIL = "EMAIL"
+    EVENT_BRIDGE = "EVENT_BRIDGE"
     MICROSOFT_TEAMS = "MICROSOFT_TEAMS"
     PAGERDUTY = "PAGERDUTY"
     SERVICE_NOW = "SERVICE_NOW"
@@ -4165,6 +4174,43 @@ class EsmEnablementAccountSetting:
             etag=d.get("etag", None),
             setting_name=d.get("setting_name", None),
         )
+
+
+@dataclass
+class EventBridgeConfig:
+    """Configures an AWS EventBridge destination. Databricks assumes the customer IAM role to publish
+    notifications to the event bus. Both ARNs must belong to the same AWS account."""
+
+    event_bus_arn: Optional[str] = None
+    """ARN of the AWS EventBridge event bus that receives notifications. The region is derived from
+    this ARN."""
+
+    role_arn: Optional[str] = None
+    """ARN of the customer IAM role Databricks assumes to publish to the event bus. Configure its trust
+    policy before using the destination."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EventBridgeConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.event_bus_arn is not None:
+            body["event_bus_arn"] = self.event_bus_arn
+        if self.role_arn is not None:
+            body["role_arn"] = self.role_arn
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EventBridgeConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.event_bus_arn is not None:
+            body["event_bus_arn"] = self.event_bus_arn
+        if self.role_arn is not None:
+            body["role_arn"] = self.role_arn
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EventBridgeConfig:
+        """Deserializes the EventBridgeConfig from a dictionary."""
+        return cls(event_bus_arn=d.get("event_bus_arn", None), role_arn=d.get("role_arn", None))
 
 
 @dataclass
@@ -6048,6 +6094,19 @@ class PublicTokenInfo:
     creation_time: Optional[int] = None
     """Server time (in epoch milliseconds) when the token was created."""
 
+    disable_autoscoping: Optional[bool] = None
+    """Output only. Set only in the CreateToken response, where it echoes the request's
+    ``disable_autoscoping`` so a declarative client reads back exactly what it sent. ListTokens
+    leaves it unset and reports ``autoscope_state`` instead: a token created with scopes and
+    ``disable_autoscoping`` true is ``AUTOSCOPE_STATE_USER_SELECTED``, so a value derived from the
+    state would contradict the input. To change it, use the ``disable_autoscoping`` request field of
+    UpdateToken; it is not accepted in ``update_mask``."""
+
+    effective_scopes: Optional[List[str]] = None
+    """Output only. Scopes the server enforces for this token. Equal to ``scopes`` unless autoscoping
+    has reduced the token's access, in which case ``scopes`` keeps what the user declared and this
+    field holds the reduced set."""
+
     expiry_time: Optional[int] = None
     """Server time (in epoch milliseconds) when the token will expire, or -1 if not applicable."""
 
@@ -6055,7 +6114,8 @@ class PublicTokenInfo:
     """Output only. Inferred API path scopes collected for this token when autoscope is enabled."""
 
     scopes: Optional[List[str]] = None
-    """Scope of the token was created with, if applicable."""
+    """Scopes the user declared for the token, if applicable. Empty when autoscoping reduced the
+    token's access; ``effective_scopes`` holds the scopes the server enforces."""
 
     token_id: Optional[str] = None
     """The ID of this token."""
@@ -6071,6 +6131,10 @@ class PublicTokenInfo:
             body["comment"] = self.comment
         if self.creation_time is not None:
             body["creation_time"] = self.creation_time
+        if self.disable_autoscoping is not None:
+            body["disable_autoscoping"] = self.disable_autoscoping
+        if self.effective_scopes:
+            body["effective_scopes"] = [v for v in self.effective_scopes]
         if self.expiry_time is not None:
             body["expiry_time"] = self.expiry_time
         if self.inferred_scopes:
@@ -6092,6 +6156,10 @@ class PublicTokenInfo:
             body["comment"] = self.comment
         if self.creation_time is not None:
             body["creation_time"] = self.creation_time
+        if self.disable_autoscoping is not None:
+            body["disable_autoscoping"] = self.disable_autoscoping
+        if self.effective_scopes:
+            body["effective_scopes"] = self.effective_scopes
         if self.expiry_time is not None:
             body["expiry_time"] = self.expiry_time
         if self.inferred_scopes:
@@ -6110,6 +6178,8 @@ class PublicTokenInfo:
             backfill_scopes=d.get("backfill_scopes", None),
             comment=d.get("comment", None),
             creation_time=_int64(d, "creation_time"),
+            disable_autoscoping=d.get("disable_autoscoping", None),
+            effective_scopes=d.get("effective_scopes", None),
             expiry_time=_int64(d, "expiry_time"),
             inferred_scopes=d.get("inferred_scopes", None),
             scopes=d.get("scopes", None),
@@ -6614,6 +6684,20 @@ class TokenInfo:
     creation_time: Optional[int] = None
     """Timestamp when the token was created."""
 
+    disable_autoscoping: Optional[bool] = None
+    """Output only. Set only in the CreateOnBehalfOfToken and UpdateToken responses, where it echoes
+    the request's ``disable_autoscoping`` so a declarative client reads back exactly what it sent.
+    GetToken, ListTokens and the account token report leave it unset and report ``autoscope_state``
+    instead: a token created with scopes and ``disable_autoscoping`` true is
+    ``AUTOSCOPE_STATE_USER_SELECTED``, so a value derived from the state would contradict the input.
+    To change it, use the ``disable_autoscoping`` request field of UpdateToken; it is not accepted
+    in ``update_mask``."""
+
+    effective_scopes: Optional[List[str]] = None
+    """Output only. Scopes the server enforces for this token. Equal to ``scopes`` unless autoscoping
+    has reduced the token's access, in which case ``scopes`` keeps what the user declared and this
+    field holds the reduced set."""
+
     expiry_time: Optional[int] = None
     """Timestamp when the token expires."""
 
@@ -6627,7 +6711,8 @@ class TokenInfo:
     """User ID of the user that owns the token."""
 
     scopes: Optional[List[str]] = None
-    """Scope of the token was created with, if applicable."""
+    """Scopes the user declared for the token, if applicable. Empty when autoscoping reduced the
+    token's access; ``effective_scopes`` holds the scopes the server enforces."""
 
     token_id: Optional[str] = None
     """ID of the token."""
@@ -6650,6 +6735,10 @@ class TokenInfo:
             body["created_by_username"] = self.created_by_username
         if self.creation_time is not None:
             body["creation_time"] = self.creation_time
+        if self.disable_autoscoping is not None:
+            body["disable_autoscoping"] = self.disable_autoscoping
+        if self.effective_scopes:
+            body["effective_scopes"] = [v for v in self.effective_scopes]
         if self.expiry_time is not None:
             body["expiry_time"] = self.expiry_time
         if self.inferred_scopes:
@@ -6681,6 +6770,10 @@ class TokenInfo:
             body["created_by_username"] = self.created_by_username
         if self.creation_time is not None:
             body["creation_time"] = self.creation_time
+        if self.disable_autoscoping is not None:
+            body["disable_autoscoping"] = self.disable_autoscoping
+        if self.effective_scopes:
+            body["effective_scopes"] = self.effective_scopes
         if self.expiry_time is not None:
             body["expiry_time"] = self.expiry_time
         if self.inferred_scopes:
@@ -6707,6 +6800,8 @@ class TokenInfo:
             created_by_id=_int64(d, "created_by_id"),
             created_by_username=d.get("created_by_username", None),
             creation_time=_int64(d, "creation_time"),
+            disable_autoscoping=d.get("disable_autoscoping", None),
+            effective_scopes=d.get("effective_scopes", None),
             expiry_time=_int64(d, "expiry_time"),
             inferred_scopes=d.get("inferred_scopes", None),
             last_used_day=_int64(d, "last_used_day"),
@@ -10479,6 +10574,7 @@ class TokenManagementAPI:
         *,
         autoscope_enabled: Optional[bool] = None,
         comment: Optional[str] = None,
+        disable_autoscoping: Optional[bool] = None,
         lifetime_seconds: Optional[int] = None,
         scopes: Optional[List[str]] = None,
     ) -> CreateOboTokenResponse:
@@ -10487,10 +10583,17 @@ class TokenManagementAPI:
         :param application_id: str
           Application ID of the service principal.
         :param autoscope_enabled: bool (optional)
-          Whether to enable autoscoping for this token. ``disable_autoscoping`` supersedes this field and is
-          the one read when both are set.
+          Deprecated: use ``disable_autoscoping`` instead. True enables autoscoping for this token (the
+          inverse of ``disable_autoscoping``). When both are set, ``disable_autoscoping`` is the one read.
         :param comment: str (optional)
           Comment that describes the purpose of the token.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. When false, the token collects inferred API path
+          scopes as it is used; when unset, the workspace default applies. Setting ``scopes`` also disables
+          autoscoping, whatever this field's value. When ``autoscope_enabled`` is also set, this field wins.
+          Applies only in workspaces with the PAT autoscoping preview enabled and to tokens whose lifetime is
+          at least the scope-collection period; otherwise the field is ignored and the token is not
+          autoscoped.
         :param lifetime_seconds: int (optional)
           The number of seconds before the token expires.
         :param scopes: List[str] (optional)
@@ -10506,6 +10609,8 @@ class TokenManagementAPI:
             body["autoscope_enabled"] = autoscope_enabled
         if comment is not None:
             body["comment"] = comment
+        if disable_autoscoping is not None:
+            body["disable_autoscoping"] = disable_autoscoping
         if lifetime_seconds is not None:
             body["lifetime_seconds"] = lifetime_seconds
         if scopes is not None:
@@ -10676,7 +10781,9 @@ class TokenManagementAPI:
         res = self._api.do("PATCH", "/api/2.0/permissions/authorization/tokens", body=body, headers=headers)
         return TokenPermissions.from_dict(res)
 
-    def update_token_management(self, token_id: str, token: TokenInfo, update_mask: FieldMask) -> TokenInfo:
+    def update_token_management(
+        self, token_id: str, token: TokenInfo, update_mask: FieldMask, *, disable_autoscoping: Optional[bool] = None
+    ) -> TokenInfo:
         """Updates a token, specified by its ID.
 
         :param token_id: str
@@ -10694,11 +10801,21 @@ class TokenManagementAPI:
           A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
           fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
           API changes in the future.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. Requires the PAT autoscoping preview for the
+          workspace; otherwise the request fails with ``PERMISSION_DENIED``. This field is not part of
+          ``token`` or ``update_mask``. True stops autoscoping; if ``scopes`` is also updated, the token keeps
+          those scopes. True without ``scopes`` is rejected for a token whose scopes autoscoping already
+          reduced. False is accepted but can't turn autoscoping back on, so it is rejected for a token whose
+          autoscoping is disabled unless ``scopes`` is also updated. Setting ``scopes`` disables autoscoping
+          on its own.
 
         :returns: :class:`TokenInfo`
         """
 
         body = {}
+        if disable_autoscoping is not None:
+            body["disable_autoscoping"] = disable_autoscoping
         if token is not None:
             body["token"] = token.as_dict()
         if update_mask is not None:
@@ -10728,6 +10845,7 @@ class TokensAPI:
         *,
         autoscope_enabled: Optional[bool] = None,
         comment: Optional[str] = None,
+        disable_autoscoping: Optional[bool] = None,
         lifetime_seconds: Optional[int] = None,
         scopes: Optional[List[str]] = None,
     ) -> CreateTokenResponse:
@@ -10736,11 +10854,17 @@ class TokensAPI:
         this call returns an error **QUOTA_EXCEEDED**.
 
         :param autoscope_enabled: bool (optional)
-          Whether to enable autoscoping for this token. When true, the token will automatically collect
-          inferred API path scopes as it is used. ``disable_autoscoping`` supersedes this field and is the one
-          read when both are set.
+          Deprecated: use ``disable_autoscoping`` instead. True enables autoscoping for this token (the
+          inverse of ``disable_autoscoping``). When both are set, ``disable_autoscoping`` is the one read.
         :param comment: str (optional)
           Optional description to attach to the token.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. When false, the token collects inferred API path
+          scopes as it is used; when unset, the workspace default applies. Setting ``scopes`` also disables
+          autoscoping, whatever this field's value. When ``autoscope_enabled`` is also set, this field wins.
+          Applies only in workspaces with the PAT autoscoping preview enabled and to tokens whose lifetime is
+          at least the scope-collection period; otherwise the field is ignored and the token is not
+          autoscoped.
         :param lifetime_seconds: int (optional)
           The lifetime of the token, in seconds.
 
@@ -10756,6 +10880,8 @@ class TokensAPI:
             body["autoscope_enabled"] = autoscope_enabled
         if comment is not None:
             body["comment"] = comment
+        if disable_autoscoping is not None:
+            body["disable_autoscoping"] = disable_autoscoping
         if lifetime_seconds is not None:
             body["lifetime_seconds"] = lifetime_seconds
         if scopes is not None:
@@ -10816,7 +10942,14 @@ class TokensAPI:
         parsed = ListPublicTokensResponse.from_dict(json).token_infos
         return parsed if parsed is not None else []
 
-    def update(self, token_id: str, token: PublicTokenInfo, update_mask: FieldMask) -> UpdateTokenResponse:
+    def update(
+        self,
+        token_id: str,
+        token: PublicTokenInfo,
+        update_mask: FieldMask,
+        *,
+        disable_autoscoping: Optional[bool] = None,
+    ) -> UpdateTokenResponse:
         """Updates the comment or scopes of a token.
 
         If a token with the specified ID is not valid, this call returns an error **NOT_FOUND**.
@@ -10836,11 +10969,21 @@ class TokensAPI:
           A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
           fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
           API changes in the future.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. Requires the PAT autoscoping preview for the
+          workspace; otherwise the request fails with ``PERMISSION_DENIED``. This field is not part of
+          ``token`` or ``update_mask``. True stops autoscoping; if ``scopes`` is also updated, the token keeps
+          those scopes. True without ``scopes`` is rejected for a token whose scopes autoscoping already
+          reduced. False is accepted but can't turn autoscoping back on, so it is rejected for a token whose
+          autoscoping is disabled unless ``scopes`` is also updated. Setting ``scopes`` disables autoscoping
+          on its own.
 
         :returns: :class:`UpdateTokenResponse`
         """
 
         body = {}
+        if disable_autoscoping is not None:
+            body["disable_autoscoping"] = disable_autoscoping
         if token is not None:
             body["token"] = token.as_dict()
         if update_mask is not None:

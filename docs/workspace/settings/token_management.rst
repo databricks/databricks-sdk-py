@@ -7,7 +7,7 @@
     Enables administrators to get all tokens and delete tokens for other users. Admins can either get every
     token, get a specific token by ID, or get all tokens for a particular user.
 
-    .. py:method:: create_obo_token(application_id: str [, autoscope_enabled: Optional[bool], comment: Optional[str], lifetime_seconds: Optional[int], scopes: Optional[List[str]]]) -> CreateOboTokenResponse
+    .. py:method:: create_obo_token(application_id: str [, autoscope_enabled: Optional[bool], comment: Optional[str], disable_autoscoping: Optional[bool], lifetime_seconds: Optional[int], scopes: Optional[List[str]]]) -> CreateOboTokenResponse
 
 
         Usage:
@@ -39,10 +39,17 @@
         :param application_id: str
           Application ID of the service principal.
         :param autoscope_enabled: bool (optional)
-          Whether to enable autoscoping for this token. ``disable_autoscoping`` supersedes this field and is
-          the one read when both are set.
+          Deprecated: use ``disable_autoscoping`` instead. True enables autoscoping for this token (the
+          inverse of ``disable_autoscoping``). When both are set, ``disable_autoscoping`` is the one read.
         :param comment: str (optional)
           Comment that describes the purpose of the token.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. When false, the token collects inferred API path
+          scopes as it is used; when unset, the workspace default applies. Setting ``scopes`` also disables
+          autoscoping, whatever this field's value. When ``autoscope_enabled`` is also set, this field wins.
+          Applies only in workspaces with the PAT autoscoping preview enabled and to tokens whose lifetime is
+          at least the scope-collection period; otherwise the field is ignored and the token is not
+          autoscoped.
         :param lifetime_seconds: int (optional)
           The number of seconds before the token expires.
         :param scopes: List[str] (optional)
@@ -157,7 +164,7 @@
         :returns: :class:`TokenPermissions`
         
 
-    .. py:method:: update_token_management(token_id: str, token: TokenInfo, update_mask: FieldMask) -> TokenInfo
+    .. py:method:: update_token_management(token_id: str, token: TokenInfo, update_mask: FieldMask [, disable_autoscoping: Optional[bool]]) -> TokenInfo
 
         Updates a token, specified by its ID.
 
@@ -176,6 +183,14 @@
           A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
           fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
           API changes in the future.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. Requires the PAT autoscoping preview for the
+          workspace; otherwise the request fails with ``PERMISSION_DENIED``. This field is not part of
+          ``token`` or ``update_mask``. True stops autoscoping; if ``scopes`` is also updated, the token keeps
+          those scopes. True without ``scopes`` is rejected for a token whose scopes autoscoping already
+          reduced. False is accepted but can't turn autoscoping back on, so it is rejected for a token whose
+          autoscoping is disabled unless ``scopes`` is also updated. Setting ``scopes`` disables autoscoping
+          on its own.
 
         :returns: :class:`TokenInfo`
         
