@@ -213,8 +213,10 @@ server.close()
 ```
 
 `forward.url` is `http://127.0.0.1:<local_port>`. Any HTTP client, or a browser
-on the same machine, can use it while the forward is open. That includes other
-users and processes on the machine, so open forwards only on machines you trust.
+on the same machine, can use it while the forward is open. On Linux, only
+processes of the OS user that opened the forward can use it. On macOS and
+Windows that includes other users on the machine, so open forwards there only
+on machines you trust.
 The forward stays open until you call `close()` or leave the `with` block. It
 uses a free local port unless you pass `local_port=`.
 
@@ -229,6 +231,9 @@ uses a free local port unless you pass `local_port=`.
   characters, or an encoded `/`, `\`, `%`, `?`, or `#`. Such requests, and
   malformed ones, get a local `400` response and are never sent. Query strings
   aren't restricted.
+- On Linux, a connection from another OS user gets a local `403`, as does one
+  whose user can't be read from `/proc/net/tcp`. This includes a browser on
+  Windows that opens a forward running inside WSL 2.
 - The `Host` must be `127.0.0.1:<local_port>` or `localhost:<local_port>`.
   Anything else gets a local `403`.
 - In a browser, only pages on `127.0.0.1` or `localhost` can call the forward.

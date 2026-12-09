@@ -9342,11 +9342,6 @@ class SawtoothWindow:
     delay: Optional[Duration] = None
     """Delay is not currently supported for Sawtooth windows."""
 
-    step: Optional[Duration] = None
-    """How often the batch-computed part of the window refreshes. The served window covers between
-    window_duration - step and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h, 8h, 12h
-    or 24h, and window_duration must be more than twice the step. Defaults to 24h."""
-
     window_duration: Optional[Duration] = None
     """The duration of the window. Must be positive and span more than twice the step (two days at the
     default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day) partial
@@ -9358,8 +9353,6 @@ class SawtoothWindow:
         body = {}
         if self.delay is not None:
             body["delay"] = self.delay.ToJsonString()
-        if self.step is not None:
-            body["step"] = self.step.ToJsonString()
         if self.window_duration is not None:
             body["window_duration"] = self.window_duration.ToJsonString()
         return body
@@ -9369,8 +9362,6 @@ class SawtoothWindow:
         body = {}
         if self.delay is not None:
             body["delay"] = self.delay
-        if self.step is not None:
-            body["step"] = self.step
         if self.window_duration is not None:
             body["window_duration"] = self.window_duration
         return body
@@ -9378,9 +9369,7 @@ class SawtoothWindow:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> SawtoothWindow:
         """Deserializes the SawtoothWindow from a dictionary."""
-        return cls(
-            delay=_duration(d, "delay"), step=_duration(d, "step"), window_duration=_duration(d, "window_duration")
-        )
+        return cls(delay=_duration(d, "delay"), window_duration=_duration(d, "window_duration"))
 
 
 class ScalarDataType(Enum):

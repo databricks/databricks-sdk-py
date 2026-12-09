@@ -585,6 +585,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    Permission level
 
+   .. py:attribute:: CAN_EDIT
+      :value: "CAN_EDIT"
+
    .. py:attribute:: CAN_MANAGE
       :value: "CAN_MANAGE"
 

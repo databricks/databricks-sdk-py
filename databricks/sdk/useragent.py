@@ -46,17 +46,17 @@ semver_pattern = re.compile(
 
 
 def _match_alphanum(value):
-    if not alphanum_pattern.match(value):
+    if not alphanum_pattern.fullmatch(value):
         raise ValueError(f"Invalid alphanumeric value: {value}")
 
 
 def _match_semver(value):
-    if not semver_pattern.match(value):
+    if not semver_pattern.fullmatch(value):
         raise ValueError(f"Invalid semantic version: {value}")
 
 
 def _match_alphanum_or_semver(value):
-    if not alphanum_pattern.match(value) and not semver_pattern.match(value):
+    if not alphanum_pattern.fullmatch(value) and not semver_pattern.fullmatch(value):
         raise ValueError(f"Invalid value: {value}")
 
 
@@ -157,7 +157,7 @@ def _parse_tls_library(openssl_version: str) -> Optional[Tuple[str, str]]:
     if len(parts) < 2 or not parts[1][0].isdigit():
         return None
     name, version = parts[0].lower(), parts[1]
-    if not alphanum_pattern.match(name) or not alphanum_pattern.match(version):
+    if not alphanum_pattern.fullmatch(name) or not alphanum_pattern.fullmatch(version):
         return None
     return name, version
 

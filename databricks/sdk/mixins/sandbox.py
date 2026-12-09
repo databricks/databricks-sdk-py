@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import codecs
 import itertools
+import os
 import queue
 import socket
 import socketserver
@@ -527,6 +528,8 @@ _FRAMING_HEADERS = frozenset({"content-length", "transfer-encoding"})
 # Workspace gateways read identity and routing from these, so only the SDK's credentials may set them.
 _GATEWAY_HEADER_PREFIXES = ("x-databricks-", "s2s-")
 _LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
+# Where Linux lists this network namespace's TCP sockets and the uid that created each.
+_PROC_NET_DIR = "/proc/net"
 
 
 class Forward:
@@ -675,6 +678,10 @@ class _RelayHandler(socketserver.BaseRequestHandler):
         head, rest = _read_head(client)
         if head is None:
             return
+        # Checked once the client is waiting for a response, so it reads the refusal instead of a reset.
+        if not _is_same_user(client):
+            client.sendall(_error_response(403, "Forbidden", "the forward serves only the OS user that opened it"))
+            return
         # Validated before authenticating, so a request the relay refuses never refreshes a token.
         request = _parse_request(head)
         if request is None:
@@ -797,6 +804,65 @@ def _parse_request(head: bytes) -> Optional[_Request]:
     if body_length is None:
         return None
     return _Request(method, request_target, version, headers, connection_tokens, upgrade, body_length)
+
+
+def _is_same_user(client: socket.socket) -> bool:
+    """Whether the client's socket belongs to the OS user running the relay.
+
+    Every relayed request carries the SDK's credentials, so on a shared machine only the user who
+    opened the forward may use it. Only Linux lists socket owners, in ``/proc/net/tcp{,6}``. A client
+    whose owner can't be found, such as one that already closed, is refused.
+    """
+    if sys.platform != "linux":
+        return True
+    try:
+        relay, peer = client.getsockname(), client.getpeername()
+    except OSError:
+        return False
+    return _client_uid(relay, peer) == os.geteuid()
+
+
+def _client_uid(relay: Tuple[str, int], peer: Tuple[str, int]) -> Optional[int]:
+    """The uid that owns the client's socket of the IPv4 connection ``peer`` -> ``relay``, or ``None``.
+
+    The client's socket is the one whose local end is ``peer`` and whose remote end is ``relay``. It
+    is listed in ``tcp``, or in ``tcp6`` with IPv4-mapped addresses when the client used an IPv6
+    socket.
+    """
+    ends = {(_proc_net_address(peer, mapped), _proc_net_address(relay, mapped)) for mapped in (False, True)}
+    peers = {peer for peer, _ in ends}
+    owners = set()
+    for table in ("tcp", "tcp6"):
+        try:
+            # The tables list every socket in the network namespace, so rows are read one at a time and
+            # split only when they hold the client's address.
+            with open(os.path.join(_PROC_NET_DIR, table), encoding="ascii") as rows:
+                for row in itertools.islice(rows, 1, None):
+                    if not any(peer in row for peer in peers):
+                        continue
+                    # Columns: sl local_address rem_address st queues timer retransmits uid timeout inode ...
+                    fields = row.split()
+                    if len(fields) >= 10 and (fields[1], fields[2]) in ends:
+                        owners.add((fields[7], fields[9]))
+        except FileNotFoundError:
+            # A kernel without IPv6 has no tcp6 table.
+            continue
+        except (OSError, ValueError):
+            return None
+    # The kernel prints timewait sockets with inode 0 and uid 0, which says nothing about the client.
+    if len({uid for uid, _ in owners}) != 1 or any(inode == "0" for _, inode in owners):
+        return None
+    return int(owners.pop()[0])
+
+
+def _proc_net_address(address: Tuple[str, int], mapped: bool) -> str:
+    """An IPv4 ``(host, port)`` as ``/proc/net/tcp`` prints it, or as ``tcp6`` prints its IPv4-mapped
+    form: the address in native-endian 32-bit hex words, then the port in hex."""
+    packed = socket.inet_aton(address[0])
+    if mapped:
+        packed = bytes(10) + b"\xff\xff" + packed
+    words = "".join(f"{int.from_bytes(packed[i : i + 4], sys.byteorder):08X}" for i in range(0, len(packed), 4))
+    return f"{words}:{address[1]:04X}"
 
 
 def _is_cross_site(request: _Request, local_port: int) -> bool:
@@ -1149,7 +1215,9 @@ class SandboxExt(SandboxAPI):
         ``localhost:<local_port>`` as ``Host``; requests that a page on another site
         makes a browser send get a 403, except top-level page loads. The caller's
         ``Authorization``, ``X-Databricks-*``, and ``S2S-*`` headers are not
-        forwarded, and the SDK's credentials are added.
+        forwarded, and the SDK's credentials are added. On Linux, connections
+        from other OS users, and ones whose user can't be read from
+        ``/proc/net``, get a 403.
         """
         cfg = self._api._cfg
         if not cfg.host:
