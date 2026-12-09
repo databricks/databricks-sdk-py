@@ -415,3 +415,27 @@ def test_debug_headers_enabled_shows_headers():
     assert "debug-token-12345" in error_message
     assert "X-Databricks-Azure-SP-Management-Token" in error_message
     assert "debug-azure-token-67890" in error_message
+
+
+@pytest.mark.parametrize(
+    "given,want",
+    [
+        ("3s", 3.0),
+        ("3.000000001s", 3.000000001),
+    ],
+)
+def test_parse_seconds(given, want):
+    assert details._parse_seconds(given) == want
+
+
+@pytest.mark.parametrize(
+    "given,want_error",
+    [
+        ("3s\n", "Expected duration string, got '3s\\n'"),
+        ("3", "Expected duration string, got '3'"),
+    ],
+)
+def test_parse_seconds_rejects_invalid(given, want_error):
+    with pytest.raises(ValueError) as exc_info:
+        details._parse_seconds(given)
+    assert str(exc_info.value) == want_error

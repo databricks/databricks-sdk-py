@@ -22,13 +22,14 @@
 
     .. py:method:: create_directory(parent: str, path: str [, parents: Optional[bool]]) -> CreateDirectoryResponse
 
-        Creates a directory in a sandbox, including missing parents by default.
+        Creates a directory, including missing parent directories by default.
 
         :param parent: str
         :param path: str
           Absolute UTF-8 path of the directory.
         :param parents: bool (optional)
-          Defaults to true, which also succeeds when the directory already exists.
+          Whether to create missing parent directories. Defaults to true. When true, succeeds if the directory
+          already exists.
 
         :returns: :class:`CreateDirectoryResponse`
         
@@ -53,8 +54,8 @@
 
     .. py:method:: delete_path(parent: str, path: str [, recursive: Optional[bool]]) -> DeletePathResponse
 
-        Deletes a file, symlink, or empty directory, with an option for recursive deletion. Succeeds if the
-        path is already absent.
+        Deletes a file or directory. Set ``recursive`` to delete a non-empty directory. Succeeds if the file
+        or directory does not exist.
 
         :param parent: str
         :param path: str
@@ -79,29 +80,17 @@
 
     .. py:method:: download_file(parent: str, path: str [, byte_range: Optional[str], if_match: Optional[str], if_modified_since: Optional[str], if_none_match: Optional[str], if_range: Optional[str], if_unmodified_since: Optional[str]]) -> DownloadFileResponse
 
-        Downloads a regular file from a sandbox as an application/octet-stream body. The sandbox starts
-        automatically if it is stopped. Filesystem access uses the sandbox user's permissions and follows
-        symbolic links.
-
-        A full download returns 200 OK. A satisfiable single byte range returns 206 Partial Content. Multiple
-        byte ranges are unsupported and return 400. Invalid ranges are ignored; an unsatisfiable range returns
-        416 with Content-Range describing the file length. Range is ignored for empty files.
-
-        Conditional requests can return 304 Not Modified or 412 Precondition Failed. If-Range selects a
-        partial response only when its strong entity tag matches; otherwise, the entire file is returned.
-        HTTP-date validators in If-Range cause a full download. Reads are not snapshots: concurrent in-place
-        writes can affect the returned bytes. HEAD is unsupported.
-
-        Range and conditional options may be supplied as query parameters or HTTP headers. A parameter and one
-        header may both be supplied when their values match exactly. Conflicting values or repeated parameters
-        return 400.
+        Downloads a file as raw bytes. Supports byte ranges and conditional requests. Stopped sandboxes with
+        persistence enabled start automatically. Symbolic links are followed.
 
         :param parent: str
           The sandbox resource name, in the form sandboxes/{sandbox_id}.
         :param path: str
           The absolute UTF-8 path of the file inside the sandbox.
         :param byte_range: str (optional)
-          A single byte range, such as bytes=0-1023 or bytes=-1024. Equivalent to the Range header.
+          A single byte range, such as ``bytes=0-1023`` or ``bytes=-1024``. Equivalent to the Range header.
+          Returns 206 for a partial download, 416 for an unsatisfiable range, or 400 for multiple ranges.
+          Invalid ranges and ranges for empty files are ignored.
         :param if_match: str (optional)
           Entity tags or *. A mismatch returns 412 Precondition Failed. Equivalent to the If-Match header.
         :param if_modified_since: str (optional)
@@ -137,6 +126,10 @@
         Runs a command in the sandbox and blocks until it exits, returning the captured stdout, stderr and
         exit code in a single response.
 
+        Captures the first 512 KiB of stdout and stderr independently, measured as raw bytes before UTF-8
+        conversion. Excess output is discarded and truncated is set without stopping the command. See
+        execution_timeout for time limits.
+
         :param name: str
           Resource name of the sandbox to run the command in, in the form ``sandboxes/{sandbox_id}``. Bound
           from the URL path.
@@ -148,9 +141,8 @@
           Extra environment variables for the command's process, merged over the sandbox's default
           environment.
         :param execution_timeout: Duration (optional)
-          Maximum time to wait for the command to finish. When it elapses the command is terminated and the
-          response carries status ``TIMED_OUT``. The server applies a default when unset and clamps to an
-          upper bound; negative or otherwise invalid durations are rejected with ``INVALID_ARGUMENT``.
+          Maximum time to wait for the command to finish; expiration returns TIMED_OUT. Zero, negative or
+          invalid durations are rejected with INVALID_ARGUMENT.
 
         :returns: :class:`ExecuteCommandSyncResponse`
         
@@ -180,12 +172,14 @@
         ``localhost:<local_port>`` as ``Host``; requests that a page on another site
         makes a browser send get a 403, except top-level page loads. The caller's
         ``Authorization``, ``X-Databricks-*``, and ``S2S-*`` headers are not
-        forwarded, and the SDK's credentials are added.
+        forwarded, and the SDK's credentials are added. On Linux, connections
+        from other OS users, and ones whose user can't be read from
+        ``/proc/net``, get a 403.
         
 
     .. py:method:: get_metadata(parent: str, path: str) -> GetMetadataResponse
 
-        Returns metadata for a path without following its final symlink.
+        Gets file or directory metadata. For a symbolic link, returns the link's own metadata.
 
         :param parent: str
         :param path: str
@@ -211,8 +205,9 @@
         :param parent: str
           The sandbox whose commands to list, in the form ``sandboxes/{sandbox_id}``.
         :param page_size: int (optional)
-          Maximum number of commands to return. The server may return fewer. If unspecified or 0, the server
-          chooses a default. The server coerces larger values to its maximum.
+          Maximum number of commands to return. The server may return fewer, even when more commands remain.
+          If unspecified or 0, the server chooses a default. The server coerces larger values to its maximum.
+          Must not be negative.
         :param page_token: str (optional)
           Page token returned by a previous ListCommands call. Use this to retrieve the next page of results.
 
@@ -252,7 +247,7 @@
 
     .. py:method:: rename_path(parent: str, source: str, destination: str) -> RenamePathResponse
 
-        Renames a path within a sandbox. The destination must be absent and on the same filesystem.
+        Renames a file or directory. The destination must not exist and must be on the same filesystem.
 
         :param parent: str
           Sandbox resource name, for example ``sandboxes/my-sandbox``.
@@ -266,10 +261,8 @@
 
     .. py:method:: start_sandbox(name: str) -> Sandbox
 
-        Starts a previously stopped sandbox under the same sandbox name, with the data in its home directory
-        intact. Starting is asynchronous: the response usually shows the sandbox in ``SANDBOX_STATE_PENDING``,
-        so poll GetSandbox until the state is ``SANDBOX_STATE_RUNNING``. Returns NOT_FOUND if the sandbox does
-        not exist, FAILED_PRECONDITION if it is pending or running, and ABORTED while it is still stopping.
+        Starts a stopped sandbox with persistence enabled, restoring its home directory. Call GetSandbox until
+        the state is ``SANDBOX_STATE_RUNNING`` or, if startup fails, ``SANDBOX_STATE_STOPPED``.
 
         :param name: str
           Resource name of the sandbox to start, in the form ``sandboxes/{sandbox_id}``.
@@ -279,11 +272,9 @@
 
     .. py:method:: stop_sandbox(name: str) -> Sandbox
 
-        Stops a running sandbox, preserving it so it can later be restarted with a Start request. Stopping is
-        asynchronous: the response usually shows the sandbox in ``SANDBOX_STATE_STOPPING``, and it settles to
-        ``SANDBOX_STATE_STOPPED`` once the shutdown completes. The data in the home directory is kept; other
-        local changes are discarded. Stopping a sandbox that is already stopped or stopping succeeds without
-        changes.
+        Stops a sandbox with persistence enabled, preserving its home directory for the next start. Other
+        local changes are discarded. Call GetSandbox until the state is ``SANDBOX_STATE_STOPPED``. Succeeds if
+        the sandbox is already stopped or stopping.
 
         :param name: str
           Resource name of the sandbox to stop, in the form ``sandboxes/{sandbox_id}``.
@@ -313,30 +304,19 @@
 
     .. py:method:: upload_file(parent: str, contents: BinaryIO, path: str [, overwrite: Optional[bool]])
 
-        Uploads an application/octet-stream body to a sandbox. The sandbox starts automatically if it is
-        stopped. Filesystem access uses the sandbox user's permissions. Replacements follow symbolic links.
-
-        Creates the file or replaces its entire contents, creating parent directories if missing. The
-        completed upload becomes visible atomically. A failure before commit leaves an existing destination
-        unchanged; a lost response after commit does not undo the upload. Completion does not guarantee crash
-        durability.
-
-        Returns 201 Created for a new file or 204 No Content for a replacement. Set overwrite=false or supply
-        If-None-Match: * to create a file only if the destination does not exist. An existing entry, including
-        a symbolic link, returns 412 Precondition Failed. Conflicting options or repeated overwrite parameters
-        return 400. Other If-None-Match values, Content-Range, If-Match, and If-Unmodified-Since are
-        unsupported and return 400.
+        Uploads raw bytes to a file, creating missing parent directories and replacing existing contents by
+        default. Stopped sandboxes with persistence enabled start automatically. Returns 201 Created for a new
+        file or 204 No Content for a replacement.
 
         :param parent: str
           The sandbox resource name, in the form sandboxes/{sandbox_id}.
         :param contents: BinaryIO
-          The complete file contents. An empty body creates an empty file.
+          The file contents as raw bytes. An empty body creates an empty file.
         :param path: str
           The absolute UTF-8 destination path inside the sandbox.
         :param overwrite: bool (optional)
-          Whether to replace an existing file. Defaults to true when omitted. If false, the upload atomically
-          creates the file only if the destination does not exist, equivalent to If-None-Match: *. An existing
-          entry returns 412 Precondition Failed. Explicit true conflicts with If-None-Match: *.
+          Whether to replace an existing file. Defaults to true. When false, an existing destination returns
+          412 Precondition Failed. Equivalent to ``If-None-Match: *``; conflicting options return 400.
 
 
         

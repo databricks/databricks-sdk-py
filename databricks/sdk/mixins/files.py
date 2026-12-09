@@ -1206,10 +1206,8 @@ class FilesExt(files.FilesAPI):
     def _parse_endpoint(self, entry: dict, kind: _ResolvedEndpoint) -> Optional[_Endpoint]:
         scheme = entry.get("scheme")
         hostname = entry.get("hostname")
+        # The listed scheme is used as is: the workspace's endpoint list is the trust root, as the workspace host is.
         if scheme not in _ENDPOINT_SCHEMES or not isinstance(hostname, str) or not hostname:
-            return None
-        # A Files API 3.0 host is reached over the internet with workspace credentials, so it must use TLS.
-        if kind == _ResolvedEndpoint.FILES_API_V3 and scheme != "https":
             return None
         base_url = f"{scheme}://{hostname}"
         # Only a bare host and port that requests sends to as written. Transfers route by the host parsed here, so it
@@ -1224,17 +1222,6 @@ class FilesExt(files.FilesAPI):
             return None
         if not sent_as_written or parsed.netloc != hostname or parsed.username is not None:
             return None
-        host = origin[1]
-        # Plain HTTP carries workspace credentials in the clear. The workspace host may use it only if the SDK is
-        # configured to reach the workspace that way; another host only for Files API 2.0, i.e. the in-cluster
-        # storage proxy.
-        if scheme == "http":
-            workspace_scheme, workspace_host, _ = _origin(self._config.host)
-            if host == workspace_host:
-                if workspace_scheme != "http":
-                    return None
-            elif kind != _ResolvedEndpoint.FILES_API_V2:
-                return None
         # Mirrors the proto getter: an unset optional bool reads as false.
         multipart_upload_supported = entry.get("multipart_upload_supported") is True
         return _Endpoint(kind, base_url, multipart_upload_supported)

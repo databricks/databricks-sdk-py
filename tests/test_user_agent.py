@@ -65,6 +65,35 @@ def test_with_extra_different_values_still_allowed(user_agent):
     assert "foo/wiz" in ua
 
 
+@pytest.mark.xdist_group(name="user_agent")
+@pytest.mark.parametrize(
+    "name, version, want_error",
+    [
+        ("test\n", "1.0.0", "Invalid alphanumeric value: test\n"),
+        ("test", "1.0.0\n", "Invalid semantic version: 1.0.0\n"),
+    ],
+)
+def test_user_agent_with_product_rejects_trailing_newline(user_agent, name, version, want_error):
+    with pytest.raises(ValueError) as exc_info:
+        user_agent.with_product(name, version)
+    assert str(exc_info.value) == want_error
+
+
+@pytest.mark.xdist_group(name="user_agent")
+@pytest.mark.parametrize(
+    "key, value, want_error",
+    [
+        ("foo\n", "bar", "Invalid alphanumeric value: foo\n"),
+        ("foo", "bar\n", "Invalid value: bar\n"),
+        ("foo", "1.0.0\n", "Invalid value: 1.0.0\n"),
+    ],
+)
+def test_with_extra_rejects_trailing_newline(user_agent, key, value, want_error):
+    with pytest.raises(ValueError) as exc_info:
+        user_agent.with_extra(key, value)
+    assert str(exc_info.value) == want_error
+
+
 @pytest.fixture(scope="function")
 def clean_useragent_env():
     # Save and clear env vars.

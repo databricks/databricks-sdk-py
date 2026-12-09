@@ -20757,7 +20757,7 @@ class ResourceQuotasAPI:
     can be created. Quotas are expressed in terms of a resource type and a parent (for example, tables per
     metastore or schemas per catalog). The resource quota APIs enable you to monitor your current usage and
     limits. For more information on resource quotas see the `Unity Catalog documentation
-    <https://docs.databricks.com/en/data-governance/unity-catalog/index.html#resource-quotas>`__."""
+    <https://docs.databricks.com/aws/en/resources/manage-resource-quotas>`__."""
 
     def __init__(self, api_client):
         self._api = api_client

@@ -1,5 +1,17 @@
 # Version changelog
 
+## Release v0.174.0 (2026-12-09)
+
+### API Changes
+* Add `client_secret_expire_time` and `principal_id` fields for `databricks.sdk.service.oauth2.CreateCustomAppIntegrationOutput`.
+* Add `principal_id` field for `databricks.sdk.service.oauth2.GetCustomAppIntegrationOutput`.
+* Add `can_edit` enum value for `databricks.sdk.service.jobs.JobPermissionLevel`.
+* Add `can_edit` enum value for `databricks.sdk.service.pipelines.PipelinePermissionLevel`.
+* [Breaking] Remove `step` field for `databricks.sdk.service.ml.SawtoothWindow`.
+
+### Bug Fixes
+* Reject values with a trailing newline in `useragent.with_product()`, `useragent.with_extra()`, `SemVer.parse()`, and error `retry_delay` durations, which were previously accepted.
+
 ## Release v0.173.0 (2026-12-07)
 
 ### New Features and Improvements

@@ -4167,7 +4167,8 @@ class EventDetails:
     """A termination reason:
     
     - On a TERMINATED event, this is the reason of the termination.
-    - On a RESIZE_COMPLETE event, this indicates the reason that we failed to acquire some nodes."""
+    - On a RESIZE_COMPLETE event, this indicates the reason that we failed to acquire some nodes.
+    - On a RESTARTING event, this is the reason of a restart initiated by Databricks, if any."""
 
     target_num_vcpus: Optional[int] = None
     """The targeted number of vCPUs in the cluster."""

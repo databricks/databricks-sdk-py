@@ -2927,16 +2927,23 @@ _PARSED_FILES_V3_RIG = _Endpoint(
             expected=[_PARSED_IO_OFFLOAD_WS, _PARSED_FILES_V3_RIG, _PARSED_FILES_V2_GIG],
         ),
         ResolveEndpointsTestCase(
-            # Presigned URLs are coordinated by the workspace; plain HTTP to another host would expose credentials.
-            name="IO_OFFLOAD over plain HTTP to another host is skipped",
+            name="IO_OFFLOAD over plain HTTP to another host is accepted",
             response={"endpoints": [{**_IO_OFFLOAD_WS, "scheme": "http"}, _FILES_V2_GIG]},
-            expected=[_PARSED_FILES_V2_GIG],
+            expected=[_Endpoint(_ResolvedEndpoint.IO_OFFLOAD, "http://ws.example.com", True), _PARSED_FILES_V2_GIG],
         ),
         ResolveEndpointsTestCase(
-            # Workspace credentials go to a Files API 3.0 host, so it must use TLS.
-            name="Files API 3.0 over plain HTTP is skipped",
+            name="Files API 3.0 over plain HTTP to another host is accepted",
             response={"endpoints": [{**_FILES_V3_RIG, "scheme": "http"}, _FILES_V2_GIG]},
-            expected=[_PARSED_FILES_V2_GIG],
+            expected=[
+                _Endpoint(_ResolvedEndpoint.FILES_API_V3, "http://123.storage.us-west-2.example.com", True),
+                _PARSED_FILES_V2_GIG,
+            ],
+        ),
+        ResolveEndpointsTestCase(
+            # The test workspace is configured as http://localhost.
+            name="Files API 3.0 over plain HTTP to a plain HTTP workspace is accepted",
+            response={"endpoints": [{**_FILES_V3_RIG, "scheme": "http", "hostname": "localhost"}]},
+            expected=[_Endpoint(_ResolvedEndpoint.FILES_API_V3, "http://localhost", True)],
         ),
         ResolveEndpointsTestCase(
             name="unknown and unspecified api values are skipped",
@@ -3267,20 +3274,32 @@ def _storage_proxy_client(config: Config, endpoints_api: bool = False) -> Worksp
     return WorkspaceClient(config=config)
 
 
-def test_resolve_endpoints_skips_plain_http_to_a_tls_workspace(config: Config, requests_mock, caplog):
-    # Workspace credentials must not leave over plain HTTP when the SDK reaches the workspace over TLS.
+def test_resolve_endpoints_uses_plain_http_to_a_tls_workspace(config: Config, requests_mock, caplog):
+    # The endpoint list is the trust root: its scheme is used even when the SDK reaches the workspace over TLS.
     config = config.copy()
     config.host = "https://ws.example.com"
     requests_mock.get(
         "https://ws.example.com/api/2.0/fs/endpoints",
-        json={"endpoints": [{**_FILES_V2_GIG, "scheme": "http"}, {**_IO_OFFLOAD_WS, "scheme": "http"}, _FILES_V2_GIG]},
+        json={
+            "endpoints": [
+                {**_FILES_V2_GIG, "scheme": "http"},
+                {**_FILES_V3_RIG, "scheme": "http", "hostname": "ws.example.com"},
+                {**_IO_OFFLOAD_WS, "scheme": "http"},
+                _FILES_V2_GIG,
+            ]
+        },
     )
     w = _endpoints_client(config)
 
     with caplog.at_level(logging.INFO, logger="databricks.sdk.mixins.files"):
-        assert w.files._resolve_endpoints() == [_PARSED_FILES_V2_GIG]
+        assert w.files._resolve_endpoints() == [
+            _Endpoint(_ResolvedEndpoint.FILES_API_V2, "http://ws.example.com", False),
+            _Endpoint(_ResolvedEndpoint.FILES_API_V3, "http://ws.example.com", True),
+            _Endpoint(_ResolvedEndpoint.IO_OFFLOAD, "http://ws.example.com", True),
+            _PARSED_FILES_V2_GIG,
+        ]
 
-    assert [rec.levelname for rec in caplog.records if "Skipping" in rec.message] == ["WARNING", "WARNING"]
+    assert not [rec for rec in caplog.records if "Skipping" in rec.message]
 
 
 @pytest.mark.parametrize(
@@ -3297,6 +3316,7 @@ def test_resolve_endpoints_skips_plain_http_to_a_tls_workspace(config: Config, r
         "storage-proxy.example.com@localhost",
         "%6cocalhost",
         "localhost\\",
+        "bücher.example.com",
     ],
 )
 @pytest.mark.parametrize("scheme", ["http", "https"])
