@@ -51,3 +51,4 @@ Dataclasses
    tags
    vectorsearch
    workspace
+   workspacefilesv2

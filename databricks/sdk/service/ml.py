@@ -9342,6 +9342,18 @@ class SawtoothWindow:
     delay: Optional[Duration] = None
     """Delay is not currently supported for Sawtooth windows."""
 
+    effective_step_duration: Optional[Duration] = None
+    """The step in use, resolved when the feature was created. Always populated on read. Features
+    created before this field existed report their step_duration, or 24 hours when that is unset."""
+
+    step_duration: Optional[Duration] = None
+    """How often the batch-computed part of the window refreshes. The served window covers between
+    window_duration - step_duration and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h,
+    8h, 12h or 24h, and window_duration must be more than twice the step. Defaults to 24h."""
+
+    step_policy: Optional[SawtoothWindowStepPolicy] = None
+    """How the step is chosen. The value is returned exactly as it was sent at creation."""
+
     window_duration: Optional[Duration] = None
     """The duration of the window. Must be positive and span more than twice the step (two days at the
     default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day) partial
@@ -9353,6 +9365,12 @@ class SawtoothWindow:
         body = {}
         if self.delay is not None:
             body["delay"] = self.delay.ToJsonString()
+        if self.effective_step_duration is not None:
+            body["effective_step_duration"] = self.effective_step_duration.ToJsonString()
+        if self.step_duration is not None:
+            body["step_duration"] = self.step_duration.ToJsonString()
+        if self.step_policy is not None:
+            body["step_policy"] = self.step_policy.value
         if self.window_duration is not None:
             body["window_duration"] = self.window_duration.ToJsonString()
         return body
@@ -9362,6 +9380,12 @@ class SawtoothWindow:
         body = {}
         if self.delay is not None:
             body["delay"] = self.delay
+        if self.effective_step_duration is not None:
+            body["effective_step_duration"] = self.effective_step_duration
+        if self.step_duration is not None:
+            body["step_duration"] = self.step_duration
+        if self.step_policy is not None:
+            body["step_policy"] = self.step_policy
         if self.window_duration is not None:
             body["window_duration"] = self.window_duration
         return body
@@ -9369,7 +9393,19 @@ class SawtoothWindow:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> SawtoothWindow:
         """Deserializes the SawtoothWindow from a dictionary."""
-        return cls(delay=_duration(d, "delay"), window_duration=_duration(d, "window_duration"))
+        return cls(
+            delay=_duration(d, "delay"),
+            effective_step_duration=_duration(d, "effective_step_duration"),
+            step_duration=_duration(d, "step_duration"),
+            step_policy=_enum(d, "step_policy", SawtoothWindowStepPolicy),
+            window_duration=_duration(d, "window_duration"),
+        )
+
+
+class SawtoothWindowStepPolicy(Enum):
+    """Controls how the sawtooth window's refresh step is selected."""
+
+    AUTO = "AUTO"
 
 
 class ScalarDataType(Enum):
