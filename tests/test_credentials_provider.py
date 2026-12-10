@@ -885,6 +885,31 @@ def test_explicit_unsupported_auth_rejects_group(provider):
         provider(cfg)
 
 
+def test_databricks_cli_explicit_auth_surfaces_cli_not_found(mocker):
+    """Explicit databricks-cli auth must surface a missing CLI instead of a generic error."""
+    mocker.patch.object(
+        credentials_provider,
+        "DatabricksCliTokenSource",
+        side_effect=FileNotFoundError("Databricks CLI not found"),
+    )
+    cfg = Mock(host="https://workspace.cloud.databricks.com", auth_type="databricks-cli", group_id=None)
+
+    with pytest.raises(FileNotFoundError, match="Databricks CLI not found"):
+        credentials_provider.databricks_cli(cfg)
+
+
+def test_databricks_cli_default_chain_skips_missing_cli(mocker):
+    """Default credential discovery still steps aside when the CLI is missing."""
+    mocker.patch.object(
+        credentials_provider,
+        "DatabricksCliTokenSource",
+        side_effect=FileNotFoundError("Databricks CLI not found"),
+    )
+    cfg = Mock(host="https://workspace.cloud.databricks.com", auth_type=None, group_id=None)
+
+    assert credentials_provider.databricks_cli(cfg) is None
+
+
 def test_default_credentials_skips_unsupported_auth_for_group():
     """Verifies default discovery skips normal-access auth and continues to group-capable auth."""
 
