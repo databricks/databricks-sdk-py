@@ -1,5 +1,16 @@
 # Version changelog
 
+## Release v0.175.0 (2026-12-10)
+
+### API Changes
+* Add `databricks.sdk.service.workspacefilesv2` package.
+* Add [w.workspace_files_v2](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/workspacefilesv2/workspace_files_v2.html) workspace-level service.
+* Add `file_arrival` field for `databricks.sdk.service.lakewatch.Schedule`.
+* Add `effective_step_duration`, `step_duration` and `step_policy` fields for `databricks.sdk.service.ml.SawtoothWindow`.
+
+### Bug Fixes
+* Fix WorkspaceClient.files.download, download_to, and uploads of large files failing on a SPOG hostname.
+
 ## Release v0.174.0 (2026-12-09)
 
 ### API Changes

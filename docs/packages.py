@@ -224,6 +224,7 @@ AUTO_PACKAGES = [
     Package("tags", "", ""),
     Package("vectorsearch", "", ""),
     Package("workspace", "", ""),
+    Package("workspacefilesv2", "Workspace V2", "Lists the objects in a workspace directory, one page at a time."),
 ]
 
 

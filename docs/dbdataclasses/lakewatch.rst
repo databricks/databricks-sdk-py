@@ -95,6 +95,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: FileArrivalSchedule
+   :members:
+   :undoc-members:
+
 .. autoclass:: JiraExportConfig
    :members:
    :undoc-members:
