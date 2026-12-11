@@ -16240,7 +16240,9 @@ class AiGatewayAPI:
           ``pricing`` clears it. ``config.pricing`` is not a supported mask path. The provider type is
           immutable. A ``config`` or ``config.provider`` replacement that carries no authentication material
           preserves the existing authentication binding; input-only plaintext does not need to be read back
-          and re-sent.
+          and re-sent for metadata-only updates. When destination credential re-entry enforcement is enabled,
+          changing the destination while retaining an owned bearer Connection requires explicitly re-entering
+          the credential in the provider configuration. Re-entering the same credential is allowed.
         :param etag: str (optional)
           Optimistic concurrency token from the most recent read. When set, the update succeeds only if the
           resource has not changed. Leave unset for an unconditional update. For REST requests, URL-encode the
@@ -20757,7 +20759,7 @@ class ResourceQuotasAPI:
     can be created. Quotas are expressed in terms of a resource type and a parent (for example, tables per
     metastore or schemas per catalog). The resource quota APIs enable you to monitor your current usage and
     limits. For more information on resource quotas see the `Unity Catalog documentation
-    <https://docs.databricks.com/en/data-governance/unity-catalog/index.html#resource-quotas>`__."""
+    <https://docs.databricks.com/aws/en/resources/manage-resource-quotas>`__."""
 
     def __init__(self, api_client):
         self._api = api_client

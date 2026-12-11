@@ -1,5 +1,6 @@
 import http.client
 import itertools
+import os
 import queue
 import socket
 import socketserver
@@ -19,6 +20,7 @@ from databricks.sdk.mixins.sandbox import (
     Forward,
     SandboxExt,
     StreamMode,
+    _client_uid,
     _parse_request,
     _RequestBody,
     _rewrite_head,
@@ -936,6 +938,163 @@ def test_answers_403_to_navigations_from_other_sites_that_are_not_page_loads(for
 
     assert response == _CROSS_SITE_REFUSAL, response
     assert workspace.received.empty()
+
+
+# Fake /proc/net tables let these tests pick who owns the client's socket, which a test
+# process can't change for a real one, and run the Linux check on every platform.
+_PROC_NET_HEADER = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"
+_OTHER_USER_REFUSAL = sandbox_mod._error_response(
+    403, "Forbidden", "the forward serves only the OS user that opened it"
+)
+_RELAY_UID = 1000
+_OTHER_UID = 1001
+
+
+def _proc_net_row(local: str, remote: str, uid: int, inode: int = 4242) -> str:
+    return f"   0: {local} {remote} 01 00000000:00000000 00:00000000 00000000 {uid:>5}        0 {inode} 1"
+
+
+def _write_proc_net(directory, tcp=None, tcp6=None) -> None:
+    for name, rows in (("tcp", tcp), ("tcp6", tcp6)):
+        if rows is not None:
+            (directory / name).write_text("\n".join([_PROC_NET_HEADER, *rows]) + "\n")
+
+
+def _proc_net_v4(address) -> str:
+    host, port = address[:2]
+    return f"{int.from_bytes(socket.inet_aton(host), sys.byteorder):08X}:{port:04X}"
+
+
+@pytest.fixture
+def counted_forward(workspace):
+    """A forward and the number of times it has fetched credentials."""
+    authentications = []
+
+    def authenticate():
+        authentications.append(None)
+        return {"Authorization": "Bearer dapi-token"}
+
+    with Forward(host=workspace.url, authenticate=authenticate, name=_SANDBOX_ID, remote_port=10080) as forward:
+        yield forward, authentications
+
+
+@pytest.fixture
+def linux_relay_user(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(os, "geteuid", lambda: _RELAY_UID, raising=False)
+    monkeypatch.setattr(sandbox_mod, "_PROC_NET_DIR", str(tmp_path))
+    return tmp_path
+
+
+# 127.0.0.1:8080 is the relay and 127.0.0.1:54321 the client, in the byte order of a little-endian host.
+_RELAY_V4 = "0100007F:1F90"
+_CLIENT_V4 = "0100007F:D431"
+_RELAY_MAPPED = "0000000000000000FFFF00000100007F:1F90"
+_CLIENT_MAPPED = "0000000000000000FFFF00000100007F:D431"
+
+
+@pytest.mark.skipif(sys.byteorder != "little", reason="the rows are written in little-endian byte order")
+@pytest.mark.parametrize(
+    "tcp, tcp6, want",
+    [
+        ([_proc_net_row(_CLIENT_V4, _RELAY_V4, 1001)], [], 1001),
+        # A client on an IPv6 socket is listed in tcp6 with IPv4-mapped addresses.
+        ([], [_proc_net_row(_CLIENT_MAPPED, _RELAY_MAPPED, 1001)], 1001),
+        # A kernel without IPv6 has no tcp6 table.
+        ([_proc_net_row(_CLIENT_V4, _RELAY_V4, 1001)], None, 1001),
+        # The relay's own end of the connection, and the client's address on another connection, aren't the client.
+        (
+            [
+                _proc_net_row(_RELAY_V4, _CLIENT_V4, 1000),
+                _proc_net_row(_CLIENT_V4, "0100007F:0050", 1000),
+                _proc_net_row(_CLIENT_V4, _RELAY_V4, 1001),
+            ],
+            [],
+            1001,
+        ),
+        # The client's socket is gone.
+        ([_proc_net_row(_RELAY_V4, _CLIENT_V4, 1000)], [], None),
+        # Timewait sockets are listed with inode 0 and uid 0.
+        ([_proc_net_row(_CLIENT_V4, _RELAY_V4, 0, inode=0)], [], None),
+        # Timewait rows are refused wherever they are listed.
+        ([_proc_net_row(_CLIENT_V4, _RELAY_V4, 1001), _proc_net_row(_CLIENT_V4, _RELAY_V4, 0, inode=0)], [], None),
+        ([_proc_net_row(_CLIENT_V4, _RELAY_V4, 1001)], [_proc_net_row(_CLIENT_MAPPED, _RELAY_MAPPED, 1002)], None),
+        (None, None, None),
+        # An unreadable table.
+        ("directory", [_proc_net_row(_CLIENT_MAPPED, _RELAY_MAPPED, 1001)], None),
+    ],
+)
+def test_client_uid_is_the_owner_of_the_clients_socket(tmp_path, monkeypatch, tcp, tcp6, want):
+    monkeypatch.setattr(sandbox_mod, "_PROC_NET_DIR", str(tmp_path))
+    if tcp == "directory":
+        (tmp_path / "tcp").mkdir()
+        tcp = None
+    _write_proc_net(tmp_path, tcp, tcp6)
+
+    assert _client_uid(("127.0.0.1", 8080), ("127.0.0.1", 54321)) == want
+
+
+@pytest.mark.parametrize(
+    "owner, want, forwarded",
+    [
+        pytest.param(_RELAY_UID, _WORKSPACE_RESPONSE, True, id="same-user"),
+        pytest.param(_OTHER_UID, _OTHER_USER_REFUSAL, False, id="other-user"),
+        pytest.param(None, _OTHER_USER_REFUSAL, False, id="no-row-for-the-client"),
+    ],
+)
+def test_serves_only_the_os_user_that_opened_the_forward(
+    counted_forward, workspace, linux_relay_user, owner, want, forwarded
+):
+    forward, authentications = counted_forward
+    with _connect(forward.local_port) as client:
+        rows = [_proc_net_row(_proc_net_v4(client.getpeername()), _proc_net_v4(client.getsockname()), _RELAY_UID)]
+        if owner is not None:
+            rows.append(_proc_net_row(_proc_net_v4(client.getsockname()), _proc_net_v4(client.getpeername()), owner))
+        _write_proc_net(linux_relay_user, tcp=rows, tcp6=[])
+        client.sendall(b"GET /page HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n")
+        response = client.makefile("rb").read()
+
+    assert response == want, response
+    assert (workspace.received.empty(), len(authentications)) == (not forwarded, int(forwarded))
+
+
+def test_refuses_every_connection_when_proc_net_is_missing(counted_forward, workspace, linux_relay_user):
+    forward, authentications = counted_forward
+    linux_relay_user.rmdir()
+
+    with _connect(forward.local_port) as client:
+        client.sendall(b"GET /page HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n")
+        response = client.makefile("rb").read()
+
+    assert response == _OTHER_USER_REFUSAL, response
+    assert (workspace.received.empty(), authentications) == (True, [])
+
+
+@pytest.mark.parametrize("platform", ["darwin", "win32"])
+def test_does_not_check_the_os_user_outside_linux(forward, monkeypatch, tmp_path, platform):
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(sandbox_mod, "_PROC_NET_DIR", str(tmp_path / "missing"))
+
+    with _connect(forward.local_port) as client:
+        client.sendall(b"GET /page HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n")
+        response = client.makefile("rb").read()
+
+    assert response == _WORKSPACE_RESPONSE, response
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads the kernel's /proc/net/tcp6")
+def test_serves_its_own_user_over_an_ipv6_socket(forward):
+    try:
+        client = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    except OSError:
+        pytest.skip("IPv6 is disabled")
+    with client:
+        client.settimeout(_WAIT_SECONDS)
+        client.connect(("::ffff:127.0.0.1", forward.local_port))
+        client.sendall(b"GET /page HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n")
+        response = client.makefile("rb").read()
+
+    assert response == _WORKSPACE_RESPONSE, response
 
 
 @pytest.mark.parametrize(

@@ -4468,6 +4468,7 @@ class JobPermission:
 class JobPermissionLevel(Enum):
     """Permission level"""
 
+    CAN_EDIT = "CAN_EDIT"
     CAN_MANAGE = "CAN_MANAGE"
     CAN_MANAGE_RUN = "CAN_MANAGE_RUN"
     CAN_VIEW = "CAN_VIEW"
@@ -4746,7 +4747,7 @@ class JobSettings:
     triggers: Optional[List[TriggerConfiguration]] = None
     """List of triggers attached to this job. A run starts when any active trigger evaluates to true.
     Cannot be set in the same request as the legacy ``schedule``, ``trigger``, or ``continuous``
-    fields. Gated behind the "Multiple Triggers" feature preview."""
+    fields."""
 
     usage_policy_id: Optional[str] = None
     """The id of the user specified usage policy to use for this job. If not specified, a default usage
@@ -5975,7 +5976,7 @@ class PowerBiTask:
     """Whether the model should be refreshed after the update"""
 
     tables: Optional[List[PowerBiTable]] = None
-    """The tables to be exported to Power BI"""
+    """The tables to publish to the semantic model, or, for a data refresh, the tables to refresh."""
 
     warehouse_id: Optional[str] = None
     """The SQL warehouse ID to use as the Power BI data source"""
@@ -12237,7 +12238,6 @@ class JobsAPI:
         :param triggers: List[:class:`TriggerConfiguration`] (optional)
           List of triggers attached to this job. A run starts when any active trigger evaluates to true.
           Cannot be set in the same request as the legacy ``schedule``, ``trigger``, or ``continuous`` fields.
-          Gated behind the "Multiple Triggers" feature preview.
         :param usage_policy_id: str (optional)
           The id of the user specified usage policy to use for this job. If not specified, a default usage
           policy may be applied when creating or modifying the job. See ``effective_usage_policy_id`` for the

@@ -1614,6 +1614,13 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: SawtoothWindowStepPolicy
+
+   Controls how the sawtooth window's refresh step is selected.
+
+   .. py:attribute:: AUTO
+      :value: "AUTO"
+
 .. py:class:: ScalarDataType
 
    Scalar data types for request-time field definitions. Only flat (non-nested) types are supported.

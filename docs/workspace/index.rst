@@ -49,3 +49,4 @@ These APIs are available from WorkspaceClient
    tags/index
    vectorsearch/index
    workspace/index
+   workspacefilesv2/index

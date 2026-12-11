@@ -4007,8 +4007,12 @@ class AppsAPI:
         return self.stop(name=name).result(timeout=timeout)
 
     def update(self, name: str, app: App) -> App:
-        """Updates the app with the supplied name. This is a full replacement: fields omitted from the request
-        are cleared, so send the complete app.
+        """Updates the app with the supplied name. Omitted ``description``, ``resources``, ``user_api_scopes``,
+        ``telemetry_export_destinations``, and ``git_repository`` are cleared. Include their current values to
+        preserve them. Clearing ``git_repository`` also resets the default git source and source code path,
+        and the request is rejected when git-backed apps are enforced for the workspace. Omission behavior for
+        other fields is field-specific. For partial updates, use the Create an app update API (``POST
+        /api/2.0/apps/{app_name}/update``) with an explicit ``update_mask``.
 
         :param name: str
           The name of the app. The name must contain only lowercase alphanumeric characters and hyphens. It

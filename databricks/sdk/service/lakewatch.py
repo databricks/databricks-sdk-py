@@ -216,7 +216,9 @@ class AutoLoader:
     """URL of a customer-managed Amazon SQS queue that receives file-arrival notifications. Set it to
     discover new files through the queue. If unset, new files are discovered through the file events
     of the source's Unity Catalog external location when it has them configured, and by directory
-    listing otherwise. Cannot be changed after creation."""
+    listing otherwise. A datasource that reads content appended to files it has already ingested
+    uses directory listing when this field is unset, since appends raise no file events; a set queue
+    is still used. Cannot be changed after creation."""
 
     service_credentials: Optional[str] = None
     """Name of the Unity Catalog service credential to use."""
@@ -1214,6 +1216,45 @@ class ExportConfig:
             tines=_from_dict(d, "tines", TinesExportConfig),
             webhook=_from_dict(d, "webhook", WebhookExportConfig),
             workspace_id=d.get("workspace_id", None),
+        )
+
+
+@dataclass
+class FileArrivalSchedule:
+    """Timing for a datasource schedule that runs when new files arrive at the datasource's location."""
+
+    min_time_between_triggers: str
+    """Minimum time since the trigger last fired before it starts another run, as a duration string
+    (e.g. ``10m``). Must be at least ``1m``."""
+
+    wait_after_last_change: Optional[str] = None
+    """How long no new files must arrive before a run starts, as a duration string (e.g. ``5m``). Each
+    new file restarts the wait. Must be at least ``1m`` when set; unset means no wait."""
+
+    def as_dict(self) -> dict:
+        """Serializes the FileArrivalSchedule into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.min_time_between_triggers is not None:
+            body["min_time_between_triggers"] = self.min_time_between_triggers
+        if self.wait_after_last_change is not None:
+            body["wait_after_last_change"] = self.wait_after_last_change
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the FileArrivalSchedule into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.min_time_between_triggers is not None:
+            body["min_time_between_triggers"] = self.min_time_between_triggers
+        if self.wait_after_last_change is not None:
+            body["wait_after_last_change"] = self.wait_after_last_change
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> FileArrivalSchedule:
+        """Deserializes the FileArrivalSchedule from a dictionary."""
+        return cls(
+            min_time_between_triggers=d.get("min_time_between_triggers", None),
+            wait_after_last_change=d.get("wait_after_last_change", None),
         )
 
 
@@ -2946,6 +2987,10 @@ class Schedule:
     enabled: Optional[bool] = None
     """Whether the job is scheduled to run. Defaults to true."""
 
+    file_arrival: Optional[FileArrivalSchedule] = None
+    """Run when new files arrive at the datasource's location. Only datasource schedules accept this
+    timing."""
+
     def as_dict(self) -> dict:
         """Serializes the Schedule into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -2959,6 +3004,8 @@ class Schedule:
             body["cron_expression"] = self.cron_expression
         if self.enabled is not None:
             body["enabled"] = self.enabled
+        if self.file_arrival:
+            body["file_arrival"] = self.file_arrival.as_dict()
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -2974,6 +3021,8 @@ class Schedule:
             body["cron_expression"] = self.cron_expression
         if self.enabled is not None:
             body["enabled"] = self.enabled
+        if self.file_arrival:
+            body["file_arrival"] = self.file_arrival
         return body
 
     @classmethod
@@ -2985,6 +3034,7 @@ class Schedule:
             continuous=d.get("continuous", None),
             cron_expression=d.get("cron_expression", None),
             enabled=d.get("enabled", None),
+            file_arrival=_from_dict(d, "file_arrival", FileArrivalSchedule),
         )
 
 

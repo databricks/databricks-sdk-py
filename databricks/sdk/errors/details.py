@@ -410,7 +410,7 @@ def _parse_seconds(a: Any) -> float:
     if not isinstance(a, str):
         raise ValueError(f"Expected string, got {a!r}")
 
-    match = re.match(r"^(\d+(\.\d+)?)s$", a)
+    match = re.fullmatch(r"^(\d+(\.\d+)?)s$", a)
     if match:
         return float(match.group(1))
 

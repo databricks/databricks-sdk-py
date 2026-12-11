@@ -24,6 +24,19 @@ def test_parse_semver(given, expected):
     assert SemVer.parse(given) == expected
 
 
+@pytest.mark.parametrize(
+    "given,want_error",
+    [
+        ("v1.2.3\n", "Not a valid SemVer: v1.2.3\n"),
+        ("1.2.3\n", "Not a valid SemVer: v1.2.3\n"),
+    ],
+)
+def test_parse_semver_rejects_trailing_newline(given, want_error):
+    with pytest.raises(ValueError) as exc_info:
+        SemVer.parse(given)
+    assert str(exc_info.value) == want_error
+
+
 def test_sorting_semver():
     unsorted = [
         SemVer(1, 0, 0),

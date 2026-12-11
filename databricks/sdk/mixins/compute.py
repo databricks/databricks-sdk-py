@@ -36,7 +36,7 @@ class SemVer:
             raise ValueError(f"Not a valid SemVer: {v}")
         if v[0] != "v":
             v = f"v{v}"
-        m = cls._pattern.match(v[1:])
+        m = cls._pattern.fullmatch(v[1:])
         if not m:
             raise ValueError(f"Not a valid SemVer: {v}")
         # patch and/or minor versions may be wildcards.
