@@ -357,6 +357,46 @@ def test_http_retried_on_match():
     assert len(requests) == 2
 
 
+def test_http_retried_on_tenant_id_403():
+    requests = []
+
+    def inner(h: BaseHTTPRequestHandler):
+        if len(requests) == 0:
+            h.send_response(403)
+            h.end_headers()
+            h.wfile.write(b"Failed to retrieve tenant ID for given token")
+        else:
+            h.send_response(200)
+            h.end_headers()
+            h.wfile.write(b'{"foo": 1}')
+        requests.append(h.requestline)
+
+    with http_fixture_server(inner) as host:
+        api_client = _BaseClient(clock=FakeClock())
+        res = api_client.do("GET", f"{host}/foo")
+        assert "foo" in res
+
+    assert len(requests) == 2
+
+
+def test_http_not_retried_on_ordinary_403():
+    requests = []
+
+    def inner(h: BaseHTTPRequestHandler):
+        if len(requests) == 0:
+            h.send_response(403)
+            h.end_headers()
+            h.wfile.write(b'{"error_code": "PERMISSION_DENIED", "message": "User does not have permission"}')
+        requests.append(h.requestline)
+
+    with http_fixture_server(inner) as host:
+        api_client = _BaseClient(clock=FakeClock())
+        with pytest.raises(DatabricksError):
+            api_client.do("GET", f"{host}/foo")
+
+    assert len(requests) == 1
+
+
 def test_http_not_retried_on_normal_errors():
     requests = []
 

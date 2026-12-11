@@ -333,6 +333,7 @@ class _BaseClient:
                 "Unexpected error",
                 "Please try again later or try a faster operation.",
                 "RPC token bucket limit has been exceeded",
+                "Failed to retrieve tenant ID for given token",
             ]
             for substring in transient_error_string_matches:
                 if substring not in message:
