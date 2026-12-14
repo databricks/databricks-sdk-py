@@ -2222,8 +2222,9 @@ class PtServedModel:
     **catalog_name.schema_name.model_name**."""
 
     provisioned_model_units: int
-    """The number of model units to be provisioned. Dedicated inference requires positive fixed
-    capacity and does not support scale-to-zero."""
+    """The number of model units to be provisioned. Dedicated inference requires positive capacity and
+    does not support scale-to-zero. It is the fixed capacity, or the minimum capacity when
+    max_provisioned_model_units is set."""
 
     burst_scaling_enabled: Optional[bool] = None
     """Whether burst scaling is enabled. When enabled (default), the endpoint can automatically scale

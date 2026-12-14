@@ -7084,6 +7084,43 @@ class PostgresAPI:
         operation = Operation.from_dict(res)
         return UpdateSnapshotScheduleOperation(self, operation)
 
+    def update_synced_table(
+        self, name: str, synced_table: SyncedTable, update_mask: FieldMask
+    ) -> UpdateSyncedTableOperation:
+        """Update a Synced Table.
+
+        :param name: str
+          The full resource name of the synced table, where (catalog, schema, table) are the Unity Catalog
+          names of the synced table.
+
+          Format: "synced_tables/{catalog}.{schema}.{table}".
+
+          For the corresponding source table in Unity Catalog, look for the "source_table_full_name"
+          attribute.
+        :param synced_table: :class:`SyncedTable`
+        :param update_mask: FieldMask
+          The list of fields to update. Updatable paths include spec.accelerated_sync and *.
+
+        :returns: :class:`Operation`
+        """
+
+        body = synced_table.as_dict()
+        query = {}
+        if update_mask is not None:
+            query["update_mask"] = update_mask.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("PATCH", f"/api/2.0/postgres/{name}", query=query, body=body, headers=headers)
+        operation = Operation.from_dict(res)
+        return UpdateSyncedTableOperation(self, operation)
+
 
 class AcknowledgeAssessmentWarningsOperation:
     """Long-running operation for acknowledge_assessment_warnings"""
@@ -9820,6 +9857,83 @@ class UpdateSnapshotScheduleOperation:
             return None
 
         return SnapshotScheduleOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
+class UpdateSyncedTableOperation:
+    """Long-running operation for update_synced_table"""
+
+    def __init__(self, impl: PostgresAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> SyncedTable:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`SyncedTable`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            synced_table = SyncedTable.from_dict(operation.response)
+
+            return synced_table, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> SyncedTableOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`SyncedTableOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return SyncedTableOperationMetadata.from_dict(self._operation.metadata)
 
     def done(self) -> bool:
         """Done reports whether the long-running operation has completed.

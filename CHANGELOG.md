@@ -1,5 +1,26 @@
 # Version changelog
 
+## Release v0.176.0 (2026-12-14)
+
+### API Changes
+* Add `get_me_proxy()`, `get_me_transitive_parent_group_proxy()` and `list_me_transitive_parent_groups_proxy()` methods for [w.workspace_iam_v2](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/iamv2/workspace_iam_v2.html) workspace-level service.
+* Add `list_graph_elements()` method for [w.pipelines](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/pipelines/pipelines.html) workspace-level service.
+* Add `update_synced_table()` method for [w.postgres](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/postgres/postgres.html) workspace-level service.
+* Add `cribl` field for `databricks.sdk.service.lakewatch.Envelope`.
+* Add `ingest_historical_data` field for `databricks.sdk.service.lakewatch.UnityCatalogConnection`.
+* Add `adobe_analytics_options` field for `databricks.sdk.service.pipelines.ConnectorOptions`.
+* Add `adobe_analytics` enum value for `databricks.sdk.service.pipelines.IngestionSourceType`.
+* Change `job_id` field for `databricks.sdk.service.jobs.JobCompletionTriggerConfigurationMonitoredJob` to no longer be required.
+* [Breaking] Change `job_id` field for `databricks.sdk.service.jobs.JobCompletionTriggerConfigurationMonitoredJob` to no longer be required.
+* [Breaking] Change `path` field for `databricks.sdk.service.lakewatch.JsonArrayEnvelope` to no longer be required.
+* Change `path` field for `databricks.sdk.service.lakewatch.JsonArrayEnvelope` to no longer be required.
+* [Breaking] Remove `slack` field for `databricks.sdk.service.lakewatch.ExportConfig`.
+
+### Bug Fixes
+* Retry the data-plane token exchange when the token endpoint answers 429 or 503, or the connection fails or times out. The SDK makes at most 3 attempts within about 30 seconds. Before a retry it waits a random time of up to 1 second for the first retry, and up to 2 seconds for the second. When the answer has a `Retry-After` header, given in seconds or as an HTTP date, the SDK waits at least that long. A `Retry-After` of 0, a date in the past, or a value that cannot be parsed does not change the wait. If the wait would not fit in the 30 seconds, the SDK gives up at once. Retries reuse the control-plane token of the first attempt, so a retry does not wait for a control-plane token refresh. If that token comes within 40 seconds of its expiry while the SDK waits to retry, the SDK gives up. A 429 or 503 answer is retried even when it has no `Content-Type` header or its JSON error body cannot be parsed. When the SDK gives up on such an answer, it now raises a `ValueError` whose message is the raw error body, instead of a `KeyError`, `JSONDecodeError` or `AttributeError`.
+* Each data-plane token exchange request times out when what remains of the 30 seconds is used up, after at least 1 second. `Config.http_timeout_seconds` does not change this timeout, because other token requests never time out sooner than 60 seconds, which is longer than the 30 seconds.
+* If the SDK gives up after a 429 or 503 answer, or after a connection failure or timeout, later requests that need the same data-plane token fail immediately instead of each retrying in turn. This lasts for the `Retry-After` time of the last failure, at most 30 seconds. When the last failure has no `Retry-After`, or one of 0 or a past date, it lasts as long as the longest wait of the retry the SDK did not make: 4 seconds after the third attempt, or 1 or 2 seconds when the SDK skips the first or second retry. If the SDK gives up after it has already waited, later requests make a new attempt. While a current data-plane token is still in use, the fail-fast ends no later than 40 seconds before that token expires, so the refresh that replaces that token makes a new attempt. Other failures, such as a 400 answer or a TLS error, are not retried and do not make later requests fail immediately.
+
 ## Release v0.175.0 (2026-12-10)
 
 ### API Changes

@@ -25,6 +25,7 @@
         Creates a directory, including missing parent directories by default.
 
         :param parent: str
+          Sandbox resource name, for example ``sandboxes/my-sandbox``.
         :param path: str
           Absolute UTF-8 path of the directory.
         :param parents: bool (optional)
@@ -58,6 +59,7 @@
         or directory does not exist.
 
         :param parent: str
+          Sandbox resource name, for example ``sandboxes/my-sandbox``.
         :param path: str
           Absolute UTF-8 path of the entry to delete.
         :param recursive: bool (optional)
@@ -182,6 +184,7 @@
         Gets file or directory metadata. For a symbolic link, returns the link's own metadata.
 
         :param parent: str
+          Sandbox resource name, for example ``sandboxes/my-sandbox``.
         :param path: str
           Absolute UTF-8 path of the entry to inspect.
 
@@ -220,6 +223,7 @@
         changes.
 
         :param parent: str
+          Sandbox resource name, for example ``sandboxes/my-sandbox``.
         :param path: str
           Absolute UTF-8 path of the directory.
         :param page_size: int (optional)

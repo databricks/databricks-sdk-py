@@ -42,9 +42,9 @@
         :param update_mask: str
           Comma-separated names of the ``app`` fields to update, such as ``description`` or ``resources``. A
           field named in the mask but absent from ``app`` is cleared, except ``compute_size``, which resets to
-          ``MEDIUM``. Sent in the request body together with ``app``. A ``*`` mask does not include
-          ``custom_domains``; name it to set or clear them. Apps in a space can only update ``description``
-          and ``resources``.
+          ``MEDIUM``. Sent in the request body together with ``app``. Name ``custom_domains`` explicitly to
+          update it; a ``*`` mask excludes it. Apps in a space can update ``description`` and, when supported
+          by the space, ``resources``.
 
           The field mask must be a single string, with multiple fields separated by commas (no spaces). The
           field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
@@ -208,7 +208,8 @@
         :param page_size: int (optional)
           Upper bound for items returned.
         :param page_token: str (optional)
-          Pagination token to go to the next page of apps. Requests first page if absent.
+          Opaque token from a previous response. Omit it to request the first page. If a token is rejected,
+          restart the listing without it.
         :param space: str (optional)
           Filter apps by app space name. When specified, only apps belonging to this space are returned.
 

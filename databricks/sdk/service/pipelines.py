@@ -35,6 +35,141 @@ _LOG = logging.getLogger("databricks.sdk")
 
 
 @dataclass
+class AdobeAnalyticsOptions:
+    """Adobe Analytics connector options, set in each ``custom_report`` table object's
+    connector_options.adobe_analytics_options. aggregation_window, sync_start_date and
+    custom_report_options are read per table, not source-wide."""
+
+    aggregation_window: AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow
+    """(Required) Aggregation window selecting the report's leading time dimension."""
+
+    sync_start_date: str
+    """(Required) Start date for the initial sync in YYYY-MM-DD format. Must not be in the future."""
+
+    custom_report_options: AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions
+    """(Required) Custom report definition. Every Adobe Analytics table is a custom report built from
+    the report suites, metrics, calculated metrics, dimensions, and segments specified here."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AdobeAnalyticsOptions into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.aggregation_window is not None:
+            body["aggregation_window"] = self.aggregation_window.value
+        if self.custom_report_options:
+            body["custom_report_options"] = self.custom_report_options.as_dict()
+        if self.sync_start_date is not None:
+            body["sync_start_date"] = self.sync_start_date
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AdobeAnalyticsOptions into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.aggregation_window is not None:
+            body["aggregation_window"] = self.aggregation_window
+        if self.custom_report_options:
+            body["custom_report_options"] = self.custom_report_options
+        if self.sync_start_date is not None:
+            body["sync_start_date"] = self.sync_start_date
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AdobeAnalyticsOptions:
+        """Deserializes the AdobeAnalyticsOptions from a dictionary."""
+        return cls(
+            aggregation_window=_enum(d, "aggregation_window", AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow),
+            custom_report_options=_from_dict(
+                d, "custom_report_options", AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions
+            ),
+            sync_start_date=d.get("sync_start_date", None),
+        )
+
+
+class AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow(Enum):
+    """The report's leading time dimension (aggregation grain)."""
+
+    DAY = "DAY"
+    HOUR = "HOUR"
+    MONTH = "MONTH"
+    QUARTER = "QUARTER"
+    WEEK = "WEEK"
+    YEAR = "YEAR"
+
+
+@dataclass
+class AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions:
+    """User-defined custom report for the Adobe Analytics connector. Only supported on table-type
+    objects, since a custom report requires a destination table."""
+
+    include_all_report_suites: bool
+    """(Required) Whether to run the report against every report suite the credential can access. When
+    false, include_specific_report_suites must be set."""
+
+    calculated_metrics: Optional[List[str]] = None
+    """(Optional) Calculated metrics to fetch for the report (e.g. "cm<company_id>_<metric_id>")."""
+
+    dimensions: Optional[List[str]] = None
+    """(Optional) Dimensions to break down the report (e.g. "variables/mobiledevicetype"). At most
+    five."""
+
+    include_specific_report_suites: Optional[List[str]] = None
+    """(Optional) Report suites to fetch the report against (e.g. "myreportsuite"). Required when
+    include_all_report_suites is false."""
+
+    metrics: Optional[List[str]] = None
+    """(Optional) Metrics to fetch for the report (e.g. "metrics/occurrences"). At least one metric or
+    calculated metric is required."""
+
+    segments: Optional[List[str]] = None
+    """(Optional) Segments to filter the data in the report (e.g. "s<company_id>_<segment_id>")."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.calculated_metrics:
+            body["calculated_metrics"] = [v for v in self.calculated_metrics]
+        if self.dimensions:
+            body["dimensions"] = [v for v in self.dimensions]
+        if self.include_all_report_suites is not None:
+            body["include_all_report_suites"] = self.include_all_report_suites
+        if self.include_specific_report_suites:
+            body["include_specific_report_suites"] = [v for v in self.include_specific_report_suites]
+        if self.metrics:
+            body["metrics"] = [v for v in self.metrics]
+        if self.segments:
+            body["segments"] = [v for v in self.segments]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.calculated_metrics:
+            body["calculated_metrics"] = self.calculated_metrics
+        if self.dimensions:
+            body["dimensions"] = self.dimensions
+        if self.include_all_report_suites is not None:
+            body["include_all_report_suites"] = self.include_all_report_suites
+        if self.include_specific_report_suites:
+            body["include_specific_report_suites"] = self.include_specific_report_suites
+        if self.metrics:
+            body["metrics"] = self.metrics
+        if self.segments:
+            body["segments"] = self.segments
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions:
+        """Deserializes the AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions from a dictionary."""
+        return cls(
+            calculated_metrics=d.get("calculated_metrics", None),
+            dimensions=d.get("dimensions", None),
+            include_all_report_suites=d.get("include_all_report_suites", None),
+            include_specific_report_suites=d.get("include_specific_report_suites", None),
+            metrics=d.get("metrics", None),
+            segments=d.get("segments", None),
+        )
+
+
+@dataclass
 class ApiSourceConnectorConfig:
     """Top-level configuration for API Source connectors with arbitrary configuration."""
 
@@ -308,6 +443,8 @@ class ConnectionParameters:
 class ConnectorOptions:
     """Wrapper message for source-specific options to support multiple connector types"""
 
+    adobe_analytics_options: Optional[AdobeAnalyticsOptions] = None
+
     api_source_connector_options: Optional[ApiSourceConnectorOptions] = None
     """Connector-specific options for API Source connectors."""
 
@@ -346,6 +483,8 @@ class ConnectorOptions:
     def as_dict(self) -> dict:
         """Serializes the ConnectorOptions into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.adobe_analytics_options:
+            body["adobe_analytics_options"] = self.adobe_analytics_options.as_dict()
         if self.api_source_connector_options:
             body["api_source_connector_options"] = self.api_source_connector_options.as_dict()
         if self.confluence_options:
@@ -385,6 +524,8 @@ class ConnectorOptions:
     def as_shallow_dict(self) -> dict:
         """Serializes the ConnectorOptions into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.adobe_analytics_options:
+            body["adobe_analytics_options"] = self.adobe_analytics_options
         if self.api_source_connector_options:
             body["api_source_connector_options"] = self.api_source_connector_options
         if self.confluence_options:
@@ -425,6 +566,7 @@ class ConnectorOptions:
     def from_dict(cls, d: Dict[str, Any]) -> ConnectorOptions:
         """Deserializes the ConnectorOptions from a dictionary."""
         return cls(
+            adobe_analytics_options=_from_dict(d, "adobe_analytics_options", AdobeAnalyticsOptions),
             api_source_connector_options=_from_dict(d, "api_source_connector_options", ApiSourceConnectorOptions),
             confluence_options=_from_dict(d, "confluence_options", ConfluenceConnectorOptions),
             gdrive_options=_from_dict(d, "gdrive_options", GoogleDriveOptions),
@@ -597,6 +739,62 @@ class DataStagingOptions:
             schema_name=d.get("schema_name", None),
             volume_name=d.get("volume_name", None),
         )
+
+
+@dataclass
+class Dataset:
+    """A dataset defined by the pipeline."""
+
+    dataset_type: Optional[DatasetType] = None
+    """The type of the dataset. TABLE is deprecated and never returned."""
+
+    input_flows: Optional[List[str]] = None
+    """The flows that write to this dataset."""
+
+    is_private: Optional[bool] = None
+    """Whether the dataset is private to the pipeline, i.e. not published to the catalog."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Dataset into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.dataset_type is not None:
+            body["dataset_type"] = self.dataset_type.value
+        if self.input_flows:
+            body["input_flows"] = [v for v in self.input_flows]
+        if self.is_private is not None:
+            body["is_private"] = self.is_private
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Dataset into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.dataset_type is not None:
+            body["dataset_type"] = self.dataset_type
+        if self.input_flows:
+            body["input_flows"] = self.input_flows
+        if self.is_private is not None:
+            body["is_private"] = self.is_private
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Dataset:
+        """Deserializes the Dataset from a dictionary."""
+        return cls(
+            dataset_type=_enum(d, "dataset_type", DatasetType),
+            input_flows=d.get("input_flows", None),
+            is_private=d.get("is_private", None),
+        )
+
+
+class DatasetType(Enum):
+    """The type of a pipeline dataset."""
+
+    DATASET_TYPE_UNKNOWN = "DATASET_TYPE_UNKNOWN"
+    MANAGED_TABLE = "MANAGED_TABLE"
+    MATERIALIZED_VIEW = "MATERIALIZED_VIEW"
+    STREAMING_TABLE = "STREAMING_TABLE"
+    TABLE = "TABLE"
+    VIEW = "VIEW"
 
 
 class DayOfWeek(Enum):
@@ -967,6 +1165,72 @@ class Filters:
     def from_dict(cls, d: Dict[str, Any]) -> Filters:
         """Deserializes the Filters from a dictionary."""
         return cls(exclude=d.get("exclude", None), include=d.get("include", None))
+
+
+@dataclass
+class Flow:
+    """A flow defined by the pipeline."""
+
+    flow_type: Optional[FlowType] = None
+    """The type of the flow. INCREMENTAL is deprecated and never returned."""
+
+    input_datasets: Optional[List[str]] = None
+    """The datasets of this pipeline this flow reads. Reads outside the pipeline are not represented."""
+
+    output_dataset: Optional[str] = None
+    """The dataset this flow writes."""
+
+    output_sink: Optional[str] = None
+    """The sink this flow writes."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Flow into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.flow_type is not None:
+            body["flow_type"] = self.flow_type.value
+        if self.input_datasets:
+            body["input_datasets"] = [v for v in self.input_datasets]
+        if self.output_dataset is not None:
+            body["output_dataset"] = self.output_dataset
+        if self.output_sink is not None:
+            body["output_sink"] = self.output_sink
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Flow into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.flow_type is not None:
+            body["flow_type"] = self.flow_type
+        if self.input_datasets:
+            body["input_datasets"] = self.input_datasets
+        if self.output_dataset is not None:
+            body["output_dataset"] = self.output_dataset
+        if self.output_sink is not None:
+            body["output_sink"] = self.output_sink
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Flow:
+        """Deserializes the Flow from a dictionary."""
+        return cls(
+            flow_type=_enum(d, "flow_type", FlowType),
+            input_datasets=d.get("input_datasets", None),
+            output_dataset=d.get("output_dataset", None),
+            output_sink=d.get("output_sink", None),
+        )
+
+
+class FlowType(Enum):
+    APPEND = "APPEND"
+    CHANGE = "CHANGE"
+    COMPLETE = "COMPLETE"
+    INCREMENTAL = "INCREMENTAL"
+    MATERIALIZED_VIEW = "MATERIALIZED_VIEW"
+    REPLACE_WHERE = "REPLACE_WHERE"
+    SNAPSHOT_CHANGE = "SNAPSHOT_CHANGE"
+    UNKNOWN = "UNKNOWN"
+    UPDATE = "UPDATE"
+    VIEW = "VIEW"
 
 
 @dataclass
@@ -1376,6 +1640,62 @@ class GoogleDriveOptionsGoogleDriveEntityType(Enum):
     FILE = "FILE"
     FILE_METADATA = "FILE_METADATA"
     PERMISSION = "PERMISSION"
+
+
+@dataclass
+class GraphElement:
+    """One element of a pipeline update's graph: a dataset, sink or flow."""
+
+    dataset: Optional[Dataset] = None
+    """Set when the element is a dataset defined by the pipeline; see Dataset.dataset_type."""
+
+    flow: Optional[Flow] = None
+    """Set when the element is a flow: a query that reads data and writes to one dataset or sink. Every
+    flow is returned as an element, including the flow that defines a materialized view or view."""
+
+    identifier: Optional[str] = None
+    """Always set. Fully qualified and unquoted, e.g. ``main.sales.orders``, when the pipeline
+    qualifies the element. Unique among elements of the same kind."""
+
+    sink: Optional[Sink] = None
+    """Set when the element is a sink: an external destination written by the pipeline, such as a Kafka
+    topic or Delta table."""
+
+    def as_dict(self) -> dict:
+        """Serializes the GraphElement into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.dataset:
+            body["dataset"] = self.dataset.as_dict()
+        if self.flow:
+            body["flow"] = self.flow.as_dict()
+        if self.identifier is not None:
+            body["identifier"] = self.identifier
+        if self.sink:
+            body["sink"] = self.sink.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the GraphElement into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.dataset:
+            body["dataset"] = self.dataset
+        if self.flow:
+            body["flow"] = self.flow
+        if self.identifier is not None:
+            body["identifier"] = self.identifier
+        if self.sink:
+            body["sink"] = self.sink
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> GraphElement:
+        """Deserializes the GraphElement from a dictionary."""
+        return cls(
+            dataset=_from_dict(d, "dataset", Dataset),
+            flow=_from_dict(d, "flow", Flow),
+            identifier=d.get("identifier", None),
+            sink=_from_dict(d, "sink", Sink),
+        )
 
 
 @dataclass
@@ -1803,6 +2123,7 @@ class IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue:
 class IngestionSourceType(Enum):
     """Type of source system that a managed ingestion pipeline reads from."""
 
+    ADOBE_ANALYTICS = "ADOBE_ANALYTICS"
     BIGQUERY = "BIGQUERY"
     CONFLUENCE = "CONFLUENCE"
     DYNAMICS365 = "DYNAMICS365"
@@ -2141,6 +2462,44 @@ class LinkedInAdsOptionsLinkedInAdsCustomReportOptionsLinkedInAdsTimeGranularity
     DAILY = "DAILY"
     MONTHLY = "MONTHLY"
     YEARLY = "YEARLY"
+
+
+@dataclass
+class ListGraphElementsResponse:
+    """Response of ListGraphElements."""
+
+    graph_elements: Optional[List[GraphElement]] = None
+    """The graph elements. Across the pages of one request, each element is returned exactly once. An
+    element's inputs can reference elements on any page."""
+
+    next_page_token: Optional[str] = None
+    """Token to retrieve the next page of elements. Unset on the last page."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListGraphElementsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.graph_elements:
+            body["graph_elements"] = [v.as_dict() for v in self.graph_elements]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListGraphElementsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.graph_elements:
+            body["graph_elements"] = self.graph_elements
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListGraphElementsResponse:
+        """Deserializes the ListGraphElementsResponse from a dictionary."""
+        return cls(
+            graph_elements=_repeated_dict(d, "graph_elements", GraphElement),
+            next_page_token=d.get("next_page_token", None),
+        )
 
 
 @dataclass
@@ -4180,15 +4539,15 @@ class PipelineTestOptions:
     """Options for selecting the tests that a test-only update runs."""
 
     pytest_args: Optional[List[str]] = None
-    """A list of arguments to pass to pytest, for example ``["-m", "slow"]``. Only ``-k`` and ``-m``
-    are accepted, each followed by its value. Other arguments are rejected."""
+    """A list of arguments to pass to pytest, for example ``["-k", "backfill"]``. Only ``-k`` and
+    ``-m`` are accepted, each followed by its value. Other arguments are rejected."""
 
     test_selection: Optional[List[str]] = None
     """A list of test files or folders to run, as absolute workspace paths inside the pipeline's test
     sources. A path outside the test sources is rejected. To run one test, append ``::`` and the
     test name to a file path, for example ``/Workspace/orders/tests/test_orders.py::test_backfill``.
     When empty, pytest collects tests from all declared test sources (still filtered by
-    ``pytest_args`` if set). The list supports at most 1000 entries, each up to 4096 characters."""
+    ``pytest_args`` if set). The list supports at most 200 entries, each up to 4096 characters."""
 
     def as_dict(self) -> dict:
         """Serializes the PipelineTestOptions into a dictionary suitable for use as a JSON request body."""
@@ -5147,6 +5506,40 @@ class SharepointOptionsSharepointEntityType(Enum):
     FILE_METADATA = "FILE_METADATA"
     LIST = "LIST"
     PERMISSION = "PERMISSION"
+
+
+@dataclass
+class Sink:
+    """A sink defined by the pipeline."""
+
+    format: Optional[str] = None
+    """The format of the sink, e.g. "delta" or "kafka"."""
+
+    input_flows: Optional[List[str]] = None
+    """The flows that write to this sink."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Sink into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.format is not None:
+            body["format"] = self.format
+        if self.input_flows:
+            body["input_flows"] = [v for v in self.input_flows]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Sink into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.format is not None:
+            body["format"] = self.format
+        if self.input_flows:
+            body["input_flows"] = self.input_flows
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Sink:
+        """Deserializes the Sink from a dictionary."""
+        return cls(format=d.get("format", None), input_flows=d.get("input_flows", None))
 
 
 @dataclass
@@ -6841,6 +7234,60 @@ class PipelinesAPI:
 
         res = self._api.do("GET", f"/api/2.0/pipelines/{pipeline_id}/updates/{update_id}", headers=headers)
         return GetUpdateResponse.from_dict(res)
+
+    def list_graph_elements(
+        self, pipeline_id: str, update_id: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> Iterator[GraphElement]:
+        """Lists the elements of a completed pipeline update's graph (datasets, sinks and flows) with the data
+        dependencies between them.
+
+        Error messages for these cases start with a stable reason token:
+
+        - GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still being written. Retry
+          later.
+        - NO_GRAPH (NOT_FOUND): the update finished without recording a graph. Retrying does not help.
+          REQUEST_LIMIT_EXCEEDED means the caller exceeded its rate limit.
+
+        :param pipeline_id: str
+          ID of the pipeline.
+        :param update_id: str
+          ID of the pipeline update. The update must have completed.
+        :param page_size: int (optional)
+          Maximum number of elements to return in one page. The server picks a default when unset and caps
+          larger values.
+        :param page_token: str (optional)
+          Page token from a previous response's next_page_token. pipeline_id and update_id must match the
+          request that returned the token.
+
+        :returns: Iterator over :class:`GraphElement`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do(
+                "GET",
+                f"/api/2.0/pipelines/{pipeline_id}/updates/{update_id}/graph/elements",
+                query=query,
+                headers=headers,
+            )
+            if "graph_elements" in json:
+                for v in json["graph_elements"]:
+                    yield GraphElement.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
 
     def list_pipeline_events(
         self,

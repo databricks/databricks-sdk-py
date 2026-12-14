@@ -308,8 +308,8 @@ class DataClassificationAPI:
           The configuration to apply to the catalog. The name field in catalog_config identifies which
           resource to update.
         :param update_mask: FieldMask
-          Comma-separated list of the fields of catalog_config to update, for example ``included_schemas`` or
-          ``auto_tag_configs``.
+          Comma-separated list of the fields of catalog_config to update, for example ``included_schemas``,
+          ``auto_tag_configs``, or ``mode``.
 
         :returns: :class:`CatalogConfig`
         """

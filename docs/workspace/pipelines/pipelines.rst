@@ -378,6 +378,32 @@
         :returns: :class:`GetUpdateResponse`
         
 
+    .. py:method:: list_graph_elements(pipeline_id: str, update_id: str [, page_size: Optional[int], page_token: Optional[str]]) -> Iterator[GraphElement]
+
+        Lists the elements of a completed pipeline update's graph (datasets, sinks and flows) with the data
+        dependencies between them.
+
+        Error messages for these cases start with a stable reason token:
+
+        - GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still being written. Retry
+          later.
+        - NO_GRAPH (NOT_FOUND): the update finished without recording a graph. Retrying does not help.
+          REQUEST_LIMIT_EXCEEDED means the caller exceeded its rate limit.
+
+        :param pipeline_id: str
+          ID of the pipeline.
+        :param update_id: str
+          ID of the pipeline update. The update must have completed.
+        :param page_size: int (optional)
+          Maximum number of elements to return in one page. The server picks a default when unset and caps
+          larger values.
+        :param page_token: str (optional)
+          Page token from a previous response's next_page_token. pipeline_id and update_id must match the
+          request that returned the token.
+
+        :returns: Iterator over :class:`GraphElement`
+        
+
     .. py:method:: list_pipeline_events(pipeline_id: str [, filter: Optional[str], max_results: Optional[int], order_by: Optional[List[str]], page_token: Optional[str]]) -> Iterator[PipelineEvent]
 
 

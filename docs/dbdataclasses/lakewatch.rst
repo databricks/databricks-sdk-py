@@ -51,6 +51,30 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: CriblEnvelope
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelopeInputFormat
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelopeInputFormatCsv
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelopeInputFormatJsonObject
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelopeInputFormatJsonString
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelopeInputFormatXml
+   :members:
+   :undoc-members:
+
 .. autoclass:: Datasource
    :members:
    :undoc-members:
@@ -284,10 +308,6 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: ServiceNowExportConfig
-   :members:
-   :undoc-members:
-
-.. autoclass:: SlackExportConfig
    :members:
    :undoc-members:
 

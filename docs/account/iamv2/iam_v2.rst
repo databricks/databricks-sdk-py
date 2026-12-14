@@ -322,7 +322,7 @@
         Gets the principal's identity.
 
         :param name: str
-          The Me resource name. Use accounts/{account_id}/me on an account host or me on a workspace host.
+          The Me resource name: accounts/{account_id}/me.
 
         :returns: :class:`Me`
         
@@ -333,8 +333,7 @@
         not a direct or inherited parent group of the principal.
 
         :param name: str
-          The parent group name. Use accounts/{account_id}/me/transitive-parent-groups/{group_id} on an
-          account host or me/transitive-parent-groups/{group_id} on a workspace host.
+          The parent group name: accounts/{account_id}/me/transitive-parent-groups/{group_id}.
 
         :returns: :class:`MeTransitiveParentGroup`
         
@@ -463,7 +462,7 @@
         Lists direct and inherited parent groups for the principal.
 
         :param parent: str
-          The parent Me view. Use accounts/{account_id}/me on an account host or me on a workspace host.
+          The parent Me view: accounts/{account_id}/me.
         :param page_size: int (optional)
           Omitted or zero defaults to 1,000. Values above 1,000 are clamped to 1,000. Negative values return
           an INVALID_PARAMETER_VALUE error.
