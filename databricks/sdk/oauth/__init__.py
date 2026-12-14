@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Collection, Dict, List, Optional
 
 import requests
 import requests.auth
@@ -38,6 +38,9 @@ OIDC_TOKEN_PATH = "/oidc/v1/token"
 
 # An auth server can be slower than a short Config.http_timeout_seconds allows, so token requests never time out sooner.
 _MIN_TOKEN_REQUEST_TIMEOUT_SECONDS = 60
+# Azure Databricks rejects tokens that expire in 30 seconds or less,
+# so tokens are refreshed this long before they expire.
+_TOKEN_EXPIRY_MARGIN = timedelta(seconds=40)
 
 logger = logging.getLogger(__name__)
 
@@ -120,9 +123,7 @@ class Token:
     def expired(self):
         if not self.expiry:
             return False
-        # Azure Databricks rejects tokens that expire in 30 seconds or less,
-        # so we refresh the token 40 seconds before it expires.
-        potentially_expired = self.expiry - timedelta(seconds=40)
+        potentially_expired = self.expiry - _TOKEN_EXPIRY_MARGIN
         now = datetime.now(tz=potentially_expired.tzinfo)
         is_expired = potentially_expired < now
         return is_expired
@@ -199,6 +200,45 @@ def _token_request_timeout(http_timeout_seconds: Optional[float]) -> float:
     return max(http_timeout_seconds or 0, _MIN_TOKEN_REQUEST_TIMEOUT_SECONDS)
 
 
+class _TokenRequestError(ValueError):
+    """A token endpoint answered with an error status.
+
+    Subclasses ValueError so existing `except ValueError` handlers keep working.
+    """
+
+    def __init__(self, message, status_code: int, retry_after: Optional[str] = None):
+        super().__init__(message)
+        self.status_code = status_code
+        # The raw Retry-After header, so that each caller decides whether and how long to honor it.
+        self.retry_after = retry_after
+
+    def __reduce__(self):
+        # The default rebuilds the error from args, which hold only the message, so copy and pickle would fail.
+        return type(self), (self.args[0], self.status_code, self.retry_after), self.__dict__
+
+
+def _token_error_message(resp: requests.Response):
+    if resp.headers["Content-Type"].startswith("application/json"):
+        err = resp.json()
+        code = err.get("errorCode", err.get("error", "unknown"))
+        summary = err.get("errorSummary", err.get("error_description", "unknown"))
+        summary = summary.replace("\r\n", " ")
+        return f"{code}: {summary}"
+    return resp.content
+
+
+def _token_request_error(resp: requests.Response, tolerate_malformed_body: bool) -> _TokenRequestError:
+    try:
+        message = _token_error_message(resp)
+    except (KeyError, AttributeError, ValueError):
+        if not tolerate_malformed_body:
+            raise
+        # A proxy may send its own error page, with no Content-Type or labeled as JSON. The status, not the body,
+        # decides whether a caller retries.
+        message = resp.content
+    return _TokenRequestError(message, resp.status_code, resp.headers.get("Retry-After"))
+
+
 def retrieve_token(
     client_id,
     client_secret,
@@ -208,6 +248,8 @@ def retrieve_token(
     use_header=False,
     headers=None,
     timeout: Optional[float] = None,
+    *,
+    _retryable_status_codes: Collection[int] = (),
 ) -> Token:
     logger.debug(f"Retrieving token for {client_id}")
     if use_params:
@@ -224,13 +266,8 @@ def retrieve_token(
         token_url, params, auth=auth, headers=headers, timeout=timeout or _MIN_TOKEN_REQUEST_TIMEOUT_SECONDS
     )
     if not resp.ok:
-        if resp.headers["Content-Type"].startswith("application/json"):
-            err = resp.json()
-            code = err.get("errorCode", err.get("error", "unknown"))
-            summary = err.get("errorSummary", err.get("error_description", "unknown"))
-            summary = summary.replace("\r\n", " ")
-            raise ValueError(f"{code}: {summary}")
-        raise ValueError(resp.content)
+        # A caller that retries these statuses needs the status even when the error body cannot be parsed.
+        raise _token_request_error(resp, tolerate_malformed_body=resp.status_code in _retryable_status_codes)
     try:
         j = resp.json()
         expires_in = int(j["expires_in"])

@@ -2369,8 +2369,8 @@ class CreateFunction:
     set it."""
 
     routine_dependencies: Optional[DependencyList] = None
-    """Function dependencies. For external UDFs, dependencies may contain only credential, secret, or
-    volume objects."""
+    """Function dependencies. For external UDFs, dependencies may contain only credential, secret,
+    volume, or connection objects."""
 
     sql_path: Optional[str] = None
     """List of schemas whose objects can be referenced without qualification."""
@@ -4984,8 +4984,8 @@ class FunctionInfo:
     can only browse the function."""
 
     routine_dependencies: Optional[DependencyList] = None
-    """Function dependencies. For external UDFs, dependencies may contain only credential, secret, or
-    volume objects."""
+    """Function dependencies. For external UDFs, dependencies may contain only credential, secret,
+    volume, or connection objects."""
 
     schema_name: Optional[str] = None
     """Name of parent Schema relative to its parent Catalog."""

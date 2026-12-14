@@ -2365,7 +2365,7 @@ class AccountIamV2API:
         """Gets the principal's identity.
 
         :param name: str
-          The Me resource name. Use accounts/{account_id}/me on an account host or me on a workspace host.
+          The Me resource name: accounts/{account_id}/me.
 
         :returns: :class:`Me`
         """
@@ -2382,8 +2382,7 @@ class AccountIamV2API:
         not a direct or inherited parent group of the principal.
 
         :param name: str
-          The parent group name. Use accounts/{account_id}/me/transitive-parent-groups/{group_id} on an
-          account host or me/transitive-parent-groups/{group_id} on a workspace host.
+          The parent group name: accounts/{account_id}/me/transitive-parent-groups/{group_id}.
 
         :returns: :class:`MeTransitiveParentGroup`
         """
@@ -2625,7 +2624,7 @@ class AccountIamV2API:
         """Lists direct and inherited parent groups for the principal.
 
         :param parent: str
-          The parent Me view. Use accounts/{account_id}/me on an account host or me on a workspace host.
+          The parent Me view: accounts/{account_id}/me.
         :param page_size: int (optional)
           Omitted or zero defaults to 1,000. Values above 1,000 are clamped to 1,000. Negative values return
           an INVALID_PARAMETER_VALUE error.
@@ -3628,6 +3627,47 @@ class WorkspaceIamV2API:
         res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
         return Group.from_dict(res)
 
+    def get_me_proxy(self, name: str) -> Me:
+        """Gets the principal's identity in the current workspace.
+
+        :param name: str
+          The Me resource name: me.
+
+        :returns: :class:`Me`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
+        return Me.from_dict(res)
+
+    def get_me_transitive_parent_group_proxy(self, name: str) -> MeTransitiveParentGroup:
+        """Gets one direct or inherited parent group of the principal in the current workspace. Returns a
+        NOT_FOUND error if the group is not a direct or inherited parent group.
+
+        :param name: str
+          The parent group name: me/transitive-parent-groups/{group_id}.
+
+        :returns: :class:`MeTransitiveParentGroup`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
+        return MeTransitiveParentGroup.from_dict(res)
+
     def get_service_principal_proxy(self, name: str) -> ServicePrincipal:
         """Gets a service principal in the account that contains this workspace by its Databricks ID.
 
@@ -3857,6 +3897,47 @@ class WorkspaceIamV2API:
             if "groups" in json:
                 for v in json["groups"]:
                     yield Group.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
+
+    def list_me_transitive_parent_groups_proxy(
+        self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> Iterator[MeTransitiveParentGroup]:
+        """Lists direct and inherited parent groups for the principal in the current workspace.
+
+        :param parent: str
+          The parent Me view: me.
+        :param page_size: int (optional)
+          Omitted or zero defaults to 1,000. Values above 1,000 are clamped to 1,000. Negative values return
+          an INVALID_PARAMETER_VALUE error.
+        :param page_token: str (optional)
+          Cursor from a prior page. Use it with the same parent and request context to continue the listing;
+          the page size may change between requests.
+
+        :returns: Iterator over :class:`MeTransitiveParentGroup`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do(
+                "GET", f"/api/2.0/identity/{parent}/transitive-parent-groups", query=query, headers=headers
+            )
+            if "me_transitive_parent_groups" in json:
+                for v in json["me_transitive_parent_groups"]:
+                    yield MeTransitiveParentGroup.from_dict(v)
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]

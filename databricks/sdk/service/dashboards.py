@@ -48,7 +48,9 @@ class AuthorizationDetails:
     resource_name: Optional[str] = None
     """The resource name to which the authorization rule applies. This field is specific to the
     ``workspace_rule_set`` constraint. Format: ``workspaces/{workspace_id}`` for a workspace-level
-    rule, or ``workspaces/{workspace_id}/dashboards/{dashboard_id}`` for a rule on a dashboard."""
+    rule, ``workspaces/{workspace_id}/dashboards/{dashboard_id}`` for a rule on a dashboard, or
+    ``workspaces/{workspace_id}/inference-endpoints/{endpoint_id}`` for a rule on a serving
+    endpoint."""
 
     type: Optional[str] = None
     """The type of authorization downscoping policy. A ``workspace_rule_set`` policy defines access

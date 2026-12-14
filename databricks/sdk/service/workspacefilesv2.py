@@ -35,7 +35,7 @@ class ListObjectsResponse:
     """Token for the next page. Empty when there are no more objects."""
 
     objects: Optional[List[ObjectInfo]] = None
-    """Objects in the directory that the caller can read, ordered by ``object_id``."""
+    """Objects in the directory that the caller can read. The order is not guaranteed."""
 
     def as_dict(self) -> dict:
         """Serializes the ListObjectsResponse into a dictionary suitable for use as a JSON request body."""

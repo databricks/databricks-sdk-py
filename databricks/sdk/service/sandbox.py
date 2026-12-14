@@ -439,6 +439,7 @@ class ListDirectoryContentsResponse:
     contents: Optional[List[SandboxFileInfo]] = None
 
     next_page_token: Optional[str] = None
+    """Token for the next page. Empty on the final page."""
 
     def as_dict(self) -> dict:
         """Serializes the ListDirectoryContentsResponse into a dictionary suitable for use as a JSON request body."""
@@ -632,25 +633,35 @@ class SandboxFileInfo:
     """Metadata for a sandbox filesystem entry, describing a final symlink itself."""
 
     file_type: Optional[SandboxFileType] = None
+    """Type of the entry. A symlink is reported as a symlink, not as the type of its target."""
 
     group: Optional[str] = None
+    """Name of the owning group, or the numeric group ID when the sandbox has no name for it."""
 
     mode: Optional[int] = None
+    """Permission bits of the entry as an integer, for example 420 for ``0644``."""
 
     modify_time: Optional[Timestamp] = None
-    """Nanosecond precision is preserved on the wire."""
+    """Last modification time of the entry itself, not of a symlink's target. Nanosecond precision is
+    preserved on the wire."""
 
     name: Optional[str] = None
+    """Final component of the entry's path."""
 
     owner: Optional[str] = None
+    """Name of the owning user, or the numeric user ID when the sandbox has no name for it."""
 
     path: Optional[str] = None
+    """Absolute path of the entry."""
 
     permissions: Optional[str] = None
+    """Type and permissions in ``ls -l`` form, for example ``-rw-r--r--``."""
 
     size: Optional[int] = None
+    """Size of the entry in bytes."""
 
     symlink_target: Optional[str] = None
+    """Target of a symlink, as stored in the link. Set only for symlinks."""
 
     def as_dict(self) -> dict:
         """Serializes the SandboxFileInfo into a dictionary suitable for use as a JSON request body."""
@@ -882,6 +893,7 @@ class SandboxAPI:
         """Creates a directory, including missing parent directories by default.
 
         :param parent: str
+          Sandbox resource name, for example ``sandboxes/my-sandbox``.
         :param path: str
           Absolute UTF-8 path of the directory.
         :param parents: bool (optional)
@@ -946,6 +958,7 @@ class SandboxAPI:
         or directory does not exist.
 
         :param parent: str
+          Sandbox resource name, for example ``sandboxes/my-sandbox``.
         :param path: str
           Absolute UTF-8 path of the entry to delete.
         :param recursive: bool (optional)
@@ -1131,6 +1144,7 @@ class SandboxAPI:
         """Gets file or directory metadata. For a symbolic link, returns the link's own metadata.
 
         :param parent: str
+          Sandbox resource name, for example ``sandboxes/my-sandbox``.
         :param path: str
           Absolute UTF-8 path of the entry to inspect.
 
@@ -1211,6 +1225,7 @@ class SandboxAPI:
         changes.
 
         :param parent: str
+          Sandbox resource name, for example ``sandboxes/my-sandbox``.
         :param path: str
           Absolute UTF-8 path of the directory.
         :param page_size: int (optional)

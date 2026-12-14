@@ -402,7 +402,8 @@ class Endpoint:
     ``parent`` and ``endpoint_id`` and ignores any value supplied in the request body."""
 
     replica_count: Optional[int] = None
-    """The client-supplied desired number of replicas for the endpoint, applied at create/update time.
+    """Deprecated: use ``target_qps`` to size the endpoint by query throughput instead. The
+    client-supplied desired number of replicas for the endpoint, applied at create/update time.
     Mutually exclusive with ``target_qps``."""
 
     scaling_info: Optional[EndpointScalingInfo] = None
@@ -1898,7 +1899,8 @@ class AiSearchAPI:
         :param update_mask: FieldMask
           Comma-separated list of ``Endpoint`` fields to update. The updatable fields are
           ``budget_policy_id``, ``usage_policy_id``, ``custom_tags``, ``replica_count``, and ``target_qps``.
-          The server rejects nested paths and unknown fields.
+          ``target_qps`` cannot be updated together with ``replica_count`` or with ``throughput_info`` that
+          requests replicas. The server rejects nested paths and unknown fields.
 
         :returns: :class:`Endpoint`
         """
