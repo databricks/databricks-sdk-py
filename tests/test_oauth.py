@@ -1,7 +1,9 @@
+import copy
 import pathlib
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+import requests
 
 from databricks.sdk._base_client import _BaseClient
 from databricks.sdk.config import Config
@@ -15,6 +17,7 @@ from databricks.sdk.oauth import (
     PATOAuthTokenExchange,
     Token,
     TokenCache,
+    _TokenRequestError,
     get_account_endpoints,
     get_endpoints_from_url,
     get_host_metadata,
@@ -435,3 +438,100 @@ def test_retrieve_token_timeout(requests_mock, timeout, want_timeout):
     retrieve_token("client-id", "", _TOKEN_URL, {}, timeout=timeout)
 
     assert requests_mock.last_request.timeout == want_timeout
+
+
+# Without retryable statuses, each row raises the error and args it raised before, except that a ValueError is now its
+# subclass _TokenRequestError.
+@pytest.mark.parametrize(
+    "response,retryable_status_codes,expected",
+    [
+        (
+            {
+                "status_code": 400,
+                "headers": {"Content-Type": "application/json"},
+                "json": {"error": "invalid_client", "error_description": "bad\r\nsecret"},
+            },
+            (),
+            (_TokenRequestError, ("invalid_client: bad secret",), 400, None),
+        ),
+        (
+            {"status_code": 502, "headers": {"Content-Type": "text/html"}, "content": b"<html>busy</html>"},
+            (),
+            (_TokenRequestError, (b"<html>busy</html>",), 502, None),
+        ),
+        (
+            {"status_code": 429, "headers": {"Content-Type": "text/plain", "Retry-After": "5"}, "content": b"slow"},
+            (),
+            (_TokenRequestError, (b"slow",), 429, "5"),
+        ),
+        ({"status_code": 503, "content": b"<html>busy</html>"}, (), (KeyError, ("content-type",), None, None)),
+        (
+            {"status_code": 503, "headers": {"Content-Type": "application/json"}, "content": b"<html>busy</html>"},
+            (),
+            (requests.exceptions.JSONDecodeError, ("Expecting value: line 1 column 1 (char 0)",), None, None),
+        ),
+        (
+            {"status_code": 400, "headers": {"Content-Type": "application/json"}, "json": ["e"]},
+            (),
+            (AttributeError, ("'list' object has no attribute 'get'",), None, None),
+        ),
+        (
+            {
+                "status_code": 400,
+                "headers": {"Content-Type": "application/json"},
+                "json": {"error": "e", "error_description": 5},
+            },
+            (),
+            (AttributeError, ("'int' object has no attribute 'replace'",), None, None),
+        ),
+        # A body that cannot be parsed is a 400, so it raises as before even for a caller that retries 503.
+        ({"status_code": 400, "content": b"<html>busy</html>"}, (503,), (KeyError, ("content-type",), None, None)),
+        # A caller that retries 503 gets the status and the raw body, whatever the body is.
+        (
+            {"status_code": 503, "content": b"<html>busy</html>"},
+            (503,),
+            (_TokenRequestError, (b"<html>busy</html>",), 503, None),
+        ),
+        (
+            {"status_code": 503, "headers": {"Content-Type": "application/json"}, "content": b"<html>busy</html>"},
+            (503,),
+            (_TokenRequestError, (b"<html>busy</html>",), 503, None),
+        ),
+    ],
+    ids=[
+        "json_error",
+        "body_is_text",
+        "retry_after",
+        "no_content_type",
+        "invalid_json",
+        "json_not_an_object",
+        "summary_not_a_string",
+        "unparseable_body_not_retryable_status",
+        "no_content_type_retryable_status",
+        "invalid_json_retryable_status",
+    ],
+)
+def test_retrieve_token_error(requests_mock, response, retryable_status_codes, expected):
+    requests_mock.post(_TOKEN_URL, **response)
+
+    with pytest.raises(Exception) as raised:
+        retrieve_token("client-id", "", _TOKEN_URL, {}, _retryable_status_codes=retryable_status_codes)
+
+    error = raised.value
+    got = (type(error), error.args, getattr(error, "status_code", None), getattr(error, "retry_after", None))
+    assert got == expected
+
+
+# copy and deepcopy rebuild the error through the same __reduce_ex__ protocol as pickle.
+@pytest.mark.parametrize("clone", [copy.copy, copy.deepcopy], ids=["copy", "deepcopy"])
+def test_token_request_error_can_be_copied(clone):
+    error = _TokenRequestError("slow_down: busy", 429, "5")
+
+    cloned = clone(error)
+
+    assert (type(cloned), cloned.args, cloned.status_code, cloned.retry_after) == (
+        _TokenRequestError,
+        ("slow_down: busy",),
+        429,
+        "5",
+    )

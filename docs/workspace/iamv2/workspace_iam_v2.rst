@@ -274,6 +274,27 @@
         :returns: :class:`Group`
         
 
+    .. py:method:: get_me_proxy(name: str) -> Me
+
+        Gets the principal's identity in the current workspace.
+
+        :param name: str
+          The Me resource name: me.
+
+        :returns: :class:`Me`
+        
+
+    .. py:method:: get_me_transitive_parent_group_proxy(name: str) -> MeTransitiveParentGroup
+
+        Gets one direct or inherited parent group of the principal in the current workspace. Returns a
+        NOT_FOUND error if the group is not a direct or inherited parent group.
+
+        :param name: str
+          The parent group name: me/transitive-parent-groups/{group_id}.
+
+        :returns: :class:`MeTransitiveParentGroup`
+        
+
     .. py:method:: get_service_principal_proxy(name: str) -> ServicePrincipal
 
         Gets a service principal in the account that contains this workspace by its Databricks ID.
@@ -385,6 +406,22 @@
           Defaults to the account that contains this workspace. Any other account is rejected.
 
         :returns: Iterator over :class:`Group`
+        
+
+    .. py:method:: list_me_transitive_parent_groups_proxy(parent: str [, page_size: Optional[int], page_token: Optional[str]]) -> Iterator[MeTransitiveParentGroup]
+
+        Lists direct and inherited parent groups for the principal in the current workspace.
+
+        :param parent: str
+          The parent Me view: me.
+        :param page_size: int (optional)
+          Omitted or zero defaults to 1,000. Values above 1,000 are clamped to 1,000. Negative values return
+          an INVALID_PARAMETER_VALUE error.
+        :param page_token: str (optional)
+          Cursor from a prior page. Use it with the same parent and request context to continue the listing;
+          the page size may change between requests.
+
+        :returns: Iterator over :class:`MeTransitiveParentGroup`
         
 
     .. py:method:: list_service_principals_proxy( [, filter: Optional[str], page_size: Optional[int], page_token: Optional[str], parent: Optional[str]]) -> Iterator[ServicePrincipal]

@@ -216,9 +216,9 @@ class AutoLoader:
     """URL of a customer-managed Amazon SQS queue that receives file-arrival notifications. Set it to
     discover new files through the queue. If unset, new files are discovered through the file events
     of the source's Unity Catalog external location when it has them configured, and by directory
-    listing otherwise. A datasource that reads content appended to files it has already ingested
-    uses directory listing when this field is unset, since appends raise no file events; a set queue
-    is still used. Cannot be changed after creation."""
+    listing otherwise. A datasource that sets ``update_mode`` can't set this field; one that reads
+    content appended to files it has already ingested uses directory listing, since appends raise no
+    file events. Cannot be changed after creation."""
 
     service_credentials: Optional[str] = None
     """Name of the Unity Catalog service credential to use."""
@@ -587,6 +587,192 @@ class ContentPackReference:
     def from_dict(cls, d: Dict[str, Any]) -> ContentPackReference:
         """Deserializes the ContentPackReference from a dictionary."""
         return cls(uuid=d.get("uuid", None), version=d.get("version", None))
+
+
+@dataclass
+class CriblEnvelope:
+    """Promotes the object in a Cribl event's ``_raw`` field to the event body."""
+
+    input_format: CriblEnvelopeInputFormat
+    """Format-specific configuration for ``_raw``. Must be specified explicitly."""
+
+    header_retention: Optional[bool] = None
+    """Whether to retain every field outside ``_raw`` under ``data.lw_header``. The event in ``_raw``
+    remains at the root. When retained, this header replaces an existing ``lw_header`` field in that
+    event. Must be set explicitly."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelope into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.header_retention is not None:
+            body["header_retention"] = self.header_retention
+        if self.input_format:
+            body["input_format"] = self.input_format.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelope into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.header_retention is not None:
+            body["header_retention"] = self.header_retention
+        if self.input_format:
+            body["input_format"] = self.input_format
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelope:
+        """Deserializes the CriblEnvelope from a dictionary."""
+        return cls(
+            header_retention=d.get("header_retention", None),
+            input_format=_from_dict(d, "input_format", CriblEnvelopeInputFormat),
+        )
+
+
+@dataclass
+class CriblEnvelopeInputFormat:
+    """Format of the event held in ``_raw``. Exactly one variant must be set."""
+
+    csv: Optional[CriblEnvelopeInputFormatCsv] = None
+    """``_raw`` is a single CSV row with from_csv options."""
+
+    json_object: Optional[CriblEnvelopeInputFormatJsonObject] = None
+    """``_raw`` is already a JSON object."""
+
+    json_string: Optional[CriblEnvelopeInputFormatJsonString] = None
+    """``_raw`` is a string containing an encoded JSON object."""
+
+    xml: Optional[CriblEnvelopeInputFormatXml] = None
+    """``_raw`` is a single XML event with XML-specific options."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormat into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.csv:
+            body["csv"] = self.csv.as_dict()
+        if self.json_object:
+            body["json_object"] = self.json_object.as_dict()
+        if self.json_string:
+            body["json_string"] = self.json_string.as_dict()
+        if self.xml:
+            body["xml"] = self.xml.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormat into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.csv:
+            body["csv"] = self.csv
+        if self.json_object:
+            body["json_object"] = self.json_object
+        if self.json_string:
+            body["json_string"] = self.json_string
+        if self.xml:
+            body["xml"] = self.xml
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelopeInputFormat:
+        """Deserializes the CriblEnvelopeInputFormat from a dictionary."""
+        return cls(
+            csv=_from_dict(d, "csv", CriblEnvelopeInputFormatCsv),
+            json_object=_from_dict(d, "json_object", CriblEnvelopeInputFormatJsonObject),
+            json_string=_from_dict(d, "json_string", CriblEnvelopeInputFormatJsonString),
+            xml=_from_dict(d, "xml", CriblEnvelopeInputFormatXml),
+        )
+
+
+@dataclass
+class CriblEnvelopeInputFormatCsv:
+    """``_raw`` contains one CSV row."""
+
+    options: Optional[Dict[str, str]] = None
+    """Parsing options supported by the from_csv function."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatCsv into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.options:
+            body["options"] = self.options
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatCsv into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.options:
+            body["options"] = self.options
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelopeInputFormatCsv:
+        """Deserializes the CriblEnvelopeInputFormatCsv from a dictionary."""
+        return cls(options=d.get("options", None))
+
+
+@dataclass
+class CriblEnvelopeInputFormatJsonObject:
+    """``_raw`` is already a JSON object."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatJsonObject into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatJsonObject into a shallow dictionary of its immediate attributes."""
+        body = {}
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelopeInputFormatJsonObject:
+        """Deserializes the CriblEnvelopeInputFormatJsonObject from a dictionary."""
+        return cls()
+
+
+@dataclass
+class CriblEnvelopeInputFormatJsonString:
+    """``_raw`` contains one JSON object encoded as a string."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatJsonString into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatJsonString into a shallow dictionary of its immediate attributes."""
+        body = {}
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelopeInputFormatJsonString:
+        """Deserializes the CriblEnvelopeInputFormatJsonString from a dictionary."""
+        return cls()
+
+
+@dataclass
+class CriblEnvelopeInputFormatXml:
+    """``_raw`` contains one XML event."""
+
+    options: Optional[Dict[str, str]] = None
+    """Auto Loader XML parsing options."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatXml into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.options:
+            body["options"] = self.options
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatXml into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.options:
+            body["options"] = self.options
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelopeInputFormatXml:
+        """Deserializes the CriblEnvelopeInputFormatXml from a dictionary."""
+        return cls(options=d.get("options", None))
 
 
 @dataclass
@@ -1026,6 +1212,8 @@ class Envelope:
 
     cloud_watch_logs: Optional[CloudWatchLogsEnvelope] = None
 
+    cribl: Optional[CriblEnvelope] = None
+
     json_array: Optional[JsonArrayEnvelope] = None
 
     def as_dict(self) -> dict:
@@ -1033,6 +1221,8 @@ class Envelope:
         body = {}
         if self.cloud_watch_logs:
             body["cloud_watch_logs"] = self.cloud_watch_logs.as_dict()
+        if self.cribl:
+            body["cribl"] = self.cribl.as_dict()
         if self.json_array:
             body["json_array"] = self.json_array.as_dict()
         return body
@@ -1042,6 +1232,8 @@ class Envelope:
         body = {}
         if self.cloud_watch_logs:
             body["cloud_watch_logs"] = self.cloud_watch_logs
+        if self.cribl:
+            body["cribl"] = self.cribl
         if self.json_array:
             body["json_array"] = self.json_array
         return body
@@ -1051,6 +1243,7 @@ class Envelope:
         """Deserializes the Envelope from a dictionary."""
         return cls(
             cloud_watch_logs=_from_dict(d, "cloud_watch_logs", CloudWatchLogsEnvelope),
+            cribl=_from_dict(d, "cribl", CriblEnvelope),
             json_array=_from_dict(d, "json_array", JsonArrayEnvelope),
         )
 
@@ -1157,8 +1350,6 @@ class ExportConfig:
 
     service_now: Optional[ServiceNowExportConfig] = None
 
-    slack: Optional[SlackExportConfig] = None
-
     tines: Optional[TinesExportConfig] = None
 
     webhook: Optional[WebhookExportConfig] = None
@@ -1176,8 +1367,6 @@ class ExportConfig:
             body["jira"] = self.jira.as_dict()
         if self.service_now:
             body["service_now"] = self.service_now.as_dict()
-        if self.slack:
-            body["slack"] = self.slack.as_dict()
         if self.tines:
             body["tines"] = self.tines.as_dict()
         if self.webhook:
@@ -1195,8 +1384,6 @@ class ExportConfig:
             body["jira"] = self.jira
         if self.service_now:
             body["service_now"] = self.service_now
-        if self.slack:
-            body["slack"] = self.slack
         if self.tines:
             body["tines"] = self.tines
         if self.webhook:
@@ -1212,7 +1399,6 @@ class ExportConfig:
             enabled=d.get("enabled", None),
             jira=_from_dict(d, "jira", JiraExportConfig),
             service_now=_from_dict(d, "service_now", ServiceNowExportConfig),
-            slack=_from_dict(d, "slack", SlackExportConfig),
             tines=_from_dict(d, "tines", TinesExportConfig),
             webhook=_from_dict(d, "webhook", WebhookExportConfig),
             workspace_id=d.get("workspace_id", None),
@@ -1326,9 +1512,9 @@ class JiraExportConfig:
 class JsonArrayEnvelope:
     """Unwraps a JSON array of events into one row per array element."""
 
-    path: str
-    """Name of the root-level key that holds the array of events, for example ``Records``. Nested paths
-    are not supported."""
+    path: Optional[str] = None
+    """Name of the root-level key that holds the array of events, for example ``Records``. Leave empty
+    or omit when the document itself is a JSON array. Nested paths are not supported."""
 
     def as_dict(self) -> dict:
         """Serializes the JsonArrayEnvelope into a dictionary suitable for use as a JSON request body."""
@@ -3090,45 +3276,6 @@ class ServiceNowExportConfig:
 
 
 @dataclass
-class SlackExportConfig:
-    channel: str
-    """Channel the alert is posted to: a channel ID (e.g. ``C0123456789``) or a channel name without
-    the leading ``#`` (e.g. ``soc-alerts``). The value is stored as sent, so a leading ``#``,
-    surrounding whitespace, or a value naming more than one channel is rejected. For private
-    channels, prefer the channel ID — Slack does not guarantee name resolution for those.
-    
-    The Slack app must be a member of the channel and hold the ``chat:write`` scope."""
-
-    bot_token_uc_secret: str
-    """Three-level Unity Catalog name (``catalog.schema.secret``) of the secret holding the Slack bot
-    token. Only the name is stored; the token is read when an alert is exported, so rotating the
-    secret takes effect without editing this config."""
-
-    def as_dict(self) -> dict:
-        """Serializes the SlackExportConfig into a dictionary suitable for use as a JSON request body."""
-        body = {}
-        if self.bot_token_uc_secret is not None:
-            body["bot_token_uc_secret"] = self.bot_token_uc_secret
-        if self.channel is not None:
-            body["channel"] = self.channel
-        return body
-
-    def as_shallow_dict(self) -> dict:
-        """Serializes the SlackExportConfig into a shallow dictionary of its immediate attributes."""
-        body = {}
-        if self.bot_token_uc_secret is not None:
-            body["bot_token_uc_secret"] = self.bot_token_uc_secret
-        if self.channel is not None:
-            body["channel"] = self.channel
-        return body
-
-    @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> SlackExportConfig:
-        """Deserializes the SlackExportConfig from a dictionary."""
-        return cls(bot_token_uc_secret=d.get("bot_token_uc_secret", None), channel=d.get("channel", None))
-
-
-@dataclass
 class StreamingPredicate:
     """Stateless row predicate for a streaming detection rule."""
 
@@ -3308,6 +3455,12 @@ class UnityCatalogConnection:
     """The start time ingestion uses: the supplied ``start_time``, or the creation time when it was
     omitted. Always populated."""
 
+    ingest_historical_data: Optional[bool] = None
+    """Whether to ingest retained history, supported by ``box_audit_logs`` and
+    ``crowdstrike_event_stream``. New datasources default to false and start at first ingestion;
+    true backfills retained events. Existing datasources without a stored choice keep the
+    connector's default. Cannot be changed after creation."""
+
     start_time: Optional[Timestamp] = None
     """Earliest source event time to ingest. Leave unset to start at creation time, with no history
     backfilled. Rejected if in the future, beyond the connector's history window, or for a connector
@@ -3325,6 +3478,8 @@ class UnityCatalogConnection:
             body["connector"] = self.connector
         if self.effective_start_time is not None:
             body["effective_start_time"] = self.effective_start_time.ToJsonString()
+        if self.ingest_historical_data is not None:
+            body["ingest_historical_data"] = self.ingest_historical_data
         if self.start_time is not None:
             body["start_time"] = self.start_time.ToJsonString()
         return body
@@ -3340,6 +3495,8 @@ class UnityCatalogConnection:
             body["connector"] = self.connector
         if self.effective_start_time is not None:
             body["effective_start_time"] = self.effective_start_time
+        if self.ingest_historical_data is not None:
+            body["ingest_historical_data"] = self.ingest_historical_data
         if self.start_time is not None:
             body["start_time"] = self.start_time
         return body
@@ -3352,6 +3509,7 @@ class UnityCatalogConnection:
             connection_name=d.get("connection_name", None),
             connector=d.get("connector", None),
             effective_start_time=_timestamp(d, "effective_start_time"),
+            ingest_historical_data=d.get("ingest_historical_data", None),
             start_time=_timestamp(d, "start_time"),
         )
 

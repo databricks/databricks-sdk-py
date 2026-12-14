@@ -1095,15 +1095,15 @@ class PartitionValue:
 
     op: Optional[PartitionValueOp] = None
     """The operator to apply for the value. **EQUAL** matches the partition value exactly; **LIKE**
-    matches it against a SQL ``LIKE`` pattern."""
+    matches it against a SQL ``LIKE`` pattern; **IN** matches any of ``in_values``."""
 
     recipient_property_key: Optional[str] = None
     """The key of a Delta Sharing recipient's property. For example "databricks-account-id". When this
-    field is set, field ``value`` can not be set."""
+    field is set, fields ``value`` and ``in_values`` can not be set."""
 
     value: Optional[str] = None
-    """The value of the partition column. When this value is not set, it means ``null`` value. When
-    this field is set, field ``recipient_property_key`` can not be set."""
+    """The value of the partition column. For **EQUAL** and **LIKE**, an unset value means ``null``.
+    When this field is set, fields ``recipient_property_key`` and ``in_values`` can not be set."""
 
     def as_dict(self) -> dict:
         """Serializes the PartitionValue into a dictionary suitable for use as a JSON request body."""

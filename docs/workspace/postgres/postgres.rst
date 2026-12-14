@@ -977,3 +977,22 @@
 
         :returns: :class:`Operation`
         
+
+    .. py:method:: update_synced_table(name: str, synced_table: SyncedTable, update_mask: FieldMask) -> UpdateSyncedTableOperation
+
+        Update a Synced Table.
+
+        :param name: str
+          The full resource name of the synced table, where (catalog, schema, table) are the Unity Catalog
+          names of the synced table.
+
+          Format: "synced_tables/{catalog}.{schema}.{table}".
+
+          For the corresponding source table in Unity Catalog, look for the "source_table_full_name"
+          attribute.
+        :param synced_table: :class:`SyncedTable`
+        :param update_mask: FieldMask
+          The list of fields to update. Updatable paths include spec.accelerated_sync and *.
+
+        :returns: :class:`Operation`
+        

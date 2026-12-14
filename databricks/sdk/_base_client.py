@@ -351,6 +351,8 @@ class _BaseClient:
         files=None,
         data=None,
         auth: Callable[[requests.PreparedRequest], requests.PreparedRequest] = None,
+        timeout=None,
+        allow_redirects: bool = True,
     ):
         json_data = None
         if body is not None and data is None and files is None:
@@ -366,7 +368,8 @@ class _BaseClient:
             data=json_data if json_data is not None else data,
             auth=auth,
             stream=raw,
-            timeout=self._http_timeout_seconds,
+            timeout=timeout if timeout is not None else self._http_timeout_seconds,
+            allow_redirects=allow_redirects,
         )
         self._record_request_log(response, raw=raw, raw_request=data is not None or files is not None)
         error = self._error_parser.get_api_error(response)

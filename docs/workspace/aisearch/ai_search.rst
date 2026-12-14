@@ -215,7 +215,8 @@
         :param update_mask: FieldMask
           Comma-separated list of ``Endpoint`` fields to update. The updatable fields are
           ``budget_policy_id``, ``usage_policy_id``, ``custom_tags``, ``replica_count``, and ``target_qps``.
-          The server rejects nested paths and unknown fields.
+          ``target_qps`` cannot be updated together with ``replica_count`` or with ``throughput_info`` that
+          requests replicas. The server rejects nested paths and unknown fields.
 
         :returns: :class:`Endpoint`
         

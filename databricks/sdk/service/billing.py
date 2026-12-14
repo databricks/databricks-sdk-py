@@ -102,8 +102,9 @@ class AlertConfiguration:
     1,000,000,000."""
 
     quantity_type: Optional[AlertConfigurationQuantityType] = None
-    """The way to calculate cost for this budget alert. This is what ``quantity_threshold`` is measured
-    in."""
+    """The unit ``quantity_threshold`` is measured in. ``LIST_PRICE_DOLLARS_USD`` means US dollars, for
+    budgets of any ``pricing_basis``: the budget's ``pricing_basis`` determines whether spend is
+    calculated at list or contract prices."""
 
     scope_type: Optional[AlertConfigurationScopeType] = None
     """How the alert threshold is evaluated. Determines whether spend is tracked in aggregate or per
@@ -787,8 +788,9 @@ class CreateBudgetConfigurationBudgetAlertConfigurations:
     1,000,000,000."""
 
     quantity_type: Optional[AlertConfigurationQuantityType] = None
-    """The way to calculate cost for this budget alert. This is what ``quantity_threshold`` is measured
-    in."""
+    """The unit ``quantity_threshold`` is measured in. ``LIST_PRICE_DOLLARS_USD`` means US dollars, for
+    budgets of any ``pricing_basis``: the budget's ``pricing_basis`` determines whether spend is
+    calculated at list or contract prices."""
 
     scope_type: Optional[AlertConfigurationScopeType] = None
     """How the alert threshold is evaluated. Determines whether spend is tracked in aggregate or per
