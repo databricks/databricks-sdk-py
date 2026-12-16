@@ -18,7 +18,7 @@
       to establish a secure connection to receive the shared data. This sharing mode is called **open
       sharing**.
 
-    .. py:method:: create(name: str, authentication_type: AuthenticationType [, comment: Optional[str], data_recipient_global_metastore_id: Optional[str], expiration_time: Optional[int], id: Optional[str], ip_access_list: Optional[IpAccessList], owner: Optional[str], properties_kvpairs: Optional[SecurablePropertiesKvPairs], sharing_code: Optional[str]]) -> RecipientInfo
+    .. py:method:: create(name: str, authentication_type: AuthenticationType [, allowed_acceptance_types: Optional[List[AuthenticationType]], allowed_data_recipient_global_metastore_ids: Optional[List[str]], comment: Optional[str], data_recipient_global_metastore_id: Optional[str], email: Optional[str], expiration_time: Optional[int], id: Optional[str], ip_access_list: Optional[IpAccessList], owner: Optional[str], properties_kvpairs: Optional[SecurablePropertiesKvPairs], secure_connect_enablement: Optional[SecureConnectEnablementEnum], sharing_code: Optional[str]]) -> RecipientInfo
 
 
         Usage:
@@ -44,12 +44,24 @@
         :param authentication_type: :class:`AuthenticationType`
           Authentication type that the recipient uses to access shared data. The type is set when the
           recipient is created and cannot be changed afterwards.
+        :param allowed_acceptance_types: List[:class:`AuthenticationType`] (optional)
+          Authentication types the invitee may choose from when activating. Each value must be **TOKEN** or
+          **DATABRICKS**. Empty allows both. This field is only present when the **authentication_type** is
+          **EMAIL**.
+        :param allowed_data_recipient_global_metastore_ids: List[str] (optional)
+          Optional allowlist of the data recipient's global metastore IDs permitted to accept the invite with
+          the DATABRICKS acceptance type. Each ID is of the form **cloud**:**region**:**metastore-uuid**.
+          Empty means any metastore is allowed. It has no effect when **allowed_acceptance_types** doesn't
+          allow **DATABRICKS**. This field is only present when the **authentication_type** is **EMAIL**.
         :param comment: str (optional)
           Description about the recipient.
         :param data_recipient_global_metastore_id: str (optional)
           The global Unity Catalog metastore id provided by the data recipient. This field is only present
           when the **authentication_type** is **DATABRICKS**. The identifier is of format
           **cloud**:**region**:**metastore-uuid**.
+        :param email: str (optional)
+          The invited email address. Required when the **authentication_type** is **EMAIL**, and only present
+          for those recipients.
         :param expiration_time: int (optional)
           Expiration timestamp of the token, in epoch milliseconds.
         :param id: str (optional)
@@ -66,6 +78,14 @@
           Recipient properties as map of string key-value pairs. When provided in update request, the
           specified properties will override the existing properties. To add and remove properties, one would
           need to perform a read-modify-write.
+        :param secure_connect_enablement: :class:`SecureConnectEnablementEnum` (optional)
+          The recipient-level SecureConnect setting. Share-level settings can override it. If unset at
+          creation and the metastore's ``delta_sharing_secure_connect_enablement`` is
+          ``NEW_RECIPIENTS_ENABLED``, it is set to ``ENABLED``; otherwise it stays unset, which means
+          disabled. Clean room recipients are created without it and follow the metastore's
+          ``clean_room_secure_connect_enablement``; setting ``ENABLED`` later opts a clean room recipient in,
+          but ``DISABLED`` does not opt it out. Has no effect, and is returned unset, for accounts where this
+          setting is not supported.
         :param sharing_code: str (optional)
           The one-time sharing code provided by the data recipient. This field is only present when the
           **authentication_type** is **DATABRICKS**.
@@ -115,7 +135,7 @@
         :returns: :class:`RecipientInfo`
         
 
-    .. py:method:: list( [, data_recipient_global_metastore_id: Optional[str], max_results: Optional[int], page_token: Optional[str]]) -> Iterator[RecipientInfo]
+    .. py:method:: list( [, data_recipient_global_metastore_id: Optional[str], max_results: Optional[int], page_token: Optional[str], parent_recipient_name: Optional[str]]) -> Iterator[RecipientInfo]
 
 
         Usage:
@@ -150,6 +170,10 @@
             next_page_token is unset from the response.
         :param page_token: str (optional)
           Opaque pagination token to go to next page based on previous query.
+        :param parent_recipient_name: str (optional)
+          If set, the response is scoped to the child recipients of the named parent recipient. Child
+          recipients are otherwise hidden from the default list response. Only applicable to email recipient
+          parents — non-email recipients have no children to scope to.
 
         :returns: Iterator over :class:`RecipientInfo`
         
@@ -231,7 +255,7 @@
         :returns: :class:`GetRecipientSharePermissionsResponse`
         
 
-    .. py:method:: update(name: str [, comment: Optional[str], expiration_time: Optional[int], id: Optional[str], ip_access_list: Optional[IpAccessList], new_name: Optional[str], owner: Optional[str], properties_kvpairs: Optional[SecurablePropertiesKvPairs]]) -> RecipientInfo
+    .. py:method:: update(name: str [, comment: Optional[str], expiration_time: Optional[int], id: Optional[str], ip_access_list: Optional[IpAccessList], new_name: Optional[str], owner: Optional[str], properties_kvpairs: Optional[SecurablePropertiesKvPairs], secure_connect_enablement: Optional[SecureConnectEnablementEnum]]) -> RecipientInfo
 
 
         Usage:
@@ -277,6 +301,14 @@
           Recipient properties as map of string key-value pairs. When provided in update request, the
           specified properties will override the existing properties. To add and remove properties, one would
           need to perform a read-modify-write.
+        :param secure_connect_enablement: :class:`SecureConnectEnablementEnum` (optional)
+          The recipient-level SecureConnect setting. Share-level settings can override it. If unset at
+          creation and the metastore's ``delta_sharing_secure_connect_enablement`` is
+          ``NEW_RECIPIENTS_ENABLED``, it is set to ``ENABLED``; otherwise it stays unset, which means
+          disabled. Clean room recipients are created without it and follow the metastore's
+          ``clean_room_secure_connect_enablement``; setting ``ENABLED`` later opts a clean room recipient in,
+          but ``DISABLED`` does not opt it out. Has no effect, and is returned unset, for accounts where this
+          setting is not supported.
 
         :returns: :class:`RecipientInfo`
         

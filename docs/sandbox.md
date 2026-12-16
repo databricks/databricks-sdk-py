@@ -72,6 +72,66 @@ process.stdin.close()
 print(process.stdout.read())  # hello from stdin
 ```
 
+### Run a command in a terminal
+
+Some programs behave differently without a terminal: they hold back output
+until they exit, refuse to prompt, or fail with "not a TTY". Pass `pty` to run
+the command in a pseudo-terminal of the given size, from 1 through 500 columns
+and rows:
+
+```python
+from databricks.sdk.mixins.sandbox import PtySize
+
+shell = w.sandbox.execute_command(name, "/bin/bash", pty=PtySize(cols=120, rows=40))
+```
+
+A terminal combines standard output and standard error, so read everything
+from `stdout`, and leave `stderr` at its default. Output uses terminal line
+endings (`\r\n`) and can include color and cursor-control sequences.
+
+Send input with `stdin.write`, ending each command with `\r` as the Enter key
+does. To wait for a command's output when you don't know how it ends, read until
+output stops arriving for a while:
+
+```python
+import time
+
+
+def read_until_quiet(output, idle, timeout):
+    deadline, chunks = time.monotonic() + timeout, []
+    while (left := deadline - time.monotonic()) > 0:
+        try:
+            chunk = output.read1(timeout=min(idle, left))
+        except TimeoutError:
+            break  # no output for `idle` seconds
+        if not chunk:
+            break  # the command exited
+        chunks.append(chunk)
+    return "".join(chunks)
+
+shell.stdin.write("cd /tmp && ls\r")
+print(read_until_quiet(shell.stdout, idle=2, timeout=60))
+```
+
+Send control characters the same way: `"\x03"` is Ctrl-C and `"\x04"` is
+Ctrl-D. A terminal has no end-of-file, so `stdin.close()` raises `ValueError`
+for a command running in a terminal. Write `"\x04"` to end input instead. A
+handle from `connect_command` recognizes a terminal command from its first
+output, so read some output before calling `stdin.close()` on it.
+
+```python
+shell.stdin.write("\x03")    # interrupt the running program
+shell.stdin.write("exit 0\r")
+print(shell.wait())  # 0
+```
+
+To change the terminal size, call `resize()`. The program is notified as it
+would be when a terminal window is resized:
+
+```python
+shell.resize(cols=200, rows=60)
+```
+
 ### Choose where output goes
 
 The SDK keeps each stream's output in memory until you read it, so read

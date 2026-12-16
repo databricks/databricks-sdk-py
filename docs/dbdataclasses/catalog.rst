@@ -179,6 +179,14 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: SYSTEM_CATALOG
       :value: "SYSTEM_CATALOG"
 
+.. py:class:: CleanRoomSecureConnectEnablementEnum
+
+   .. py:attribute:: DISABLED
+      :value: "DISABLED"
+
+   .. py:attribute:: ENABLED
+      :value: "ENABLED"
+
 .. autoclass:: CloudflareApiToken
    :members:
    :undoc-members:
@@ -668,6 +676,14 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: INTERNAL_AND_EXTERNAL
       :value: "INTERNAL_AND_EXTERNAL"
+
+.. py:class:: DeltaSharingSecureConnectEnablementEnum
+
+   .. py:attribute:: NEW_RECIPIENTS_ENABLED
+      :value: "NEW_RECIPIENTS_ENABLED"
+
+   .. py:attribute:: PER_RECIPIENT_ENABLEMENT
+      :value: "PER_RECIPIENT_ENABLEMENT"
 
 .. autoclass:: DenyOptions
    :members:

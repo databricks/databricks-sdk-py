@@ -610,7 +610,7 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: JobPermissionLevel
 
-   Permission level
+   Permission level. ``CAN_EDIT`` is supported only for jobs stored in folders. The Submit Run API does not support ``CAN_EDIT``.
 
    .. py:attribute:: CAN_EDIT
       :value: "CAN_EDIT"

@@ -556,6 +556,367 @@ class CommonConfig:
 
 
 @dataclass
+class ContentLibraryRule:
+    """A rule in the Content Library. List omits ``template``, ``revision`` and ``release_notes``,
+    while GetContentLibraryRule always returns ``template`` and ``revision``."""
+
+    content_resource_id: Optional[str] = None
+    """The immutable UUID identifies the authored rule."""
+
+    display_name: Optional[str] = None
+    """Name shown in the library."""
+
+    mitre_tactics: Optional[List[str]] = None
+    """MITRE ATT&CK tactics. An independent flattened list, not paired with technique IDs; use
+    ``template.mitre`` for the authored groupings."""
+
+    mitre_technique_ids: Optional[List[str]] = None
+    """MITRE ATT&CK technique IDs, such as ``T1078``. They are flattened independently of
+    ``mitre_tactics``."""
+
+    mitre_techniques: Optional[List[str]] = None
+    """Published MITRE ATT&CK technique names. The list is flattened independently from the authored
+    mappings and is not paired by position with ``mitre_technique_ids``. Names can be present
+    without IDs. Empty when the publisher indexed no technique names."""
+
+    name: Optional[str] = None
+    """Resource name. Format: ``content-library/rules/{content_resource_id}``."""
+
+    parser_ids: Optional[List[str]] = None
+    """Parser IDs the rule uses. Flat union of the parser IDs in ``template.table_parameters``."""
+
+    release_notes: Optional[str] = None
+    """Release notes for ``revision``, when the publisher wrote them. Set by GetContentLibraryRule;
+    List omits it."""
+
+    resource: Optional[str] = None
+    """The rule's authored name in the Content Library. A rule created from it may have a different
+    name."""
+
+    revision: Optional[int] = None
+    """The rule's own revision in the Content Library. It goes up only when this rule's published
+    content changes. Set by GetContentLibraryRule; List omits it."""
+
+    rule_type: Optional[ContentLibraryRuleRuleType] = None
+    """How the rule runs: on a schedule or on a stream. List includes this field but omits
+    ``template.streaming``."""
+
+    severity: Optional[str] = None
+    """Free-form severity label. Unset when no severity is provided."""
+
+    template: Optional[ContentLibraryRuleTemplate] = None
+    """Template for creating a rule. List omits it; GetContentLibraryRule always returns it."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ContentLibraryRule into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.content_resource_id is not None:
+            body["content_resource_id"] = self.content_resource_id
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.mitre_tactics:
+            body["mitre_tactics"] = [v for v in self.mitre_tactics]
+        if self.mitre_technique_ids:
+            body["mitre_technique_ids"] = [v for v in self.mitre_technique_ids]
+        if self.mitre_techniques:
+            body["mitre_techniques"] = [v for v in self.mitre_techniques]
+        if self.name is not None:
+            body["name"] = self.name
+        if self.parser_ids:
+            body["parser_ids"] = [v for v in self.parser_ids]
+        if self.release_notes is not None:
+            body["release_notes"] = self.release_notes
+        if self.resource is not None:
+            body["resource"] = self.resource
+        if self.revision is not None:
+            body["revision"] = self.revision
+        if self.rule_type is not None:
+            body["rule_type"] = self.rule_type.value
+        if self.severity is not None:
+            body["severity"] = self.severity
+        if self.template:
+            body["template"] = self.template.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ContentLibraryRule into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.content_resource_id is not None:
+            body["content_resource_id"] = self.content_resource_id
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.mitre_tactics:
+            body["mitre_tactics"] = self.mitre_tactics
+        if self.mitre_technique_ids:
+            body["mitre_technique_ids"] = self.mitre_technique_ids
+        if self.mitre_techniques:
+            body["mitre_techniques"] = self.mitre_techniques
+        if self.name is not None:
+            body["name"] = self.name
+        if self.parser_ids:
+            body["parser_ids"] = self.parser_ids
+        if self.release_notes is not None:
+            body["release_notes"] = self.release_notes
+        if self.resource is not None:
+            body["resource"] = self.resource
+        if self.revision is not None:
+            body["revision"] = self.revision
+        if self.rule_type is not None:
+            body["rule_type"] = self.rule_type
+        if self.severity is not None:
+            body["severity"] = self.severity
+        if self.template:
+            body["template"] = self.template
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ContentLibraryRule:
+        """Deserializes the ContentLibraryRule from a dictionary."""
+        return cls(
+            content_resource_id=d.get("content_resource_id", None),
+            display_name=d.get("display_name", None),
+            mitre_tactics=d.get("mitre_tactics", None),
+            mitre_technique_ids=d.get("mitre_technique_ids", None),
+            mitre_techniques=d.get("mitre_techniques", None),
+            name=d.get("name", None),
+            parser_ids=d.get("parser_ids", None),
+            release_notes=d.get("release_notes", None),
+            resource=d.get("resource", None),
+            revision=d.get("revision", None),
+            rule_type=_enum(d, "rule_type", ContentLibraryRuleRuleType),
+            severity=d.get("severity", None),
+            template=_from_dict(d, "template", ContentLibraryRuleTemplate),
+        )
+
+
+class ContentLibraryRuleRuleType(Enum):
+    """Describes how a Content Library rule runs."""
+
+    SCHEDULED = "SCHEDULED"
+    STREAMING = "STREAMING"
+
+
+@dataclass
+class ContentLibraryRuleTemplate:
+    """Fields for creating a rule from a Content Library rule. The rule name and severity are in
+    ``ContentLibraryRule.resource`` and ``ContentLibraryRule.severity``, respectively. Queries may
+    contain ``{{table.<name>}}`` placeholders."""
+
+    annotations: Optional[Dict[str, str]] = None
+    """Free-form key/value annotations carried from the authored rule."""
+
+    batch: Optional[RuleInputBatch] = None
+    """Scheduled detection (also known as batch detection) input."""
+
+    catalog_name: Optional[str] = None
+    """Default Unity Catalog catalog of the authored rule. When unset, a client can supply it when
+    creating a rule."""
+
+    category: Optional[str] = None
+    """Free-form rule category."""
+
+    deduplication: Optional[RuleDeduplication] = None
+    """Signal deduplication mode."""
+
+    deduplication_time_window: Optional[str] = None
+    """Time window for deduplication, such as ``1h``, ``24h``, ``7d``, or ``automatic``."""
+
+    description: Optional[str] = None
+    """Free-form description."""
+
+    fidelity: Optional[RuleFidelity] = None
+    """Signal quality for this rule."""
+
+    mitre: Optional[List[RuleMitreMapping]] = None
+    """Up to 64 MITRE ATT&CK mappings, as authored. Each mapping groups a tactic with its technique and
+    sub-technique, which the flattened ``mitre_tactics`` and ``mitre_technique_ids`` lists on
+    ``ContentLibraryRule`` do not keep."""
+
+    objective: Optional[str] = None
+    """Long-form description of what this rule detects."""
+
+    output: Optional[RuleOutput] = None
+    """What to record in each signal."""
+
+    references: Optional[List[str]] = None
+    """Ordered reference URLs carried from the authored rule metadata: at most three, of up to 512
+    characters each."""
+
+    runbook: Optional[str] = None
+    """Long-form operational guidance carried from the authored rule metadata, of up to 4096
+    characters. Supports Markdown; analysts and the investigation agent follow it when triaging this
+    rule's alerts."""
+
+    schedule: Optional[RuleSchedule] = None
+    """When the rule executes. Set for scheduled rules. A streaming rule carries only ``enabled``, and
+    an omitted schedule means enabled."""
+
+    schema_name: Optional[str] = None
+    """Default Unity Catalog schema of the authored rule. When unset, a client can supply it when
+    creating a rule."""
+
+    streaming: Optional[RuleInputStreaming] = None
+    """Native streaming rule input: one source table filtered by one stateless row predicate."""
+
+    suppress_until_time: Optional[Timestamp] = None
+    """If set, the authored rule ships muted: its signals do not open new alerts until the given time.
+    A far-future time marks a signal-only or experimental rule. To keep a created rule muted, a
+    client must send this value to CreateRule."""
+
+    table_parameters: Optional[Dict[str, ContentLibraryTableParameter]] = None
+    """Batch-SQL table parameters this rule declares, keyed by placeholder name."""
+
+    timerange: Optional[RuleTimeRange] = None
+    """Time-range configuration for scheduled detections. If unset, the execution time range is
+    extended by a fixed ``15m`` lookback."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ContentLibraryRuleTemplate into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.annotations:
+            body["annotations"] = self.annotations
+        if self.batch:
+            body["batch"] = self.batch.as_dict()
+        if self.catalog_name is not None:
+            body["catalog_name"] = self.catalog_name
+        if self.category is not None:
+            body["category"] = self.category
+        if self.deduplication is not None:
+            body["deduplication"] = self.deduplication.value
+        if self.deduplication_time_window is not None:
+            body["deduplication_time_window"] = self.deduplication_time_window
+        if self.description is not None:
+            body["description"] = self.description
+        if self.fidelity is not None:
+            body["fidelity"] = self.fidelity.value
+        if self.mitre:
+            body["mitre"] = [v.as_dict() for v in self.mitre]
+        if self.objective is not None:
+            body["objective"] = self.objective
+        if self.output:
+            body["output"] = self.output.as_dict()
+        if self.references:
+            body["references"] = [v for v in self.references]
+        if self.runbook is not None:
+            body["runbook"] = self.runbook
+        if self.schedule:
+            body["schedule"] = self.schedule.as_dict()
+        if self.schema_name is not None:
+            body["schema_name"] = self.schema_name
+        if self.streaming:
+            body["streaming"] = self.streaming.as_dict()
+        if self.suppress_until_time is not None:
+            body["suppress_until_time"] = self.suppress_until_time.ToJsonString()
+        if self.table_parameters:
+            body["table_parameters"] = self.table_parameters
+        if self.timerange:
+            body["timerange"] = self.timerange.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ContentLibraryRuleTemplate into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.annotations:
+            body["annotations"] = self.annotations
+        if self.batch:
+            body["batch"] = self.batch
+        if self.catalog_name is not None:
+            body["catalog_name"] = self.catalog_name
+        if self.category is not None:
+            body["category"] = self.category
+        if self.deduplication is not None:
+            body["deduplication"] = self.deduplication
+        if self.deduplication_time_window is not None:
+            body["deduplication_time_window"] = self.deduplication_time_window
+        if self.description is not None:
+            body["description"] = self.description
+        if self.fidelity is not None:
+            body["fidelity"] = self.fidelity
+        if self.mitre:
+            body["mitre"] = self.mitre
+        if self.objective is not None:
+            body["objective"] = self.objective
+        if self.output:
+            body["output"] = self.output
+        if self.references:
+            body["references"] = self.references
+        if self.runbook is not None:
+            body["runbook"] = self.runbook
+        if self.schedule:
+            body["schedule"] = self.schedule
+        if self.schema_name is not None:
+            body["schema_name"] = self.schema_name
+        if self.streaming:
+            body["streaming"] = self.streaming
+        if self.suppress_until_time is not None:
+            body["suppress_until_time"] = self.suppress_until_time
+        if self.table_parameters:
+            body["table_parameters"] = self.table_parameters
+        if self.timerange:
+            body["timerange"] = self.timerange
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ContentLibraryRuleTemplate:
+        """Deserializes the ContentLibraryRuleTemplate from a dictionary."""
+        return cls(
+            annotations=d.get("annotations", None),
+            batch=_from_dict(d, "batch", RuleInputBatch),
+            catalog_name=d.get("catalog_name", None),
+            category=d.get("category", None),
+            deduplication=_enum(d, "deduplication", RuleDeduplication),
+            deduplication_time_window=d.get("deduplication_time_window", None),
+            description=d.get("description", None),
+            fidelity=_enum(d, "fidelity", RuleFidelity),
+            mitre=_repeated_dict(d, "mitre", RuleMitreMapping),
+            objective=d.get("objective", None),
+            output=_from_dict(d, "output", RuleOutput),
+            references=d.get("references", None),
+            runbook=d.get("runbook", None),
+            schedule=_from_dict(d, "schedule", RuleSchedule),
+            schema_name=d.get("schema_name", None),
+            streaming=_from_dict(d, "streaming", RuleInputStreaming),
+            suppress_until_time=_timestamp(d, "suppress_until_time"),
+            table_parameters=d.get("table_parameters", None),
+            timerange=_from_dict(d, "timerange", RuleTimeRange),
+        )
+
+
+@dataclass
+class ContentLibraryTableParameter:
+    """One table placeholder a library rule declares."""
+
+    display_name: Optional[str] = None
+    """Friendly label for the placeholder."""
+
+    parser_ids: Optional[List[str]] = None
+    """Parser IDs whose tables may satisfy this placeholder. Always non-empty."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ContentLibraryTableParameter into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.parser_ids:
+            body["parser_ids"] = [v for v in self.parser_ids]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ContentLibraryTableParameter into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.parser_ids:
+            body["parser_ids"] = self.parser_ids
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ContentLibraryTableParameter:
+        """Deserializes the ContentLibraryTableParameter from a dictionary."""
+        return cls(display_name=d.get("display_name", None), parser_ids=d.get("parser_ids", None))
+
+
+@dataclass
 class ContentPackReference:
     """Reference to the ContentPack (and pack version) a resource was originally installed from."""
 
@@ -1611,6 +1972,43 @@ class ListBuiltinParsersResponse:
         """Deserializes the ListBuiltinParsersResponse from a dictionary."""
         return cls(
             builtin_parsers=_repeated_dict(d, "builtin_parsers", BuiltinParser),
+            next_page_token=d.get("next_page_token", None),
+        )
+
+
+@dataclass
+class ListContentLibraryRulesResponse:
+    """A page of Content Library rules."""
+
+    content_library_rules: Optional[List[ContentLibraryRule]] = None
+    """Contains the rules on this page. List omits ``template``."""
+
+    next_page_token: Optional[str] = None
+    """Cursor for the next page, absent on the final page."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListContentLibraryRulesResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.content_library_rules:
+            body["content_library_rules"] = [v.as_dict() for v in self.content_library_rules]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListContentLibraryRulesResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.content_library_rules:
+            body["content_library_rules"] = self.content_library_rules
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListContentLibraryRulesResponse:
+        """Deserializes the ListContentLibraryRulesResponse from a dictionary."""
+        return cls(
+            content_library_rules=_repeated_dict(d, "content_library_rules", ContentLibraryRule),
             next_page_token=d.get("next_page_token", None),
         )
 
@@ -3814,6 +4212,26 @@ class LakewatchAPI:
         res = self._api.do("GET", f"/api/2.0/lakewatch/{name}", headers=headers)
         return CommonConfig.from_dict(res)
 
+    def get_content_library_rule(self, name: str) -> ContentLibraryRule:
+        """Returns one Content Library rule by name, with every field including ``template``.
+
+        :param name: str
+          Resource name. Format: ``content-library/rules/{content_resource_id}``.
+
+        :returns: :class:`ContentLibraryRule`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/lakewatch/{name}", headers=headers)
+        return ContentLibraryRule.from_dict(res)
+
     def get_datasource(self, name: str) -> Datasource:
         """Returns a single datasource by its resource name.
 
@@ -4013,6 +4431,43 @@ class LakewatchAPI:
             if "builtin_parsers" in json:
                 for v in json["builtin_parsers"]:
                     yield BuiltinParser.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
+
+    def list_content_library_rules(
+        self, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> Iterator[ContentLibraryRule]:
+        """Lists Content Library rules. List omits ``template``; GetContentLibraryRule always returns it. Rules
+        without valid identifiers are omitted.
+
+        :param page_size: int (optional)
+          Maximum number of rules to return. 0 uses the server default, and a value above 1000 is coerced to
+          1000. The server may return fewer.
+        :param page_token: str (optional)
+          Page token from a previous ListContentLibraryRules response.
+
+        :returns: Iterator over :class:`ContentLibraryRule`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do("GET", "/api/2.0/lakewatch/content-library/rules", query=query, headers=headers)
+            if "content_library_rules" in json:
+                for v in json["content_library_rules"]:
+                    yield ContentLibraryRule.from_dict(v)
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]

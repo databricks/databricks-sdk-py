@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Optional
 
+from google.protobuf.duration_pb2 import Duration
 from google.protobuf.timestamp_pb2 import Timestamp
 
 import logging
@@ -17,6 +18,7 @@ from databricks.sdk.service._internal import (
     _from_dict,
     _int64,
     _repeated_dict,
+    _repeated_enum,
     _timestamp,
 )
 from databricks.sdk.common.types.fieldmask import FieldMask
@@ -387,6 +389,11 @@ class Endpoint:
     endpoint_status: Optional[EndpointStatus] = None
     """Current lifecycle state of the endpoint, with an optional message that explains it."""
 
+    guidance: Optional[EndpointGuidance] = None
+    """Guidance for this endpoint: the guidance types that can apply to it and when Target QPS was last
+    changed. Returned by ``GetEndpoint`` and ``UpdateEndpoint`` when endpoint guidance is available
+    in the workspace; unset otherwise."""
+
     id: Optional[str] = None
     """System-generated UUID that uniquely identifies the endpoint."""
 
@@ -441,6 +448,8 @@ class Endpoint:
             body["endpoint_status"] = self.endpoint_status.as_dict()
         if self.endpoint_type is not None:
             body["endpoint_type"] = self.endpoint_type.value
+        if self.guidance:
+            body["guidance"] = self.guidance.as_dict()
         if self.id is not None:
             body["id"] = self.id
         if self.index_count is not None:
@@ -480,6 +489,8 @@ class Endpoint:
             body["endpoint_status"] = self.endpoint_status
         if self.endpoint_type is not None:
             body["endpoint_type"] = self.endpoint_type
+        if self.guidance:
+            body["guidance"] = self.guidance
         if self.id is not None:
             body["id"] = self.id
         if self.index_count is not None:
@@ -513,6 +524,7 @@ class Endpoint:
             effective_budget_policy_id=d.get("effective_budget_policy_id", None),
             endpoint_status=_from_dict(d, "endpoint_status", EndpointStatus),
             endpoint_type=_enum(d, "endpoint_type", EndpointType),
+            guidance=_from_dict(d, "guidance", EndpointGuidance),
             id=d.get("id", None),
             index_count=d.get("index_count", None),
             last_updated_user=d.get("last_updated_user", None),
@@ -523,6 +535,203 @@ class Endpoint:
             throughput_info=_from_dict(d, "throughput_info", EndpointThroughputInfo),
             update_time=_timestamp(d, "update_time"),
             usage_policy_id=d.get("usage_policy_id", None),
+        )
+
+
+@dataclass
+class EndpointGuidance:
+    """Guidance that applies to an AI Search endpoint."""
+
+    applicable_types: Optional[List[GuidanceType]] = None
+    """Guidance types that can apply to this endpoint's type. Empty for Storage Optimized endpoints.
+    When the endpoint's Target QPS can't be read, the Target QPS types (``TARGET_QPS_NOT_SET``,
+    ``RAISE_TARGET_QPS``, ``REDUCE_TARGET_QPS`` and ``NEAR_TARGET_QPS``) are left out."""
+
+    target_qps_update_time: Optional[Timestamp] = None
+    """When Target QPS was last changed. Unset when it has never been changed or the time is not
+    available."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointGuidance into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.applicable_types:
+            body["applicable_types"] = [v.value for v in self.applicable_types]
+        if self.target_qps_update_time is not None:
+            body["target_qps_update_time"] = self.target_qps_update_time.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointGuidance into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.applicable_types:
+            body["applicable_types"] = self.applicable_types
+        if self.target_qps_update_time is not None:
+            body["target_qps_update_time"] = self.target_qps_update_time
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointGuidance:
+        """Deserializes the EndpointGuidance from a dictionary."""
+        return cls(
+            applicable_types=_repeated_enum(d, "applicable_types", GuidanceType),
+            target_qps_update_time=_timestamp(d, "target_qps_update_time"),
+        )
+
+
+@dataclass
+class EndpointMetric:
+    """An endpoint metric, optionally narrowed by labels or a percentile."""
+
+    name: str
+    """Metric name, such as ``IndexRequestCount`` or ``IndexRequestLatency``. An unknown name fails the
+    request with an error that lists the available names. Not every metric is available on every
+    endpoint; requesting one that isn't fails the request."""
+
+    labels: Optional[List[EndpointMetricLabel]] = None
+    """Labels that restrict the metric to matching series and split it by their values. Endpoint-level
+    metrics, such as ``EndpointHealthStatus``, and peak metrics accept no labels."""
+
+    percentile: Optional[float] = None
+    """Percentile, required for the latency metrics ``IndexRequestLatency`` and
+    ``IndexRequestPhaseLatency``. One of 0.5, 0.75, 0.9, 0.95, or 0.99."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetric into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.labels:
+            body["labels"] = [v.as_dict() for v in self.labels]
+        if self.name is not None:
+            body["name"] = self.name
+        if self.percentile is not None:
+            body["percentile"] = self.percentile
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetric into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.labels:
+            body["labels"] = self.labels
+        if self.name is not None:
+            body["name"] = self.name
+        if self.percentile is not None:
+            body["percentile"] = self.percentile
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetric:
+        """Deserializes the EndpointMetric from a dictionary."""
+        return cls(
+            labels=_repeated_dict(d, "labels", EndpointMetricLabel),
+            name=d.get("name", None),
+            percentile=d.get("percentile", None),
+        )
+
+
+@dataclass
+class EndpointMetricLabel:
+    """A label that narrows and splits an endpoint metric."""
+
+    name: str
+    """Label name, such as ``index_name``, ``request_path``, ``query_type`` or ``response_code``.
+    Supported labels depend on the metric."""
+
+    value: str
+    """In a request, an RE2 regular expression the label value must fully match. The label also splits
+    the result by its values, so ``.+`` returns one series per value. ``operation`` and ``reason``
+    accept only ``.+``, ``.*``, or their values joined by ``|``, such as ``UPDATE|DELETE``. In a
+    response, the label value of the series."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetricLabel into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetricLabel into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetricLabel:
+        """Deserializes the EndpointMetricLabel from a dictionary."""
+        return cls(name=d.get("name", None), value=d.get("value", None))
+
+
+@dataclass
+class EndpointMetricPoint:
+    """One data point of an endpoint metric series."""
+
+    sample_time: Optional[Timestamp] = None
+    """Time of the data point."""
+
+    value: Optional[float] = None
+    """Value of the metric at ``sample_time``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetricPoint into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.sample_time is not None:
+            body["sample_time"] = self.sample_time.ToJsonString()
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetricPoint into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.sample_time is not None:
+            body["sample_time"] = self.sample_time
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetricPoint:
+        """Deserializes the EndpointMetricPoint from a dictionary."""
+        return cls(sample_time=_timestamp(d, "sample_time"), value=d.get("value", None))
+
+
+@dataclass
+class EndpointMetricSeries:
+    """One time series of an endpoint metric."""
+
+    metric: Optional[EndpointMetric] = None
+    """The metric this series was computed for, with the label values that identify the series."""
+
+    points: Optional[List[EndpointMetricPoint]] = None
+    """Data points of the series, in time order."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetricSeries into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.metric:
+            body["metric"] = self.metric.as_dict()
+        if self.points:
+            body["points"] = [v.as_dict() for v in self.points]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetricSeries into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.metric:
+            body["metric"] = self.metric
+        if self.points:
+            body["points"] = self.points
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetricSeries:
+        """Deserializes the EndpointMetricSeries from a dictionary."""
+        return cls(
+            metric=_from_dict(d, "metric", EndpointMetric), points=_repeated_dict(d, "points", EndpointMetricPoint)
         )
 
 
@@ -813,6 +1022,20 @@ class FacetResultData:
         return cls(facet_array=d.get("facet_array", None), facet_row_count=d.get("facet_row_count", None))
 
 
+class GuidanceType(Enum):
+    """Type of guidance that can apply to an endpoint."""
+
+    EDUCATION = "EDUCATION"
+    EMBEDDING_BOTTLENECK = "EMBEDDING_BOTTLENECK"
+    EXPENSIVE_QUERY_SHAPE = "EXPENSIVE_QUERY_SHAPE"
+    NEAR_TARGET_QPS = "NEAR_TARGET_QPS"
+    PAT_AUTH = "PAT_AUTH"
+    RAISE_TARGET_QPS = "RAISE_TARGET_QPS"
+    REDUCE_TARGET_QPS = "REDUCE_TARGET_QPS"
+    TARGET_QPS_NOT_SET = "TARGET_QPS_NOT_SET"
+    WORKSPACE_ROUTE_LIMIT = "WORKSPACE_ROUTE_LIMIT"
+
+
 @dataclass
 class Index:
     """An AI Search index — a searchable collection of vectors and metadata hosted on an AI Search
@@ -1098,6 +1321,42 @@ class ListIndexesResponse:
     def from_dict(cls, d: Dict[str, Any]) -> ListIndexesResponse:
         """Deserializes the ListIndexesResponse from a dictionary."""
         return cls(indexes=_repeated_dict(d, "indexes", Index), next_page_token=d.get("next_page_token", None))
+
+
+@dataclass
+class MetricsEndpointResponse:
+    """The metric series read for an AI Search endpoint over the requested time range."""
+
+    next_page_token: Optional[str] = None
+    """A token that can be used to get the next page of results. Empty when there are no more results."""
+
+    series: Optional[List[EndpointMetricSeries]] = None
+    """One series for each requested metric and each combination of label values it was split by."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MetricsEndpointResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.series:
+            body["series"] = [v.as_dict() for v in self.series]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MetricsEndpointResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.series:
+            body["series"] = self.series
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MetricsEndpointResponse:
+        """Deserializes the MetricsEndpointResponse from a dictionary."""
+        return cls(
+            next_page_token=d.get("next_page_token", None), series=_repeated_dict(d, "series", EndpointMetricSeries)
+        )
 
 
 class PipelineType(Enum):
@@ -1704,6 +1963,80 @@ class AiSearchAPI:
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]
+
+    def metrics_endpoint(
+        self,
+        name: str,
+        start_time: Timestamp,
+        metrics: List[EndpointMetric],
+        *,
+        end_time: Optional[Timestamp] = None,
+        granularity: Optional[Duration] = None,
+        page_size: Optional[int] = None,
+        page_token: Optional[str] = None,
+    ) -> Iterator[EndpointMetricSeries]:
+        """Read the metrics of an AI Search endpoint over a time range. A series for an index is returned only if
+        the caller can access that index: series for indexes the caller cannot access or that no longer exist
+        are omitted, and so can series for an index created in the last minute. Series whose ``index_name`` is
+        ``UNKNOWN`` or empty are returned. The request fails if access cannot be determined. Series not split
+        by ``index_name`` cover every index on the endpoint. Series are returned in pages, ordered by metric
+        name, percentile and labels.
+
+        :param name: str
+          Full resource name of the endpoint. Format: ``workspaces/{workspace_id}/endpoints/{endpoint_id}``
+        :param start_time: Timestamp
+          Start of the time range, rounded down to the minute. Must be within the last 169 hours.
+        :param metrics: List[:class:`EndpointMetric`]
+          Metrics to read. Must not be empty. Each entry names a metric and optionally narrows it with labels
+          or a percentile.
+        :param end_time: Timestamp (optional)
+          End of the time range, rounded down to the minute. Defaults to the current time. Must be later than
+          ``start_time``.
+        :param granularity: Duration (optional)
+          Requested interval between data points, in whole seconds. Defaults to 60 seconds, which is also the
+          minimum. The server may return a finer or coarser interval, such as one point per hour for peak
+          metrics; read the interval from the returned points.
+        :param page_size: int (optional)
+          Maximum number of series to return in one page. Must not be negative. Defaults to 100; values above
+          1000 are reduced to 1000.
+        :param page_token: str (optional)
+          Page token from a previous response. If not provided, returns the first page. All other request
+          fields except ``page_size`` must match the request that returned the token. Later pages keep the end
+          time of the first page, so a read without ``end_time`` covers one time range across pages.
+
+        :returns: Iterator over :class:`EndpointMetricSeries`
+        """
+
+        body = {}
+        if end_time is not None:
+            body["end_time"] = end_time.ToJsonString()
+        if granularity is not None:
+            body["granularity"] = granularity.ToJsonString()
+        if metrics is not None:
+            body["metrics"] = [v.as_dict() for v in metrics]
+        if page_size is not None:
+            body["page_size"] = page_size
+        if page_token is not None:
+            body["page_token"] = page_token
+        if start_time is not None:
+            body["start_time"] = start_time.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do("POST", f"/api/2.0/ai-search/{name}/metrics", body=body, headers=headers)
+            if "series" in json:
+                for v in json["series"]:
+                    yield EndpointMetricSeries.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            body["page_token"] = json["next_page_token"]
 
     def query_index(
         self,

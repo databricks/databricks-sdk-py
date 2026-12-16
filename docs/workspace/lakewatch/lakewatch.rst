@@ -132,6 +132,16 @@
         :returns: :class:`CommonConfig`
         
 
+    .. py:method:: get_content_library_rule(name: str) -> ContentLibraryRule
+
+        Returns one Content Library rule by name, with every field including ``template``.
+
+        :param name: str
+          Resource name. Format: ``content-library/rules/{content_resource_id}``.
+
+        :returns: :class:`ContentLibraryRule`
+        
+
     .. py:method:: get_datasource(name: str) -> Datasource
 
         Returns a single datasource by its resource name.
@@ -225,6 +235,20 @@
           Page token from a previous ``ListBuiltinParsers`` response, used to fetch the next page of results.
 
         :returns: Iterator over :class:`BuiltinParser`
+        
+
+    .. py:method:: list_content_library_rules( [, page_size: Optional[int], page_token: Optional[str]]) -> Iterator[ContentLibraryRule]
+
+        Lists Content Library rules. List omits ``template``; GetContentLibraryRule always returns it. Rules
+        without valid identifiers are omitted.
+
+        :param page_size: int (optional)
+          Maximum number of rules to return. 0 uses the server default, and a value above 1000 is coerced to
+          1000. The server may return fewer.
+        :param page_token: str (optional)
+          Page token from a previous ListContentLibraryRules response.
+
+        :returns: Iterator over :class:`ContentLibraryRule`
         
 
     .. py:method:: list_datasources(catalog_name: str [, filter: Optional[str], page_size: Optional[int], page_token: Optional[str], schema_name: Optional[str], view: Optional[DatasourceView]]) -> Iterator[Datasource]

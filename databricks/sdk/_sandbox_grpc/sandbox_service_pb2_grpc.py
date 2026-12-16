@@ -55,6 +55,11 @@ class SandboxServiceStub:
                 request_serializer=databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ListCommandsRequest.SerializeToString,
                 response_deserializer=databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ListCommandsResponse.FromString,
                 _registered_method=True)
+        self.ResizeCommand = channel.unary_unary(
+                '/databricks.sandbox.SandboxService/ResizeCommand',
+                request_serializer=databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ResizeCommandRequest.SerializeToString,
+                response_deserializer=databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ResizeCommandResponse.FromString,
+                _registered_method=True)
 
 
 class SandboxServiceServicer:
@@ -89,6 +94,15 @@ class SandboxServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ResizeCommand(self, request, context):
+        """Changes the terminal size of a running PTY command. The kernel delivers SIGWINCH to the
+        program. Resizing a command that has already exited returns OK; a command running in
+        pipe mode (no PTY) or one that hasn't started its process yet returns FAILED_PRECONDITION.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_SandboxServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -111,6 +125,11 @@ def add_SandboxServiceServicer_to_server(servicer, server):
                     servicer.ListCommands,
                     request_deserializer=databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ListCommandsRequest.FromString,
                     response_serializer=databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ListCommandsResponse.SerializeToString,
+            ),
+            'ResizeCommand': grpc.unary_unary_rpc_method_handler(
+                    servicer.ResizeCommand,
+                    request_deserializer=databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ResizeCommandRequest.FromString,
+                    response_serializer=databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ResizeCommandResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -222,6 +241,33 @@ class SandboxService:
             '/databricks.sandbox.SandboxService/ListCommands',
             databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ListCommandsRequest.SerializeToString,
             databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ListCommandsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ResizeCommand(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/databricks.sandbox.SandboxService/ResizeCommand',
+            databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ResizeCommandRequest.SerializeToString,
+            databricks_dot_sdk_dot___sandbox__grpc_dot_sandbox__service__pb2.ResizeCommandResponse.FromString,
             options,
             channel_credentials,
             insecure,

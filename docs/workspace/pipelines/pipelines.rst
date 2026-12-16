@@ -538,7 +538,7 @@
         :returns: :class:`PipelinePermissions`
         
 
-    .. py:method:: start_update(pipeline_id: str [, cause: Optional[StartUpdateCause], development: Optional[bool], full_refresh: Optional[bool], full_refresh_selection: Optional[List[str]], full_refresh_selection_by_path: Optional[List[str]], parameters: Optional[Dict[str, str]], refresh_selection: Optional[List[str]], refresh_selection_by_path: Optional[List[str]], replace_where_overrides: Optional[List[ReplaceWhereOverride]], reset_checkpoint_selection: Optional[List[str]], rewind_spec: Optional[RewindSpec], test_only: Optional[bool], test_options: Optional[PipelineTestOptions], validate_only: Optional[bool]]) -> StartUpdateResponse
+    .. py:method:: start_update(pipeline_id: str [, cause: Optional[StartUpdateCause], development: Optional[bool], full_refresh: Optional[bool], full_refresh_selection: Optional[List[str]], full_refresh_selection_by_path: Optional[List[str]], parameters: Optional[Dict[str, str]], refresh_selection: Optional[List[str]], refresh_selection_by_path: Optional[List[str]], repair_requests: Optional[List[RepairRequest]], replace_where_overrides: Optional[List[ReplaceWhereOverride]], reset_checkpoint_selection: Optional[List[str]], rewind_spec: Optional[RewindSpec], test_only: Optional[bool], test_options: Optional[PipelineTestOptions], validate_only: Optional[bool]]) -> StartUpdateResponse
 
         Starts a new update for the pipeline. If there is already an active update for the pipeline, the
         request will fail and the active update will remain running.
@@ -567,6 +567,13 @@
           will be reset before the refresh.
         :param refresh_selection_by_path: List[str] (optional)
           A list of file paths that identify the tables to update.
+        :param repair_requests: List[:class:`RepairRequest`] (optional)
+          A list of repair requests to fix broken destination tables in a CDC managed ingestion pipeline. Each
+          request specifies a repair action and the tables it applies to. When repair requests are specified,
+          ``full_refresh`` must be false and ``full_refresh_selection`` must be empty. ``refresh_selection``
+          can name tables to refresh or use ``"*"`` to refresh all tables. Other selection fields must be
+          empty. A table listed in both ``refresh_selection`` and ``tables_to_repair`` receives the requested
+          repair.
         :param replace_where_overrides: List[:class:`ReplaceWhereOverride`] (optional)
           A list of predicate overrides for replace_where flows in this update. Only replace_where flows may
           be specified. Flows not listed use their original predicate.

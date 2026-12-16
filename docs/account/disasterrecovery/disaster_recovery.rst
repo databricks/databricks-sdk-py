@@ -163,6 +163,21 @@
         :returns: Iterator over :class:`StableUrl`
         
 
+    .. py:method:: refresh_asset_replication_config(name: str [, validate_only: Optional[bool]]) -> RefreshAssetReplicationConfigResponse
+
+        Adds the asset types that new failover groups get by default and this one doesn't have yet. Types it
+        already has are kept, and opt-in types such as pipelines are not added. New types are copied to the
+        secondary before the group can fail over again. The group must be ACTIVE.
+
+        :param name: str
+          The fully qualified resource name of the failover group to refresh. Format:
+          accounts/{account_id}/failover-groups/{failover_group_id}.
+        :param validate_only: bool (optional)
+          When true, checks the request without applying the change.
+
+        :returns: :class:`RefreshAssetReplicationConfigResponse`
+        
+
     .. py:method:: update_failover_group(name: str, failover_group: FailoverGroup, update_mask: FieldMask [, etag: Optional[str]]) -> FailoverGroup
 
         Update a failover group. Only the fields named in update_mask change. You can turn workspace asset

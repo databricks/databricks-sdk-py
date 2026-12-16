@@ -463,6 +463,49 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: ScheduleAttachment
+   :members:
+   :undoc-members:
+
+.. autoclass:: ScheduleAttachmentDataAttachment
+   :members:
+   :undoc-members:
+
+.. py:class:: ScheduleAttachmentDataAttachmentFileFormat
+
+   The output format of an exported tabular data file. Must be set to a value other than ``FILE_FORMAT_UNSPECIFIED``.
+
+   .. py:attribute:: FILE_FORMAT_CSV
+      :value: "FILE_FORMAT_CSV"
+
+   .. py:attribute:: FILE_FORMAT_EXCEL
+      :value: "FILE_FORMAT_EXCEL"
+
+   .. py:attribute:: FILE_FORMAT_TSV
+      :value: "FILE_FORMAT_TSV"
+
+.. autoclass:: ScheduleAttachmentDataAttachmentWidget
+   :members:
+   :undoc-members:
+
+.. autoclass:: ScheduleAttachmentPageAttachment
+   :members:
+   :undoc-members:
+
+.. py:class:: ScheduleAttachmentPageAttachmentPageSelection
+
+   Determines which dashboard pages are attached to the notification.
+
+   .. py:attribute:: PAGE_SELECTION_ALL
+      :value: "PAGE_SELECTION_ALL"
+
+   .. py:attribute:: PAGE_SELECTION_SUBSET
+      :value: "PAGE_SELECTION_SUBSET"
+
+.. autoclass:: ScheduleFilter
+   :members:
+   :undoc-members:
+
 .. py:class:: SchedulePauseStatus
 
    .. py:attribute:: PAUSED

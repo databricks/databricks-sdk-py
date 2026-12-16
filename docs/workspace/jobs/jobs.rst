@@ -251,9 +251,8 @@
           cost-efficiency for the run. The performance target does not apply to tasks that run on Serverless
           GPU compute.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Starts in a few minutes with predictable completion.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
           - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
             vary.
         :param queue: :class:`QueueSettings` (optional)
@@ -758,9 +757,8 @@
           performance or cost-efficiency for the run. This field overrides the performance target defined on
           the job level.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Starts in a few minutes with predictable completion.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
           - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
             vary.
         :param pipeline_params: :class:`PipelineParams` (optional)
@@ -985,9 +983,8 @@
           performance or cost-efficiency for the run. This field overrides the performance target defined on
           the job level.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Starts in a few minutes with predictable completion.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
           - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
             vary.
         :param pipeline_params: :class:`PipelineParams` (optional)
@@ -1145,9 +1142,8 @@
           performance or cost-efficiency for the run. The performance target does not apply to tasks that run
           on Serverless GPU compute.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Starts in a few minutes with predictable completion.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
           - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
             vary.
         :param queue: :class:`QueueSettings` (optional)

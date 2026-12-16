@@ -50,3 +50,4 @@ These APIs are available from WorkspaceClient
    vectorsearch/index
    workspace/index
    workspacefilesv2/index
+   zeroops/index

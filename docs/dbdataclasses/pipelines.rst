@@ -686,7 +686,7 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: PipelinePermissionLevel
 
-   Permission level
+   Permission level. ``CAN_EDIT`` is supported only for pipelines stored in folders.
 
    .. py:attribute:: CAN_EDIT
       :value: "CAN_EDIT"
@@ -818,6 +818,23 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: RepairAction
+
+   Action to be executed for repairing a broken destination table.
+
+   .. py:attribute:: RECONCILE_COMPLETE_SNAPSHOT
+      :value: "RECONCILE_COMPLETE_SNAPSHOT"
+
+   .. py:attribute:: RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR
+      :value: "RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR"
+
+   .. py:attribute:: REPOSITION_CURSOR
+      :value: "REPOSITION_CURSOR"
+
+.. autoclass:: RepairRequest
+   :members:
+   :undoc-members:
+
 .. autoclass:: ReplaceWhereOverride
    :members:
    :undoc-members:
@@ -825,6 +842,17 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: ReportSpec
    :members:
    :undoc-members:
+
+.. autoclass:: RepositionCursorParams
+   :members:
+   :undoc-members:
+
+.. py:class:: RepositionCursorParamsRepositionCursorStrategy
+
+   Strategy for choosing the new CDC cursor position.
+
+   .. py:attribute:: LATEST_AVAILABLE
+      :value: "LATEST_AVAILABLE"
 
 .. autoclass:: RestartWindow
    :members:

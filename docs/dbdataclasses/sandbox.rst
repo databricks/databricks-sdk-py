@@ -49,6 +49,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: IdentitySpec
+   :members:
+   :undoc-members:
+
 .. autoclass:: ListCommandsResponse
    :members:
    :undoc-members:
