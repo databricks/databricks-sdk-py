@@ -110,7 +110,7 @@
         :returns: :class:`DownloadFileResponse`
         
 
-    .. py:method:: execute_command(name: str, cmd: str [, args: Optional[list[str]], envs: Optional[Dict[str, str]], text: bool = True, stdout: StreamMode = StreamMode.PIPE, stderr: StreamMode = StreamMode.PIPE]) -> CommandProcess
+    .. py:method:: execute_command(name: str, cmd: str [, args: Optional[list[str]], envs: Optional[Dict[str, str]], text: bool = True, stdout: StreamMode = StreamMode.PIPE, stderr: StreamMode = StreamMode.PIPE, pty: Optional[PtySize]]) -> CommandProcess
 
         Start ``cmd`` in sandbox ``name`` and return a :class:`CommandProcess`
         handle for its output, input, and exit code.
@@ -119,6 +119,13 @@
         shell. With ``text=True`` (the default) output is decoded as UTF-8 into
         ``str``; pass ``text=False`` for ``bytes``. ``stdout`` and ``stderr``
         choose where each stream goes (see :class:`StreamMode`).
+
+        Pass ``pty`` to run the command in a pseudo-terminal of that size, for
+        programs that need a terminal to prompt or to write output as it is
+        produced. A terminal combines the command's output on :attr:`stdout`,
+        with terminal line endings (``\r\n``), so ``stderr`` must be left at
+        its default. Send input, including control characters such as
+        ``"\x03"`` (Ctrl-C), with ``stdin.write``.
 
         The start is not retried, so the command never runs twice.
         

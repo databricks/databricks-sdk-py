@@ -116,6 +116,40 @@
         :returns: Iterator over :class:`Index`
         
 
+    .. py:method:: metrics_endpoint(name: str, start_time: Timestamp, metrics: List[EndpointMetric] [, end_time: Optional[Timestamp], granularity: Optional[Duration], page_size: Optional[int], page_token: Optional[str]]) -> Iterator[EndpointMetricSeries]
+
+        Read the metrics of an AI Search endpoint over a time range. A series for an index is returned only if
+        the caller can access that index: series for indexes the caller cannot access or that no longer exist
+        are omitted, and so can series for an index created in the last minute. Series whose ``index_name`` is
+        ``UNKNOWN`` or empty are returned. The request fails if access cannot be determined. Series not split
+        by ``index_name`` cover every index on the endpoint. Series are returned in pages, ordered by metric
+        name, percentile and labels.
+
+        :param name: str
+          Full resource name of the endpoint. Format: ``workspaces/{workspace_id}/endpoints/{endpoint_id}``
+        :param start_time: Timestamp
+          Start of the time range, rounded down to the minute. Must be within the last 169 hours.
+        :param metrics: List[:class:`EndpointMetric`]
+          Metrics to read. Must not be empty. Each entry names a metric and optionally narrows it with labels
+          or a percentile.
+        :param end_time: Timestamp (optional)
+          End of the time range, rounded down to the minute. Defaults to the current time. Must be later than
+          ``start_time``.
+        :param granularity: Duration (optional)
+          Requested interval between data points, in whole seconds. Defaults to 60 seconds, which is also the
+          minimum. The server may return a finer or coarser interval, such as one point per hour for peak
+          metrics; read the interval from the returned points.
+        :param page_size: int (optional)
+          Maximum number of series to return in one page. Must not be negative. Defaults to 100; values above
+          1000 are reduced to 1000.
+        :param page_token: str (optional)
+          Page token from a previous response. If not provided, returns the first page. All other request
+          fields except ``page_size`` must match the request that returned the token. Later pages keep the end
+          time of the first page, so a read without ``end_time`` covers one time range across pages.
+
+        :returns: Iterator over :class:`EndpointMetricSeries`
+        
+
     .. py:method:: query_index(name: str, columns: List[str] [, columns_to_rerank: Optional[List[str]], facets: Optional[List[str]], filters_json: Optional[str], max_results: Optional[int], query_columns: Optional[List[str]], query_text: Optional[str], query_type: Optional[str], query_vector: Optional[List[float]], reranker: Optional[RerankerConfig], score_threshold: Optional[float], sort_columns: Optional[List[str]]]) -> QueryIndexResponse
 
         Query (search) an AI Search index. Read-only, so a read-scoped token may invoke it.

@@ -25,6 +25,9 @@ logger = logging.getLogger("databricks.sdk")
 # HTTP methods that are not safe to retry by default in the Databricks REST API.
 _NON_IDEMPOTENT_HTTP_METHODS = frozenset({"POST"})
 
+# Request timeout when Config.http_timeout_seconds is unset.
+_DEFAULT_HTTP_TIMEOUT_SECONDS = 60
+
 
 def _json_default(o: Any) -> Any:
     """``json.dumps`` ``default`` hook coercing SDK values into their wire form.
@@ -130,8 +133,7 @@ class _BaseClient:
             self._session.mount("http://", http_adapter)
         self._session.mount("https://", http_adapter)
 
-        # Default to 60 seconds
-        self._http_timeout_seconds = http_timeout_seconds or 60
+        self._http_timeout_seconds = http_timeout_seconds or _DEFAULT_HTTP_TIMEOUT_SECONDS
 
         self._error_parser = _Parser(
             extra_error_customizers=extra_error_customizers,

@@ -51,6 +51,7 @@ from typing import (
 )
 from urllib.parse import quote, unquote_to_bytes, urlsplit
 
+from databricks.sdk._base_client import _DEFAULT_HTTP_TIMEOUT_SECONDS
 from databricks.sdk.mixins._grpc_transport import (
     _DEFAULT_MAX_ATTEMPTS,
     _DEFAULT_RETRY_INTERVAL_SECONDS,
@@ -98,6 +99,17 @@ class StreamMode(Enum):
 
     STDOUT = "STDOUT"
     """Only settable for stderr; sends both stderr and stdout to stdout."""
+
+
+class PtySize(NamedTuple):
+    """Terminal size, in character cells, for a command run in a pseudo-terminal.
+
+    Starting a command accepts values from 1 through 500;
+    :meth:`CommandProcess.resize` accepts values from 1 through 65535.
+    """
+
+    cols: int
+    rows: int
 
 
 class CommandOutput:
@@ -228,9 +240,16 @@ class CommandStdin:
     the end (for example ``cat``) keeps running until stdin is closed. Once the
     command exits, stdin is closed and :meth:`write` raises ``ValueError``.
     :meth:`write` blocks while earlier input is still waiting to be sent.
+
+    A command running in a pseudo-terminal has no end-of-file: :meth:`close`
+    raises ``ValueError`` for it while it runs. Write ``"\\x04"`` (Ctrl-D) to end
+    input the way a terminal does. A handle from
+    :meth:`SandboxExt.connect_command` learns that the command runs in a
+    pseudo-terminal from its first output, so call :meth:`close` on it only
+    after reading output.
     """
 
-    def __init__(self, sandbox: "SandboxExt", name: str, command_id: str):
+    def __init__(self, sandbox: "SandboxExt", name: str, command_id: str, *, pty: bool = False):
         self._sandbox = sandbox
         self._name = name
         self._command_id = command_id
@@ -241,6 +260,7 @@ class CommandStdin:
         self._sender: Optional[threading.Thread] = None
         self._error: Optional[BaseException] = None
         self._closed = False
+        self._pty = pty
 
     def write(self, data: Union[str, bytes]) -> None:
         """Send ``data`` to the command's stdin. ``str`` is encoded as UTF-8."""
@@ -257,6 +277,8 @@ class CommandStdin:
         with self._lock:
             if self._closed:
                 return
+            if self._pty:
+                raise ValueError('a PTY command has no end-of-file; write "\\x04" (Ctrl-D) to end input')
             self._closed = True
             self._start_sender()
             self._chunks.put(_EOF)
@@ -284,6 +306,11 @@ class CommandStdin:
             # Unblock a write() waiting on the full queue so it can see the error.
             while not self._chunks.empty():
                 self._chunks.get_nowait()
+
+    def _mark_pty(self) -> None:
+        """Record that the command runs in a PTY, for a handle that learns it from
+        the command's output (one from :meth:`SandboxExt.connect_command`)."""
+        self._pty = True
 
     def _abandon(self) -> None:
         """Close stdin once the command has exited, releasing any open input stream."""
@@ -350,6 +377,7 @@ class CommandProcess:
         text: bool,
         stdout: StreamMode,
         stderr: StreamMode,
+        pty: bool = False,
     ):
         if stdout is StreamMode.STDOUT:
             raise ValueError("StreamMode.STDOUT is only valid for stderr")
@@ -366,7 +394,7 @@ class CommandProcess:
         self._stream_handle: Optional["_StreamHandle"] = None
         self.stdout = CommandOutput(self, text)
         self.stderr = CommandOutput(self, text)
-        self.stdin = CommandStdin(sandbox, name, command_id)
+        self.stdin = CommandStdin(sandbox, name, command_id, pty=pty)
         self._stdout_sink = self.stdout if stdout is StreamMode.PIPE else _DiscardedOutput()
         self._stderr_sink = {
             StreamMode.PIPE: self.stderr,
@@ -409,6 +437,19 @@ class CommandProcess:
         if self._exit_code is None:
             raise RuntimeError(f"command {self._command_id} did not report an exit code; the handle was closed")
         return self._exit_code
+
+    def resize(self, cols: int, rows: int) -> None:
+        """Change the terminal size of a command started with ``pty``.
+
+        The server applies the new size and the program receives ``SIGWINCH``.
+        Resizing a command that has finished is accepted while the server still
+        tracks it, and fails with ``NOT_FOUND`` after that. A command not running
+        in a pseudo-terminal fails with ``FAILED_PRECONDITION``. The call waits
+        at most the config's ``http_timeout_seconds`` (60 seconds if unset) and
+        fails with ``DEADLINE_EXCEEDED`` after that. Errors are raised as
+        ``grpc.RpcError``.
+        """
+        self._sandbox._resize_command(self._name, self._command_id, cols, rows)
 
     def close(self) -> None:
         """Stop receiving the command's output and release the stream and reader
@@ -488,7 +529,9 @@ class CommandProcess:
             stream = event.data.WhichOneof("output")
             if stream == "stderr":
                 self._stderr_sink._append(event.data.stderr)
-            elif stream is not None:
+            elif stream is not None:  # stdout, or pty: a terminal's combined output
+                if stream == "pty":
+                    self.stdin._mark_pty()
                 self._stdout_sink._append(getattr(event.data, stream))
         elif kind == "end":
             self._exit_code = event.end.exit_code
@@ -1126,6 +1169,29 @@ class SandboxExt(SandboxAPI):
         finally:
             channel.close()
 
+    def _resize_command(self, name: str, command_id: str, cols: int, rows: int) -> None:
+        """Resize the PTY of command ``command_id`` in sandbox ``name``.
+
+        Internal: used by :meth:`CommandProcess.resize`. Not retried, so a failure
+        reaches the caller. The call is bounded by the config's
+        ``http_timeout_seconds`` so a server that stops responding cannot block it
+        forever.
+        """
+        from databricks.sdk._sandbox_grpc import sandbox_service_pb2 as _pb  # noqa: FlagLocalImports - lazy; stubs ship only with the optional "sandbox" extra
+        from databricks.sdk._sandbox_grpc import sandbox_service_pb2_grpc as _pb_grpc  # noqa: FlagLocalImports - lazy; stubs ship only with the optional "sandbox" extra
+
+        channel = open_channel(self._api._cfg)
+        try:
+            stub = _pb_grpc.SandboxServiceStub(channel)
+            metadata: _Metadata = ((_SANDBOX_NAME_METADATA, name),)
+            stub.ResizeCommand(
+                _pb.ResizeCommandRequest(command_id=command_id, cols=cols, rows=rows),
+                metadata=metadata,
+                timeout=self._api._cfg.http_timeout_seconds or _DEFAULT_HTTP_TIMEOUT_SECONDS,
+            )
+        finally:
+            channel.close()
+
     def execute_command(
         self,
         name: str,
@@ -1136,6 +1202,7 @@ class SandboxExt(SandboxAPI):
         text: bool = True,
         stdout: StreamMode = StreamMode.PIPE,
         stderr: StreamMode = StreamMode.PIPE,
+        pty: Optional[PtySize] = None,
     ) -> CommandProcess:
         """Start ``cmd`` in sandbox ``name`` and return a :class:`CommandProcess`
         handle for its output, input, and exit code.
@@ -1145,9 +1212,18 @@ class SandboxExt(SandboxAPI):
         ``str``; pass ``text=False`` for ``bytes``. ``stdout`` and ``stderr``
         choose where each stream goes (see :class:`StreamMode`).
 
+        Pass ``pty`` to run the command in a pseudo-terminal of that size, for
+        programs that need a terminal to prompt or to write output as it is
+        produced. A terminal combines the command's output on :attr:`stdout`,
+        with terminal line endings (``\\r\\n``), so ``stderr`` must be left at
+        its default. Send input, including control characters such as
+        ``"\\x03"`` (Ctrl-C), with ``stdin.write``.
+
         The start is not retried, so the command never runs twice.
         """
-        handle = self._open_execute_handle(name, cmd, args, envs)
+        if pty is not None and stderr is not StreamMode.PIPE:
+            raise ValueError("stderr cannot be redirected for a PTY command; a terminal combines stdout and stderr")
+        handle = self._open_execute_handle(name, cmd, args, envs, pty)
         responses = iter(handle)
         first = next(responses, None)
         kind = first.process_event.WhichOneof("event") if first is not None else None
@@ -1155,7 +1231,9 @@ class SandboxExt(SandboxAPI):
             handle.close()
             raise RuntimeError(f"expected a start event for command {cmd!r}, got {kind!r}")
         start = first.process_event.start
-        process = CommandProcess(self, name, start.command_id, text=text, stdout=stdout, stderr=stderr)
+        process = CommandProcess(
+            self, name, start.command_id, text=text, stdout=stdout, stderr=stderr, pty=pty is not None
+        )
         process._pid = start.pid  # synchronous; _consume re-sets the same value from the start event
         process._start(handle, first, responses)
         return process
@@ -1268,12 +1346,15 @@ class SandboxExt(SandboxAPI):
         cmd: str,
         args: Optional[list[str]],
         envs: Optional[Dict[str, str]],
+        pty: Optional[PtySize] = None,
     ) -> _StreamHandle:
         """Open an ExecuteCommand stream for :meth:`execute_command`. The start is
         not retried, so the command never runs twice."""
         from databricks.sdk._sandbox_grpc import sandbox_service_pb2 as _pb  # noqa: FlagLocalImports - lazy; stubs ship only with the optional "sandbox" extra
 
         request = _pb.ExecuteCommandRequest(cmd=cmd, args=list(args or []), envs=dict(envs or {}))
+        if pty is not None:
+            request.pty.CopyFrom(_pb.PtyConfig(cols=pty.cols, rows=pty.rows))
         return self._open_stream_handle(
             name,
             lambda stub, metadata: stub.ExecuteCommand(request, metadata=metadata),

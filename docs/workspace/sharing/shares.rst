@@ -83,6 +83,39 @@
         :returns: :class:`ShareInfo`
         
 
+    .. py:method:: list_asset_global_distribution_statuses(share_name: str, cloud: str, region: str [, page_size: Optional[int], page_token: Optional[str]]) -> ListAssetGlobalDistributionStatusesResponse
+
+        Lists the global distribution status of every asset in a share for one region. Requires the same
+        privileges as GetShare.
+
+        :param share_name: str
+          Name of the share.
+        :param cloud: str
+          Cloud of the global distribution region: one of "aws", "azure", or "gcp". Case-insensitive.
+        :param region: str
+          Cloud region the share is distributed to, for example "us-west-2". Case-insensitive.
+        :param page_size: int (optional)
+          Maximum number of statuses to return, at most 100. If unset or 0, the server uses 100.
+        :param page_token: str (optional)
+          Token from a previous response's next_page_token, used to fetch the next page.
+
+        :returns: :class:`ListAssetGlobalDistributionStatusesResponse`
+        
+
+    .. py:method:: list_share_global_distribution_regions(share_name: str [, page_size: Optional[int], page_token: Optional[str]]) -> ListShareGlobalDistributionRegionsResponse
+
+        Lists the regions a share is distributed to. Requires the same privileges as GetShare.
+
+        :param share_name: str
+          Name of the share.
+        :param page_size: int (optional)
+          Maximum number of regions to return, at most 100. If unset or 0, the server uses 100.
+        :param page_token: str (optional)
+          Token from a previous response's next_page_token, used to fetch the next page.
+
+        :returns: :class:`ListShareGlobalDistributionRegionsResponse`
+        
+
     .. py:method:: list_shares( [, max_results: Optional[int], page_token: Optional[str]]) -> Iterator[ShareInfo]
 
 
@@ -116,6 +149,17 @@
           Opaque pagination token to go to next page based on previous query.
 
         :returns: Iterator over :class:`ShareInfo`
+        
+
+    .. py:method:: refresh_global_distribution(name: str) -> RefreshShareGlobalDistributionResponse
+
+        Starts an on-demand Global Distribution refresh for a share. Returns once the refresh is accepted,
+        without waiting for it to finish.
+
+        :param name: str
+          The resource name of the share, in the format shares/{share_name}.
+
+        :returns: :class:`RefreshShareGlobalDistributionResponse`
         
 
     .. py:method:: share_permissions(name: str [, max_results: Optional[int], page_token: Optional[str]]) -> GetSharePermissionsResponse

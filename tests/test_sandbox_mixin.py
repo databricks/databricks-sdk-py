@@ -6,6 +6,7 @@ import socket
 import socketserver
 import sys
 import threading
+import types
 
 import grpc
 import pytest
@@ -18,6 +19,7 @@ from databricks.sdk.mixins import sandbox as sandbox_mod
 from databricks.sdk.mixins.sandbox import (
     _CHUNKED,
     Forward,
+    PtySize,
     SandboxExt,
     StreamMode,
     _client_uid,
@@ -33,8 +35,8 @@ from databricks.sdk.mixins.sandbox import (
 
 
 class _FakeApiClient:
-    def __init__(self):
-        self._cfg = object()
+    def __init__(self, http_timeout_seconds=None):
+        self._cfg = types.SimpleNamespace(http_timeout_seconds=http_timeout_seconds)
 
 
 class _FakeChannel:
@@ -133,6 +135,7 @@ def _install_stub(
     input_gate=None,
     input_fails_fast=False,
     on_channel_close=None,
+    resize_error=None,
 ):
     """Fake the channel and stub; return a dict capturing the requests sent.
 
@@ -141,7 +144,7 @@ def _install_stub(
     makes StreamInput wait on it before reading. ``on_channel_close``, if set, is
     called when any channel is closed - used to model a gRPC read that unblocks
     when the channel is torn down."""
-    captured = {"channels": [], "attach_requests": [], "input_calls": 0}
+    captured = {"channels": [], "attach_requests": [], "input_calls": 0, "resize_calls": []}
 
     def new_channel(cfg):
         channel = _FakeChannel(on_channel_close)
@@ -170,6 +173,12 @@ def _install_stub(
             if input_error is not None:
                 raise input_error
             return pb.StreamInputResponse()
+
+        def ResizeCommand(self, request, metadata=None, timeout=None):
+            captured["resize_calls"].append((request, metadata, timeout))
+            if resize_error is not None:
+                raise resize_error
+            return pb.ResizeCommandResponse()
 
     monkeypatch.setattr(sandbox_mod, "open_channel", new_channel)
     monkeypatch.setattr(pb_grpc, "SandboxServiceStub", _FakeStub)
@@ -268,6 +277,171 @@ def test_execute_command_requires_a_start_event(monkeypatch):
 
     with pytest.raises(RuntimeError, match="expected a start event"):
         SandboxExt(_FakeApiClient()).execute_command("s", "cmd")
+
+
+@pytest.mark.parametrize(
+    "pty, expected_request",
+    [
+        (None, pb.ExecuteCommandRequest(cmd="/bin/bash")),
+        (
+            PtySize(cols=120, rows=40),
+            pb.ExecuteCommandRequest(cmd="/bin/bash", pty=pb.PtyConfig(cols=120, rows=40)),
+        ),
+    ],
+    ids=["without_pty", "with_pty"],
+)
+def test_execute_command_sends_the_pty_size(monkeypatch, pty, expected_request):
+    captured = _install_stub(monkeypatch, execute=[_start(), _response(2, end=pb.EndEvent(exit_code=0))])
+
+    SandboxExt(_FakeApiClient()).execute_command("sandboxes/s1", "/bin/bash", pty=pty).wait()
+
+    assert captured["execute_request"] == expected_request
+
+
+@pytest.mark.parametrize(
+    "chunks, expected",
+    [
+        ([b"a\r\nb"], ("a\r\nb", "")),
+        ([b"caf\xc3", b"\xa9"], ("café", "")),
+    ],
+    ids=["terminal_line_endings", "character_split_across_events"],
+)
+def test_pty_output_is_read_from_stdout(monkeypatch, chunks, expected):
+    events = [_response(i + 2, data=pb.DataEvent(pty=chunk)) for i, chunk in enumerate(chunks)]
+    _install_stub(
+        monkeypatch,
+        execute=[_start(), *events, _response(len(chunks) + 2, end=pb.EndEvent(exit_code=0))],
+    )
+
+    process = SandboxExt(_FakeApiClient()).execute_command("sandboxes/s1", "/bin/bash", pty=PtySize(80, 24))
+
+    assert (process.stdout.read(), process.stderr.read()) == expected
+
+
+@pytest.mark.parametrize("stderr", [StreamMode.DEVNULL, StreamMode.STDOUT])
+def test_execute_command_with_pty_rejects_a_stderr_mode(monkeypatch, stderr):
+    captured = _install_stub(monkeypatch, execute=[_start()])
+
+    with pytest.raises(ValueError, match="stderr"):
+        SandboxExt(_FakeApiClient()).execute_command("sandboxes/s1", "/bin/bash", pty=PtySize(80, 24), stderr=stderr)
+
+    assert "execute_request" not in captured
+
+
+def test_stdin_close_raises_for_a_pty_command(monkeypatch):
+    exit_now = threading.Event()
+    captured = _install_stub(monkeypatch, execute=[_start(), exit_now.wait, _response(2, end=pb.EndEvent(exit_code=0))])
+    process = SandboxExt(_FakeApiClient()).execute_command("sandboxes/s1", "/bin/bash", pty=PtySize(80, 24))
+
+    with pytest.raises(ValueError, match=r"\\x04"):
+        process.stdin.close()
+    process.stdin.write("exit\r")  # stdin stays usable after the refusal
+    exit_now.set()
+
+    assert process.wait() == 0
+    process.stdin._sender.join(timeout=5)  # the fake StreamInput finishes once exit releases stdin
+    # The input stream closes only when the command exits, after the refused close().
+    requests = captured["input_requests"]
+    assert [r.WhichOneof("event") for r in requests] == ["start", "data", "close"]
+    assert requests[1].data.data == b"exit\r"
+
+
+def test_stdin_close_is_a_no_op_after_a_pty_command_exits(monkeypatch):
+    _install_stub(monkeypatch, execute=[_start(), _response(2, end=pb.EndEvent(exit_code=0))])
+    process = SandboxExt(_FakeApiClient()).execute_command("sandboxes/s1", "/bin/bash", pty=PtySize(80, 24))
+
+    assert process.wait() == 0
+    process.stdin.close()
+
+
+def test_connected_handle_refuses_stdin_close_once_pty_output_arrives(monkeypatch):
+    exit_now = threading.Event()
+    _install_stub(
+        monkeypatch,
+        attach=[
+            _attach_response(1, start=pb.StartEvent(pid=9, command_id="cmd-1")),
+            _attach_response(2, data=pb.DataEvent(pty=b"$ ")),
+            exit_now.wait,
+            _attach_response(3, end=pb.EndEvent(exit_code=0)),
+        ],
+    )
+    process = SandboxExt(_FakeApiClient()).connect_command("sandboxes/s1", "cmd-1")
+
+    assert process.stdout.read1(timeout=5) == "$ "
+    with pytest.raises(ValueError, match=r"\\x04"):
+        process.stdin.close()
+    exit_now.set()
+    assert process.wait() == 0
+
+
+def test_connected_handle_closes_stdin_when_closed_before_pty_output(monkeypatch):
+    output_ready = threading.Event()
+    _install_stub(
+        monkeypatch,
+        attach=[
+            _attach_response(1, start=pb.StartEvent(pid=9, command_id="cmd-1")),
+            output_ready.wait,
+            _attach_response(2, data=pb.DataEvent(pty=b"$ ")),
+            _attach_response(3, end=pb.EndEvent(exit_code=0)),
+        ],
+    )
+    process = SandboxExt(_FakeApiClient()).connect_command("sandboxes/s1", "cmd-1")
+
+    # A pipe-mode attach (e.g. `wc -l`) must be able to send end-of-file, so close() cannot refuse
+    # before the handle has seen PTY output; the handle then rejects later input.
+    process.stdin.close()
+    with pytest.raises(ValueError, match="stdin is closed"):
+        process.stdin.write("ls\r")
+    output_ready.set()
+    assert process.wait() == 0
+
+
+@pytest.mark.parametrize(
+    "http_timeout_seconds, expected_timeout",
+    [(None, 60), (7.5, 7.5)],
+    ids=["config_unset", "config_set"],
+)
+def test_resize_sends_the_request_bounded_by_the_http_timeout(monkeypatch, http_timeout_seconds, expected_timeout):
+    exit_now = threading.Event()
+    captured = _install_stub(monkeypatch, execute=[_start(), exit_now.wait, _response(2, end=pb.EndEvent(exit_code=0))])
+    api = SandboxExt(_FakeApiClient(http_timeout_seconds=http_timeout_seconds))
+    process = api.execute_command("sandboxes/s1", "/bin/bash", pty=PtySize(80, 24))
+
+    process.resize(cols=200, rows=60)
+
+    assert captured["resize_calls"] == [
+        (
+            pb.ResizeCommandRequest(command_id="cmd-1", cols=200, rows=60),
+            (("x-databricks-sandbox-name", "sandboxes/s1"),),
+            expected_timeout,
+        )
+    ]
+    assert captured["channels"][-1].closed == 1  # the per-call channel is released
+    exit_now.set()
+    assert process.wait() == 0
+
+
+@pytest.mark.parametrize(
+    "code",
+    [grpc.StatusCode.INVALID_ARGUMENT, grpc.StatusCode.FAILED_PRECONDITION, grpc.StatusCode.DEADLINE_EXCEEDED],
+)
+def test_resize_raises_the_server_error(monkeypatch, code):
+    exit_now = threading.Event()
+    captured = _install_stub(
+        monkeypatch,
+        execute=[_start(), exit_now.wait, _response(2, end=pb.EndEvent(exit_code=0))],
+        resize_error=_RpcError(code),
+    )
+    process = SandboxExt(_FakeApiClient()).execute_command("sandboxes/s1", "/bin/bash", pty=PtySize(80, 24))
+
+    with pytest.raises(grpc.RpcError) as raised:
+        process.resize(0, 24)
+
+    assert raised.value.code() == code
+    assert len(captured["resize_calls"]) == 1  # not retried
+    assert captured["channels"][-1].closed == 1  # the per-call channel is released on failure too
+    exit_now.set()
+    assert process.wait() == 0
 
 
 def test_stdin_sends_writes_then_end_of_file(monkeypatch):
@@ -740,6 +914,10 @@ class _FakeWorkspace(socketserver.ThreadingTCPServer):
 
     def __init__(self):
         self.received = queue.Queue()
+        # When set, an upgraded stream is echoed until its peer closes it, and
+        # ``upgrade_closed`` is set once this side has seen that close.
+        self.echo_until_closed = False
+        self.upgrade_closed = threading.Event()
         super().__init__(("127.0.0.1", 0), _FakeWorkspaceHandler)
 
     @property
@@ -771,6 +949,15 @@ class _FakeWorkspaceHandler(socketserver.StreamRequestHandler):
         if headers.get("upgrade") == "websocket":
             self.wfile.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: upgrade\r\n\r\n")
             self.wfile.flush()
+            if self.server.echo_until_closed:
+                try:
+                    while chunk := self.rfile.read1(4096):
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                except OSError:
+                    pass  # a reset is a close too
+                self.server.upgrade_closed.set()
+                return
             self.wfile.write(self.rfile.read(4))
             return
         self.wfile.write(_WORKSPACE_RESPONSE)
@@ -854,6 +1041,70 @@ def test_relays_upgraded_connections_in_both_directions(forward, workspace):
 
         client.sendall(b"ping")
         assert reader.read(4) == b"ping"
+
+
+def _open_websocket_session(local_port: int):
+    """Upgrade a local connection through the forward and return it with its reader."""
+    client = _connect(local_port)
+    # The relay only serves the loopback authority it listens on, with its port.
+    client.sendall(
+        f"GET /ws HTTP/1.1\r\nHost: 127.0.0.1:{local_port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n".encode()
+    )
+    reader = client.makefile("rb")
+    assert reader.readline().startswith(b"HTTP/1.1 101")
+    while reader.readline() != b"\r\n":
+        pass
+    return client, reader
+
+
+def test_sandbox_forward_carries_a_websocket_session_until_the_forward_closes(workspace):
+    workspace.echo_until_closed = True
+    client = WorkspaceClient(host=workspace.url, credentials_strategy=_bearer_credentials)
+    forward = client.sandbox.forward(f"sandboxes/{_SANDBOX_ID}", 10080)
+    session, reader = _open_websocket_session(forward.local_port)
+    try:
+        request_line, headers, _ = workspace.received.get(timeout=_WAIT_SECONDS)
+        assert request_line == f"GET {_PROXY_PREFIX}/ws HTTP/1.1"
+        assert headers["authorization"] == "Bearer dapi-token"
+
+        for message in (b"first", b"second message"):
+            session.sendall(message)
+            assert reader.read(len(message)) == message
+
+        forward.close()
+
+        # Both ends of the session see it end: the local client and the app.
+        assert reader.read() == b""
+        assert workspace.upgrade_closed.wait(_WAIT_SECONDS)
+    finally:
+        session.close()
+        forward.close()
+
+
+def test_forwarded_websocket_session_releases_the_app_when_the_client_closes(forward, workspace):
+    workspace.echo_until_closed = True
+    session, reader = _open_websocket_session(forward.local_port)
+    session.sendall(b"ping")
+    assert reader.read(4) == b"ping"
+
+    reader.close()
+    session.close()
+
+    assert workspace.upgrade_closed.wait(_WAIT_SECONDS)
+
+
+def test_forwarded_websocket_session_ends_when_the_app_closes(forward, workspace):
+    # The fake app echoes four bytes and then closes its side of the session.
+    session, reader = _open_websocket_session(forward.local_port)
+    with session:
+        session.sendall(b"ping")
+        assert reader.read(4) == b"ping"
+        assert reader.read() == b""
+
+    # The forward keeps serving new connections afterwards.
+    connection = http.client.HTTPConnection("127.0.0.1", forward.local_port, timeout=_WAIT_SECONDS)
+    connection.request("GET", "/after")
+    assert connection.getresponse().status == 201
 
 
 def test_answers_after_the_client_half_closes(forward):

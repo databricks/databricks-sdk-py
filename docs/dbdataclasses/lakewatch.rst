@@ -47,6 +47,28 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: ContentLibraryRule
+   :members:
+   :undoc-members:
+
+.. py:class:: ContentLibraryRuleRuleType
+
+   Describes how a Content Library rule runs.
+
+   .. py:attribute:: SCHEDULED
+      :value: "SCHEDULED"
+
+   .. py:attribute:: STREAMING
+      :value: "STREAMING"
+
+.. autoclass:: ContentLibraryRuleTemplate
+   :members:
+   :undoc-members:
+
+.. autoclass:: ContentLibraryTableParameter
+   :members:
+   :undoc-members:
+
 .. autoclass:: ContentPackReference
    :members:
    :undoc-members:
@@ -136,6 +158,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: ListBuiltinParsersResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: ListContentLibraryRulesResponse
    :members:
    :undoc-members:
 

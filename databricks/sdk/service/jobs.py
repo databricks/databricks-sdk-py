@@ -900,7 +900,8 @@ class BaseRun:
 
     cluster_instance: Optional[ClusterInstance] = None
     """The cluster used for this run. If the run is specified to use a new cluster, this field is set
-    once the Jobs service has requested a cluster for the run."""
+    once the Jobs service has requested a cluster for the run. For serverless runs, cluster and
+    Spark context identifiers are not returned; ``cluster_instance`` may be absent or empty."""
 
     cluster_spec: Optional[ClusterSpec] = None
     """A snapshot of the job’s cluster specification when this run was created."""
@@ -928,9 +929,8 @@ class BaseRun:
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance.
-    - ``STANDARD``: Starts in a few minutes with predictable completion.
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
     - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
       can vary."""
 
@@ -1442,7 +1442,8 @@ class ClusterInstance:
     ``/#setting/sparkui/$cluster_id/driver-logs``. The logs continue to be available after the run
     completes.
     
-    The response won’t include this field if the identifier is not available yet."""
+    The response won’t include this field if the identifier is not available yet. For serverless
+    runs, the cluster identifier is not returned."""
 
     spark_context_id: Optional[str] = None
     """The canonical identifier for the Spark context used by a run. This field is filled in once the
@@ -1450,7 +1451,8 @@ class ClusterInstance:
     ``/#setting/sparkui/$cluster_id/$spark_context_id``. The Spark UI continues to be available
     after the run has completed.
     
-    The response won’t include this field if the identifier is not available yet."""
+    The response won’t include this field if the identifier is not available yet. For serverless
+    runs, the Spark context identifier is not returned."""
 
     def as_dict(self) -> dict:
         """Serializes the ClusterInstance into a dictionary suitable for use as a JSON request body."""
@@ -4466,7 +4468,8 @@ class JobPermission:
 
 
 class JobPermissionLevel(Enum):
-    """Permission level"""
+    """Permission level. ``CAN_EDIT`` is supported only for jobs stored in folders. The Submit Run API
+    does not support ``CAN_EDIT``."""
 
     CAN_EDIT = "CAN_EDIT"
     CAN_MANAGE = "CAN_MANAGE"
@@ -4706,9 +4709,8 @@ class JobSettings:
     or cost-efficiency for the run. The performance target does not apply to tasks that run on
     Serverless GPU compute.
     
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance.
-    - ``STANDARD``: Starts in a few minutes with predictable completion.
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
     - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
       can vary."""
 
@@ -6260,9 +6262,8 @@ class RepairHistoryItem:
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance.
-    - ``STANDARD``: Starts in a few minutes with predictable completion.
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
     - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
       can vary."""
 
@@ -6801,7 +6802,8 @@ class Run:
 
     cluster_instance: Optional[ClusterInstance] = None
     """The cluster used for this run. If the run is specified to use a new cluster, this field is set
-    once the Jobs service has requested a cluster for the run."""
+    once the Jobs service has requested a cluster for the run. For serverless runs, cluster and
+    Spark context identifiers are not returned; ``cluster_instance`` may be absent or empty."""
 
     cluster_spec: Optional[ClusterSpec] = None
     """A snapshot of the job’s cluster specification when this run was created."""
@@ -6829,9 +6831,8 @@ class Run:
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance.
-    - ``STANDARD``: Starts in a few minutes with predictable completion.
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
     - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
       can vary."""
 
@@ -8060,7 +8061,8 @@ class RunTask:
 
     cluster_instance: Optional[ClusterInstance] = None
     """The cluster used for this run. If the run is specified to use a new cluster, this field is set
-    once the Jobs service has requested a cluster for the run."""
+    once the Jobs service has requested a cluster for the run. For serverless runs, cluster and
+    Spark context identifiers are not returned; ``cluster_instance`` may be absent or empty."""
 
     compute: Optional[Compute] = None
     """Task level compute configuration."""
@@ -8103,9 +8105,8 @@ class RunTask:
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance.
-    - ``STANDARD``: Starts in a few minutes with predictable completion.
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
     - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
       can vary."""
 
@@ -12205,9 +12206,8 @@ class JobsAPI:
           cost-efficiency for the run. The performance target does not apply to tasks that run on Serverless
           GPU compute.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Starts in a few minutes with predictable completion.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
           - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
             vary.
         :param queue: :class:`QueueSettings` (optional)
@@ -12770,9 +12770,8 @@ class JobsAPI:
           performance or cost-efficiency for the run. This field overrides the performance target defined on
           the job level.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Starts in a few minutes with predictable completion.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
           - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
             vary.
         :param pipeline_params: :class:`PipelineParams` (optional)
@@ -13033,9 +13032,8 @@ class JobsAPI:
           performance or cost-efficiency for the run. This field overrides the performance target defined on
           the job level.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Starts in a few minutes with predictable completion.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
           - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
             vary.
         :param pipeline_params: :class:`PipelineParams` (optional)
@@ -13278,9 +13276,8 @@ class JobsAPI:
           performance or cost-efficiency for the run. The performance target does not apply to tasks that run
           on Serverless GPU compute.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Starts in a few minutes with predictable completion.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
           - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
             vary.
         :param queue: :class:`QueueSettings` (optional)

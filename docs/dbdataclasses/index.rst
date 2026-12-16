@@ -52,3 +52,4 @@ Dataclasses
    vectorsearch
    workspace
    workspacefilesv2
+   zeroops

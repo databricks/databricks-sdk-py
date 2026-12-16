@@ -397,6 +397,36 @@ class GetMetadataResponse:
 
 
 @dataclass
+class IdentitySpec:
+    """Identity configuration for the sandbox: the credentials/tokens it is provisioned with."""
+
+    api_scopes: Optional[List[str]] = None
+    """API scopes for the sandbox's workspace access token, such as ``sql`` or ``workspace``. Each
+    scope must already be in your token. The sandbox mounts ``/Workspace`` only if the list includes
+    ``workspace``, and ``/Volumes`` only if it includes ``unity-catalog``. Supported only for
+    Lakebox sandboxes. This setting is fixed when the sandbox is created."""
+
+    def as_dict(self) -> dict:
+        """Serializes the IdentitySpec into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.api_scopes:
+            body["api_scopes"] = [v for v in self.api_scopes]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the IdentitySpec into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.api_scopes:
+            body["api_scopes"] = self.api_scopes
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> IdentitySpec:
+        """Deserializes the IdentitySpec from a dictionary."""
+        return cls(api_scopes=d.get("api_scopes", None))
+
+
+@dataclass
 class ListCommandsResponse:
     """Response listing tracked command executions."""
 
@@ -505,28 +535,20 @@ class ListSandboxesResponse:
 class NetworkSpec:
     """Network configuration for the sandbox."""
 
-    internet_access: Optional[bool] = None
-    """Whether the sandbox can access the public internet. Defaults to true. See `networking
-    <https://docs.databricks.com/en/compute/serverless/sandbox#networking>`__."""
-
     def as_dict(self) -> dict:
         """Serializes the NetworkSpec into a dictionary suitable for use as a JSON request body."""
         body = {}
-        if self.internet_access is not None:
-            body["internet_access"] = self.internet_access
         return body
 
     def as_shallow_dict(self) -> dict:
         """Serializes the NetworkSpec into a shallow dictionary of its immediate attributes."""
         body = {}
-        if self.internet_access is not None:
-            body["internet_access"] = self.internet_access
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> NetworkSpec:
         """Deserializes the NetworkSpec from a dictionary."""
-        return cls(internet_access=d.get("internet_access", None))
+        return cls()
 
 
 @dataclass
@@ -775,6 +797,12 @@ class SandboxSpec:
     environment: Optional[EnvironmentSpec] = None
     """Software environment for the sandbox, such as the container image it runs."""
 
+    identity: Optional[IdentitySpec] = None
+    """The sandbox's Databricks credentials. Omit this field to give the sandbox a workspace access
+    token with your permissions. List ``api_scopes`` to limit that token to specific APIs. Set it
+    with no ``api_scopes`` for a sandbox with no Databricks credentials. This setting is fixed when
+    the sandbox is created."""
+
     network: Optional[NetworkSpec] = None
     """Network configuration requested for the sandbox."""
 
@@ -788,6 +816,8 @@ class SandboxSpec:
             body["compute"] = self.compute.as_dict()
         if self.environment:
             body["environment"] = self.environment.as_dict()
+        if self.identity:
+            body["identity"] = self.identity.as_dict()
         if self.network:
             body["network"] = self.network.as_dict()
         if self.storage:
@@ -801,6 +831,8 @@ class SandboxSpec:
             body["compute"] = self.compute
         if self.environment:
             body["environment"] = self.environment
+        if self.identity:
+            body["identity"] = self.identity
         if self.network:
             body["network"] = self.network
         if self.storage:
@@ -813,6 +845,7 @@ class SandboxSpec:
         return cls(
             compute=_from_dict(d, "compute", ComputeSpec),
             environment=_from_dict(d, "environment", EnvironmentSpec),
+            identity=_from_dict(d, "identity", IdentitySpec),
             network=_from_dict(d, "network", NetworkSpec),
             storage=_from_dict(d, "storage", StorageSpec),
         )

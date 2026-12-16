@@ -225,6 +225,11 @@ AUTO_PACKAGES = [
     Package("vectorsearch", "", ""),
     Package("workspace", "", ""),
     Package("workspacefilesv2", "Workspace V2", "Lists the objects in a workspace directory, one page at a time."),
+    Package(
+        "zeroops",
+        "Genie ZeroOps",
+        "Manage Genie ZeroOps Agents. ZeroOps Agents run in the background to discover issues, investigate root causes, and propose fixes to keep data and AI assets healthy.",
+    ),
 ]
 
 

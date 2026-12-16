@@ -453,6 +453,8 @@ class ConnectorOptions:
     gdrive_options: Optional[GoogleDriveOptions] = None
 
     google_ads_options: Optional[GoogleAdsOptions] = None
+    """Google Ads options for this object, such as the lookback window, sync start date and custom
+    report definition."""
 
     jira_options: Optional[JiraConnectorOptions] = None
 
@@ -4019,7 +4021,7 @@ class PipelinePermission:
 
 
 class PipelinePermissionLevel(Enum):
-    """Permission level"""
+    """Permission level. ``CAN_EDIT`` is supported only for pipelines stored in folders."""
 
     CAN_EDIT = "CAN_EDIT"
     CAN_MANAGE = "CAN_MANAGE"
@@ -4964,6 +4966,61 @@ class RedditAdsOptionsRedditAdsCustomReportOptions:
         return cls(breakdowns=d.get("breakdowns", None), fields=d.get("fields", None))
 
 
+class RepairAction(Enum):
+    """Action to be executed for repairing a broken destination table."""
+
+    RECONCILE_COMPLETE_SNAPSHOT = "RECONCILE_COMPLETE_SNAPSHOT"
+    RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR = "RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR"
+    REPOSITION_CURSOR = "REPOSITION_CURSOR"
+
+
+@dataclass
+class RepairRequest:
+    """A repair request where every destination table in tables_to_repair is repaired using the same
+    action defined by action and params."""
+
+    action: RepairAction
+    """Action to be executed for repairing a broken destination table."""
+
+    reposition_cursor_params: Optional[RepositionCursorParams] = None
+    """Params for the REPOSITION_CURSOR or RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR action."""
+
+    tables_to_repair: Optional[List[str]] = None
+    """List of destination tables for repair, must be non-empty. Use the "*" wildcard to repair all
+    tables. Use the same format as refresh_selection."""
+
+    def as_dict(self) -> dict:
+        """Serializes the RepairRequest into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.action is not None:
+            body["action"] = self.action.value
+        if self.reposition_cursor_params:
+            body["reposition_cursor_params"] = self.reposition_cursor_params.as_dict()
+        if self.tables_to_repair:
+            body["tables_to_repair"] = [v for v in self.tables_to_repair]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the RepairRequest into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.action is not None:
+            body["action"] = self.action
+        if self.reposition_cursor_params:
+            body["reposition_cursor_params"] = self.reposition_cursor_params
+        if self.tables_to_repair:
+            body["tables_to_repair"] = self.tables_to_repair
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> RepairRequest:
+        """Deserializes the RepairRequest from a dictionary."""
+        return cls(
+            action=_enum(d, "action", RepairAction),
+            reposition_cursor_params=_from_dict(d, "reposition_cursor_params", RepositionCursorParams),
+            tables_to_repair=d.get("tables_to_repair", None),
+        )
+
+
 @dataclass
 class ReplaceWhereOverride:
     """Specifies a replace_where predicate override for a replace where flow."""
@@ -5057,6 +5114,40 @@ class ReportSpec:
             source_url=d.get("source_url", None),
             table_configuration=_from_dict(d, "table_configuration", TableSpecificConfig),
         )
+
+
+@dataclass
+class RepositionCursorParams:
+    """Params required for the REPOSITION_CURSOR and RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR
+    action."""
+
+    strategy: RepositionCursorParamsRepositionCursorStrategy
+    """Strategy for choosing new CDC cursor after reposition."""
+
+    def as_dict(self) -> dict:
+        """Serializes the RepositionCursorParams into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.strategy is not None:
+            body["strategy"] = self.strategy.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the RepositionCursorParams into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.strategy is not None:
+            body["strategy"] = self.strategy
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> RepositionCursorParams:
+        """Deserializes the RepositionCursorParams from a dictionary."""
+        return cls(strategy=_enum(d, "strategy", RepositionCursorParamsRepositionCursorStrategy))
+
+
+class RepositionCursorParamsRepositionCursorStrategy(Enum):
+    """Strategy for choosing the new CDC cursor position."""
+
+    LATEST_AVAILABLE = "LATEST_AVAILABLE"
 
 
 @dataclass
@@ -5617,6 +5708,8 @@ class SourceConfig:
     """Catalog-level source configuration parameters"""
 
     google_ads_config: Optional[GoogleAdsConfig] = None
+    """Pipeline-level Google Ads configuration, such as the manager account used to list customer
+    accounts during source selection. Object-level google_ads_options override it."""
 
     def as_dict(self) -> dict:
         """Serializes the SourceConfig into a dictionary suitable for use as a JSON request body."""
@@ -7492,6 +7585,7 @@ class PipelinesAPI:
         parameters: Optional[Dict[str, str]] = None,
         refresh_selection: Optional[List[str]] = None,
         refresh_selection_by_path: Optional[List[str]] = None,
+        repair_requests: Optional[List[RepairRequest]] = None,
         replace_where_overrides: Optional[List[ReplaceWhereOverride]] = None,
         reset_checkpoint_selection: Optional[List[str]] = None,
         rewind_spec: Optional[RewindSpec] = None,
@@ -7526,6 +7620,13 @@ class PipelinesAPI:
           will be reset before the refresh.
         :param refresh_selection_by_path: List[str] (optional)
           A list of file paths that identify the tables to update.
+        :param repair_requests: List[:class:`RepairRequest`] (optional)
+          A list of repair requests to fix broken destination tables in a CDC managed ingestion pipeline. Each
+          request specifies a repair action and the tables it applies to. When repair requests are specified,
+          ``full_refresh`` must be false and ``full_refresh_selection`` must be empty. ``refresh_selection``
+          can name tables to refresh or use ``"*"`` to refresh all tables. Other selection fields must be
+          empty. A table listed in both ``refresh_selection`` and ``tables_to_repair`` receives the requested
+          repair.
         :param replace_where_overrides: List[:class:`ReplaceWhereOverride`] (optional)
           A list of predicate overrides for replace_where flows in this update. Only replace_where flows may
           be specified. Flows not listed use their original predicate.
@@ -7570,6 +7671,8 @@ class PipelinesAPI:
             body["refresh_selection"] = [v for v in refresh_selection]
         if refresh_selection_by_path is not None:
             body["refresh_selection_by_path"] = [v for v in refresh_selection_by_path]
+        if repair_requests is not None:
+            body["repair_requests"] = [v.as_dict() for v in repair_requests]
         if replace_where_overrides is not None:
             body["replace_where_overrides"] = [v.as_dict() for v in replace_where_overrides]
         if reset_checkpoint_selection is not None:

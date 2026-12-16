@@ -437,7 +437,7 @@ class AccountsUpdateStorageCredentialResponse:
 @dataclass
 class ArtifactAllowlistInfo:
     artifact_matchers: Optional[List[ArtifactMatcher]] = None
-    """A list of allowed artifact match patterns."""
+    """A list of allowed artifact match patterns. The server caps the number of patterns in the list."""
 
     created_at: Optional[int] = None
     """Time at which this artifact allowlist was set, in epoch milliseconds."""
@@ -488,10 +488,14 @@ class ArtifactAllowlistInfo:
 @dataclass
 class ArtifactMatcher:
     artifact: str
-    """The artifact path or maven coordinate"""
+    """The artifact to allow, at most 1044 characters. For INIT_SCRIPT and LIBRARY_JAR, use a cloud
+    storage URI with an s3, abfss or gs scheme, such as s3://bucket/init-scripts/. For
+    LIBRARY_MAVEN, use a Maven coordinate in the form groupId, groupId:artifactId or
+    groupId:artifactId:version."""
 
     match_type: MatchType
-    """The pattern matching type of the artifact"""
+    """The pattern matching type of the artifact. Only PREFIX_MATCH is supported, which allows any
+    artifact that starts with the artifact value."""
 
     def as_dict(self) -> dict:
         """Serializes the ArtifactMatcher into a dictionary suitable for use as a JSON request body."""
@@ -1401,6 +1405,11 @@ class CatalogType(Enum):
     MANAGED_CATALOG = "MANAGED_CATALOG"
     MANAGED_ONLINE_CATALOG = "MANAGED_ONLINE_CATALOG"
     SYSTEM_CATALOG = "SYSTEM_CATALOG"
+
+
+class CleanRoomSecureConnectEnablementEnum(Enum):
+    DISABLED = "DISABLED"
+    ENABLED = "ENABLED"
 
 
 @dataclass
@@ -2519,7 +2528,7 @@ class CreateFunctionSqlDataAccess(Enum):
 @dataclass
 class CreateMetastoreAssignment:
     workspace_id: int
-    """A workspace ID."""
+    """The ID of the workspace to assign the metastore to."""
 
     metastore_id: str
     """The unique ID of the metastore."""
@@ -3206,6 +3215,11 @@ class DeltaRuntimePropertiesKvPairs:
 class DeltaSharingScopeEnum(Enum):
     INTERNAL = "INTERNAL"
     INTERNAL_AND_EXTERNAL = "INTERNAL_AND_EXTERNAL"
+
+
+class DeltaSharingSecureConnectEnablementEnum(Enum):
+    NEW_RECIPIENTS_ENABLED = "NEW_RECIPIENTS_ENABLED"
+    PER_RECIPIENT_ENABLEMENT = "PER_RECIPIENT_ENABLEMENT"
 
 
 @dataclass
@@ -5735,6 +5749,13 @@ class GetCatalogWorkspaceBindingsResponse:
 
 @dataclass
 class GetMetastoreSummaryResponse:
+    clean_room_secure_connect_enablement: Optional[CleanRoomSecureConnectEnablementEnum] = None
+    """Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new
+    clean rooms. A clean room recipient set to ``ENABLED`` uses SecureConnect regardless of this
+    setting, but setting it to ``DISABLED`` does not opt it out. Share-level settings can override
+    it. Unset behaves as ``DISABLED``. Returned unset for accounts where this setting is not
+    supported."""
+
     cloud: Optional[str] = None
     """Cloud vendor of the metastore home shard (e.g., ``aws``, ``azure``, ``gcp``)."""
 
@@ -5756,6 +5777,12 @@ class GetMetastoreSummaryResponse:
 
     delta_sharing_scope: Optional[DeltaSharingScopeEnum] = None
     """The scope of Delta Sharing enabled for the metastore."""
+
+    delta_sharing_secure_connect_enablement: Optional[DeltaSharingSecureConnectEnablementEnum] = None
+    """The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+    recipients, created on the metastore. Changing it does not affect existing recipients. Unset
+    behaves as ``PER_RECIPIENT_ENABLEMENT``. Returned unset for accounts where this setting is not
+    supported."""
 
     external_access_enabled: Optional[bool] = None
     """Whether to allow non-DBR clients to directly access entities under the metastore."""
@@ -5797,6 +5824,8 @@ class GetMetastoreSummaryResponse:
     def as_dict(self) -> dict:
         """Serializes the GetMetastoreSummaryResponse into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement.value
         if self.cloud is not None:
             body["cloud"] = self.cloud
         if self.created_at is not None:
@@ -5813,6 +5842,8 @@ class GetMetastoreSummaryResponse:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope.value
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement.value
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.global_metastore_id is not None:
@@ -5842,6 +5873,8 @@ class GetMetastoreSummaryResponse:
     def as_shallow_dict(self) -> dict:
         """Serializes the GetMetastoreSummaryResponse into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement
         if self.cloud is not None:
             body["cloud"] = self.cloud
         if self.created_at is not None:
@@ -5858,6 +5891,8 @@ class GetMetastoreSummaryResponse:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.global_metastore_id is not None:
@@ -5888,6 +5923,9 @@ class GetMetastoreSummaryResponse:
     def from_dict(cls, d: Dict[str, Any]) -> GetMetastoreSummaryResponse:
         """Deserializes the GetMetastoreSummaryResponse from a dictionary."""
         return cls(
+            clean_room_secure_connect_enablement=_enum(
+                d, "clean_room_secure_connect_enablement", CleanRoomSecureConnectEnablementEnum
+            ),
             cloud=d.get("cloud", None),
             created_at=_int64(d, "created_at"),
             created_by=d.get("created_by", None),
@@ -5897,6 +5935,9 @@ class GetMetastoreSummaryResponse:
                 d, "delta_sharing_recipient_token_lifetime_in_seconds"
             ),
             delta_sharing_scope=_enum(d, "delta_sharing_scope", DeltaSharingScopeEnum),
+            delta_sharing_secure_connect_enablement=_enum(
+                d, "delta_sharing_secure_connect_enablement", DeltaSharingSecureConnectEnablementEnum
+            ),
             external_access_enabled=d.get("external_access_enabled", None),
             global_metastore_id=d.get("global_metastore_id", None),
             metastore_id=d.get("metastore_id", None),
@@ -7502,6 +7543,14 @@ class MetastoreAssignment:
 
 @dataclass
 class MetastoreInfo:
+    clean_room_secure_connect_enablement: Optional[CleanRoomSecureConnectEnablementEnum] = None
+    """Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new
+    clean rooms. A clean room recipient set to ``ENABLED`` uses SecureConnect regardless of this
+    setting, but setting it to ``DISABLED`` does not opt it out. Share-level settings can override
+    it. Unset behaves as ``DISABLED``. Returned unset for accounts where this setting is not
+    supported. On those accounts, requests that set ``ENABLED`` can be rejected; otherwise the
+    setting is ignored."""
+
     cloud: Optional[str] = None
     """Cloud vendor of the metastore home shard (e.g., ``aws``, ``azure``, ``gcp``)."""
 
@@ -7523,6 +7572,13 @@ class MetastoreInfo:
 
     delta_sharing_scope: Optional[DeltaSharingScopeEnum] = None
     """The scope of Delta Sharing enabled for the metastore."""
+
+    delta_sharing_secure_connect_enablement: Optional[DeltaSharingSecureConnectEnablementEnum] = None
+    """The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+    recipients, created on the metastore. Changing it does not affect existing recipients. Unset
+    behaves as ``PER_RECIPIENT_ENABLEMENT``. Returned unset for accounts where this setting is not
+    supported. On those accounts, requests that set ``NEW_RECIPIENTS_ENABLED`` can be rejected;
+    otherwise the setting is ignored."""
 
     external_access_enabled: Optional[bool] = None
     """Whether to allow non-DBR clients to directly access entities under the metastore."""
@@ -7564,6 +7620,8 @@ class MetastoreInfo:
     def as_dict(self) -> dict:
         """Serializes the MetastoreInfo into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement.value
         if self.cloud is not None:
             body["cloud"] = self.cloud
         if self.created_at is not None:
@@ -7580,6 +7638,8 @@ class MetastoreInfo:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope.value
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement.value
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.global_metastore_id is not None:
@@ -7609,6 +7669,8 @@ class MetastoreInfo:
     def as_shallow_dict(self) -> dict:
         """Serializes the MetastoreInfo into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement
         if self.cloud is not None:
             body["cloud"] = self.cloud
         if self.created_at is not None:
@@ -7625,6 +7687,8 @@ class MetastoreInfo:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.global_metastore_id is not None:
@@ -7655,6 +7719,9 @@ class MetastoreInfo:
     def from_dict(cls, d: Dict[str, Any]) -> MetastoreInfo:
         """Deserializes the MetastoreInfo from a dictionary."""
         return cls(
+            clean_room_secure_connect_enablement=_enum(
+                d, "clean_room_secure_connect_enablement", CleanRoomSecureConnectEnablementEnum
+            ),
             cloud=d.get("cloud", None),
             created_at=_int64(d, "created_at"),
             created_by=d.get("created_by", None),
@@ -7664,6 +7731,9 @@ class MetastoreInfo:
                 d, "delta_sharing_recipient_token_lifetime_in_seconds"
             ),
             delta_sharing_scope=_enum(d, "delta_sharing_scope", DeltaSharingScopeEnum),
+            delta_sharing_secure_connect_enablement=_enum(
+                d, "delta_sharing_secure_connect_enablement", DeltaSharingSecureConnectEnablementEnum
+            ),
             external_access_enabled=d.get("external_access_enabled", None),
             global_metastore_id=d.get("global_metastore_id", None),
             metastore_id=d.get("metastore_id", None),
@@ -11318,8 +11388,10 @@ class ProvisioningStatus:
 
 @dataclass
 class QuotaInfo:
+    """A usage count and limit for one resource quota, identified by its parent and its quota name."""
+
     last_refreshed_at: Optional[int] = None
-    """The timestamp that indicates when the quota count was last updated."""
+    """The time, in epoch milliseconds, when the quota count was last updated."""
 
     parent_full_name: Optional[str] = None
     """Name of the parent resource. Returns metastore ID if the parent is a metastore."""
@@ -11328,13 +11400,14 @@ class QuotaInfo:
     """The quota parent securable type."""
 
     quota_count: Optional[int] = None
-    """The current usage of the resource quota."""
+    """The number of resources counted against the quota. The count is refreshed asynchronously, so it
+    can lag behind recent changes."""
 
     quota_limit: Optional[int] = None
-    """The current limit of the resource quota."""
+    """The maximum number of resources allowed under the quota."""
 
     quota_name: Optional[str] = None
-    """The name of the quota."""
+    """The name of the quota: the lowercase securable type followed by "-quota"."""
 
     def as_dict(self) -> dict:
         """Serializes the QuotaInfo into a dictionary suitable for use as a JSON request body."""
@@ -14182,6 +14255,14 @@ class UnassignResponse:
 
 @dataclass
 class UpdateAccountsMetastore:
+    clean_room_secure_connect_enablement: Optional[CleanRoomSecureConnectEnablementEnum] = None
+    """Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new
+    clean rooms. A clean room recipient set to ``ENABLED`` uses SecureConnect regardless of this
+    setting, but setting it to ``DISABLED`` does not opt it out. Share-level settings can override
+    it. Unset behaves as ``DISABLED``. Returned unset for accounts where this setting is not
+    supported. On those accounts, requests that set ``ENABLED`` can be rejected; otherwise the
+    setting is ignored."""
+
     delta_sharing_organization_name: Optional[str] = None
     """The organization name of a Delta Sharing entity, to be used in Databricks-to-Databricks Delta
     Sharing as the official name."""
@@ -14191,6 +14272,13 @@ class UpdateAccountsMetastore:
 
     delta_sharing_scope: Optional[DeltaSharingScopeEnum] = None
     """The scope of Delta Sharing enabled for the metastore."""
+
+    delta_sharing_secure_connect_enablement: Optional[DeltaSharingSecureConnectEnablementEnum] = None
+    """The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+    recipients, created on the metastore. Changing it does not affect existing recipients. Unset
+    behaves as ``PER_RECIPIENT_ENABLEMENT``. Returned unset for accounts where this setting is not
+    supported. On those accounts, requests that set ``NEW_RECIPIENTS_ENABLED`` can be rejected;
+    otherwise the setting is ignored."""
 
     external_access_enabled: Optional[bool] = None
     """Whether to allow non-DBR clients to directly access entities under the metastore."""
@@ -14207,6 +14295,8 @@ class UpdateAccountsMetastore:
     def as_dict(self) -> dict:
         """Serializes the UpdateAccountsMetastore into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement.value
         if self.delta_sharing_organization_name is not None:
             body["delta_sharing_organization_name"] = self.delta_sharing_organization_name
         if self.delta_sharing_recipient_token_lifetime_in_seconds is not None:
@@ -14215,6 +14305,8 @@ class UpdateAccountsMetastore:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope.value
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement.value
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.owner is not None:
@@ -14228,6 +14320,8 @@ class UpdateAccountsMetastore:
     def as_shallow_dict(self) -> dict:
         """Serializes the UpdateAccountsMetastore into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement
         if self.delta_sharing_organization_name is not None:
             body["delta_sharing_organization_name"] = self.delta_sharing_organization_name
         if self.delta_sharing_recipient_token_lifetime_in_seconds is not None:
@@ -14236,6 +14330,8 @@ class UpdateAccountsMetastore:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.owner is not None:
@@ -14250,11 +14346,17 @@ class UpdateAccountsMetastore:
     def from_dict(cls, d: Dict[str, Any]) -> UpdateAccountsMetastore:
         """Deserializes the UpdateAccountsMetastore from a dictionary."""
         return cls(
+            clean_room_secure_connect_enablement=_enum(
+                d, "clean_room_secure_connect_enablement", CleanRoomSecureConnectEnablementEnum
+            ),
             delta_sharing_organization_name=d.get("delta_sharing_organization_name", None),
             delta_sharing_recipient_token_lifetime_in_seconds=_int64(
                 d, "delta_sharing_recipient_token_lifetime_in_seconds"
             ),
             delta_sharing_scope=_enum(d, "delta_sharing_scope", DeltaSharingScopeEnum),
+            delta_sharing_secure_connect_enablement=_enum(
+                d, "delta_sharing_secure_connect_enablement", DeltaSharingSecureConnectEnablementEnum
+            ),
             external_access_enabled=d.get("external_access_enabled", None),
             owner=d.get("owner", None),
             privilege_model_version=d.get("privilege_model_version", None),
@@ -14407,14 +14509,14 @@ class UpdateCatalogWorkspaceBindingsResponse:
 @dataclass
 class UpdateMetastoreAssignment:
     workspace_id: int
-    """A workspace ID."""
+    """The ID of the workspace whose metastore assignment is being updated."""
 
     default_catalog_name: Optional[str] = None
     """The name of the default catalog in the metastore. This field is deprecated. Please use "Default
     Namespace API" to configure the default catalog for a Databricks workspace."""
 
     metastore_id: Optional[str] = None
-    """The unique ID of the metastore."""
+    """The unique ID of the metastore. Omit it to keep the current metastore."""
 
     def as_dict(self) -> dict:
         """Serializes the UpdateMetastoreAssignment into a dictionary suitable for use as a JSON request body."""
@@ -16383,8 +16485,9 @@ class ArtifactAllowlistsAPI:
         self._api = api_client
 
     def get(self, artifact_type: ArtifactType) -> ArtifactAllowlistInfo:
-        """Get the artifact allowlist of a certain artifact type. The caller must be a metastore admin or have
-        the **MANAGE ALLOWLIST** privilege on the metastore.
+        """Get the artifact allowlist of a certain artifact type. If no allowlist is set for the artifact type,
+        the response contains no artifact matchers. The caller must be a metastore admin or have the **MANAGE
+        ALLOWLIST** privilege on the metastore.
 
         :param artifact_type: :class:`ArtifactType`
           The artifact type of the allowlist.
@@ -16419,7 +16522,7 @@ class ArtifactAllowlistsAPI:
         :param artifact_type: :class:`ArtifactType`
           The artifact type of the allowlist.
         :param artifact_matchers: List[:class:`ArtifactMatcher`]
-          A list of allowed artifact match patterns.
+          A list of allowed artifact match patterns. The server caps the number of patterns in the list.
         :param created_at: int (optional)
           Time at which this artifact allowlist was set, in epoch milliseconds.
         :param created_by: str (optional)
@@ -18820,7 +18923,7 @@ class MetastoresAPI:
         admin.
 
         :param workspace_id: int
-          A workspace ID.
+          The ID of the workspace to assign the metastore to.
         :param metastore_id: str
           The unique ID of the metastore.
         :param default_catalog_name: str
@@ -18893,7 +18996,8 @@ class MetastoresAPI:
         return MetastoreInfo.from_dict(res)
 
     def current(self) -> MetastoreAssignment:
-        """Gets the metastore assignment for the workspace being accessed.
+        """Gets the metastore assignment for the workspace being accessed. The response contains the workspace ID
+        and the ID of the assigned metastore.
 
 
         :returns: :class:`MetastoreAssignment`
@@ -19027,12 +19131,13 @@ class MetastoresAPI:
         return GetMetastoreSummaryResponse.from_dict(res)
 
     def unassign(self, workspace_id: int, metastore_id: str):
-        """Deletes a metastore assignment. The caller must be an account administrator.
+        """Deletes a metastore assignment, which unassigns the workspace from its metastore. The metastore itself
+        is not deleted. The caller must be an account administrator.
 
         :param workspace_id: int
-          A workspace ID.
+          The ID of the workspace to unassign from its metastore.
         :param metastore_id: str
-          Query for the ID of the metastore to delete.
+          The ID of the metastore to unassign from the workspace.
 
 
         """
@@ -19082,9 +19187,11 @@ class MetastoresAPI:
         self,
         id: str,
         *,
+        clean_room_secure_connect_enablement: Optional[CleanRoomSecureConnectEnablementEnum] = None,
         delta_sharing_organization_name: Optional[str] = None,
         delta_sharing_recipient_token_lifetime_in_seconds: Optional[int] = None,
         delta_sharing_scope: Optional[DeltaSharingScopeEnum] = None,
+        delta_sharing_secure_connect_enablement: Optional[DeltaSharingSecureConnectEnablementEnum] = None,
         external_access_enabled: Optional[bool] = None,
         new_name: Optional[str] = None,
         owner: Optional[str] = None,
@@ -19096,6 +19203,12 @@ class MetastoresAPI:
 
         :param id: str
           Unique ID of the metastore.
+        :param clean_room_secure_connect_enablement: :class:`CleanRoomSecureConnectEnablementEnum` (optional)
+          Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new clean
+          rooms. A clean room recipient set to ``ENABLED`` uses SecureConnect regardless of this setting, but
+          setting it to ``DISABLED`` does not opt it out. Share-level settings can override it. Unset behaves
+          as ``DISABLED``. Returned unset for accounts where this setting is not supported. On those accounts,
+          requests that set ``ENABLED`` can be rejected; otherwise the setting is ignored.
         :param delta_sharing_organization_name: str (optional)
           The organization name of a Delta Sharing entity, to be used in Databricks-to-Databricks Delta
           Sharing as the official name.
@@ -19103,6 +19216,12 @@ class MetastoresAPI:
           The lifetime of delta sharing recipient token in seconds.
         :param delta_sharing_scope: :class:`DeltaSharingScopeEnum` (optional)
           The scope of Delta Sharing enabled for the metastore.
+        :param delta_sharing_secure_connect_enablement: :class:`DeltaSharingSecureConnectEnablementEnum` (optional)
+          The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+          recipients, created on the metastore. Changing it does not affect existing recipients. Unset behaves
+          as ``PER_RECIPIENT_ENABLEMENT``. Returned unset for accounts where this setting is not supported. On
+          those accounts, requests that set ``NEW_RECIPIENTS_ENABLED`` can be rejected; otherwise the setting
+          is ignored.
         :param external_access_enabled: bool (optional)
           Whether to allow non-DBR clients to directly access entities under the metastore.
         :param new_name: str (optional)
@@ -19118,6 +19237,8 @@ class MetastoresAPI:
         """
 
         body = {}
+        if clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = clean_room_secure_connect_enablement.value
         if delta_sharing_organization_name is not None:
             body["delta_sharing_organization_name"] = delta_sharing_organization_name
         if delta_sharing_recipient_token_lifetime_in_seconds is not None:
@@ -19126,6 +19247,8 @@ class MetastoresAPI:
             )
         if delta_sharing_scope is not None:
             body["delta_sharing_scope"] = delta_sharing_scope.value
+        if delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = delta_sharing_secure_connect_enablement.value
         if external_access_enabled is not None:
             body["external_access_enabled"] = external_access_enabled
         if new_name is not None:
@@ -19153,16 +19276,16 @@ class MetastoresAPI:
     ):
         """Updates a metastore assignment. This operation can be used to update **metastore_id** or
         **default_catalog_name** for a specified Workspace, if the Workspace is already assigned a metastore.
-        The caller must be an account admin to update **metastore_id**; otherwise, the caller can be a
-        Workspace admin.
+        Fields that you omit keep their current values. The caller must be an account admin to update
+        **metastore_id**; otherwise, the caller can be a Workspace admin.
 
         :param workspace_id: int
-          A workspace ID.
+          The ID of the workspace whose metastore assignment is being updated.
         :param default_catalog_name: str (optional)
           The name of the default catalog in the metastore. This field is deprecated. Please use "Default
           Namespace API" to configure the default catalog for a Databricks workspace.
         :param metastore_id: str (optional)
-          The unique ID of the metastore.
+          The unique ID of the metastore. Omit it to keep the current metastore.
 
 
         """
@@ -20480,7 +20603,8 @@ class RegisteredModelsAPI:
         :param full_name: str
           The three-level (fully qualified) name of the registered model
         :param alias: str
-          The name of the alias
+          The name of the alias, at most 255 characters. Names in the form v followed by a number are
+          reserved.
 
 
         """
@@ -20617,7 +20741,8 @@ class RegisteredModelsAPI:
             query["page_token"] = json["next_page_token"]
 
     def set_alias(self, full_name: str, alias: str, version_num: int) -> RegisteredModelAlias:
-        """Set an alias on the specified registered model.
+        """Set an alias on the specified registered model. If the alias already exists, it is moved to the given
+        model version, which must have the READY status.
 
         The caller must be a metastore admin or an owner of the registered model. For the latter case, the
         caller must also be the owner or have the **USE_CATALOG** privilege on the parent catalog and the
@@ -20626,9 +20751,10 @@ class RegisteredModelsAPI:
         :param full_name: str
           The three-level (fully qualified) name of the registered model
         :param alias: str
-          The name of the alias
+          The name of the alias, at most 255 characters. Names in the form v followed by a number are
+          reserved.
         :param version_num: int
-          The version number of the model version to which the alias points
+          The version number of the model version that the alias points to. It must be at least 1.
 
         :returns: :class:`RegisteredModelAlias`
         """
@@ -20770,11 +20896,12 @@ class ResourceQuotasAPI:
         asynchronously. The updated count might not be returned in the first call.
 
         :param parent_securable_type: str
-          Securable type of the quota parent.
+          Securable type of the quota parent, in lowercase, such as schema or metastore.
         :param parent_full_name: str
           Full name of the parent resource. Provide the metastore ID if the parent is a metastore.
         :param quota_name: str
-          Name of the quota. Follows the pattern of the quota type, with "-quota" added as a suffix.
+          Name of the quota: the lowercase securable type followed by "-quota", such as table-quota or
+          schema-quota.
 
         :returns: :class:`GetQuotaResponse`
         """
@@ -20805,7 +20932,8 @@ class ResourceQuotasAPI:
         which is the only indication that the end of results has been reached.
 
         :param max_results: int (optional)
-          The number of quotas to return.
+          The maximum number of quotas to return in one page. Defaults to 100 when not set, and the server
+          caps the page size at 500.
         :param page_token: str (optional)
           Opaque token for the next page of results.
 

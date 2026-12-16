@@ -1,5 +1,35 @@
 # Version changelog
 
+## Release v0.177.0 (2026-12-16)
+
+### New Features and Improvements
+* Run sandbox commands in a pseudo-terminal with `execute_command(..., pty=PtySize(cols, rows))`, and resize them with `CommandProcess.resize()`.
+
+### API Changes
+* Add `databricks.sdk.service.zeroops` package.
+* Add [w.zero_ops](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/zeroops/zero_ops.html) workspace-level service.
+* Add `metrics_endpoint()` method for [w.ai_search](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/aisearch/ai_search.html) workspace-level service.
+* Add `refresh_asset_replication_config()` method for [a.disaster_recovery](https://databricks-sdk-py.readthedocs.io/en/latest/account/disasterrecovery/disaster_recovery.html) account-level service.
+* Add `get_content_library_rule()` and `list_content_library_rules()` methods for [w.lakewatch](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/lakewatch/lakewatch.html) workspace-level service.
+* Add `list_provider_share_asset_global_distribution_statuses()` method for [w.providers](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/sharing/providers.html) workspace-level service.
+* Add `list_asset_global_distribution_statuses()`, `list_share_global_distribution_regions()` and `refresh_global_distribution()` methods for [w.shares](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/sharing/shares.html) workspace-level service.
+* Add `guidance` field for `databricks.sdk.service.aisearch.Endpoint`.
+* Add `clean_room_secure_connect_enablement` and `delta_sharing_secure_connect_enablement` fields for `databricks.sdk.service.catalog.GetMetastoreSummaryResponse`.
+* Add `clean_room_secure_connect_enablement` and `delta_sharing_secure_connect_enablement` fields for `databricks.sdk.service.catalog.MetastoreInfo`.
+* Add `clean_room_secure_connect_enablement` and `delta_sharing_secure_connect_enablement` fields for `databricks.sdk.service.catalog.UpdateAccountsMetastore`.
+* Add `clean_room_secure_connect_enablement` and `delta_sharing_secure_connect_enablement` fields for `databricks.sdk.service.catalog.UpdateMetastore`.
+* Add `attachment`, `custom_subject` and `filters` fields for `databricks.sdk.service.dashboards.Schedule`.
+* Add `max_rows_per_second` field for `databricks.sdk.service.ml.StreamingMode`.
+* Add `repair_requests` field for `databricks.sdk.service.pipelines.StartUpdate`.
+* Add `identity` field for `databricks.sdk.service.sandbox.SandboxSpec`.
+* Add `allowed_acceptance_types`, `allowed_data_recipient_global_metastore_ids`, `email` and `secure_connect_enablement` fields for `databricks.sdk.service.sharing.CreateRecipient`.
+* Add `parent_recipient_name` field for `databricks.sdk.service.sharing.ListRecipientsRequest`.
+* Add `effective_secure_connect_enablement` field for `databricks.sdk.service.sharing.ProviderInfo`.
+* Add `allowed_acceptance_types`, `allowed_data_recipient_global_metastore_ids`, `email` and `secure_connect_enablement` fields for `databricks.sdk.service.sharing.RecipientInfo`.
+* Add `secure_connect_enablement` field for `databricks.sdk.service.sharing.UpdateRecipient`.
+* Add `email` enum value for `databricks.sdk.service.sharing.AuthenticationType`.
+* [Breaking] Remove `internet_access` field for `databricks.sdk.service.sandbox.NetworkSpec`.
+
 ## Release v0.176.0 (2026-12-14)
 
 ### API Changes

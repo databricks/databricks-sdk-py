@@ -61,6 +61,7 @@ from databricks.sdk.service import tags as pkg_tags
 from databricks.sdk.service import vectorsearch as pkg_vectorsearch
 from databricks.sdk.service import workspace as pkg_workspace
 from databricks.sdk.service import workspacefilesv2 as pkg_workspacefilesv2
+from databricks.sdk.service import zeroops as pkg_zeroops
 
 from databricks.sdk.mixins.files import DbfsExt, FilesExt
 from databricks.sdk.mixins.compute import ClustersExt
@@ -272,6 +273,7 @@ from databricks.sdk.service.iamv2 import WorkspaceIamV2API
 from databricks.sdk.service.settings import WorkspaceNetworkConfigurationAPI
 from databricks.sdk.service.settingsv2 import WorkspaceSettingsV2API
 from databricks.sdk.service.provisioning import WorkspacesAPI
+from databricks.sdk.service.zeroops import ZeroOpsAPI
 from databricks.sdk.service.iam import AccountGroupsAPI
 from databricks.sdk.service.iam import AccountServicePrincipalsAPI
 from databricks.sdk.service.iam import AccountUsersAPI
@@ -542,6 +544,7 @@ class WorkspaceClient:
         self._workspace_files_v2 = pkg_workspacefilesv2.WorkspaceFilesV2API(self._api_client)
         self._workspace_iam_v2 = pkg_iamv2.WorkspaceIamV2API(self._api_client)
         self._workspace_settings_v2 = pkg_settingsv2.WorkspaceSettingsV2API(self._api_client)
+        self._zero_ops = pkg_zeroops.ZeroOpsAPI(self._api_client)
         self._groups = pkg_iam.GroupsAPI(self._api_client)
         self._service_principals = pkg_iam.ServicePrincipalsAPI(self._api_client)
         self._users = pkg_iam.UsersAPI(self._api_client)
@@ -1275,6 +1278,11 @@ class WorkspaceClient:
     def workspace_settings_v2(self) -> pkg_settingsv2.WorkspaceSettingsV2API:
         """APIs to manage workspace level settings."""
         return self._workspace_settings_v2
+
+    @property
+    def zero_ops(self) -> pkg_zeroops.ZeroOpsAPI:
+        """Manage Genie ZeroOps Agents."""
+        return self._zero_ops
 
     @property
     def groups(self) -> pkg_iam.GroupsAPI:

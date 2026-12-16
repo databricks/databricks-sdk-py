@@ -47,7 +47,7 @@
         admin.
 
         :param workspace_id: int
-          A workspace ID.
+          The ID of the workspace to assign the metastore to.
         :param metastore_id: str
           The unique ID of the metastore.
         :param default_catalog_name: str
@@ -109,7 +109,8 @@
             
             current_metastore = w.metastores.current()
 
-        Gets the metastore assignment for the workspace being accessed.
+        Gets the metastore assignment for the workspace being accessed. The response contains the workspace ID
+        and the ID of the assigned metastore.
 
 
         :returns: :class:`MetastoreAssignment`
@@ -246,12 +247,13 @@
             # cleanup
             w.metastores.delete(id=created.metastore_id, force=True)
 
-        Deletes a metastore assignment. The caller must be an account administrator.
+        Deletes a metastore assignment, which unassigns the workspace from its metastore. The metastore itself
+        is not deleted. The caller must be an account administrator.
 
         :param workspace_id: int
-          A workspace ID.
+          The ID of the workspace to unassign from its metastore.
         :param metastore_id: str
-          Query for the ID of the metastore to delete.
+          The ID of the metastore to unassign from the workspace.
 
 
         
@@ -268,7 +270,7 @@
         :returns: :class:`MetastoreInfo`
         
 
-    .. py:method:: update(id: str [, delta_sharing_organization_name: Optional[str], delta_sharing_recipient_token_lifetime_in_seconds: Optional[int], delta_sharing_scope: Optional[DeltaSharingScopeEnum], external_access_enabled: Optional[bool], new_name: Optional[str], owner: Optional[str], privilege_model_version: Optional[str], storage_root_credential_id: Optional[str]]) -> MetastoreInfo
+    .. py:method:: update(id: str [, clean_room_secure_connect_enablement: Optional[CleanRoomSecureConnectEnablementEnum], delta_sharing_organization_name: Optional[str], delta_sharing_recipient_token_lifetime_in_seconds: Optional[int], delta_sharing_scope: Optional[DeltaSharingScopeEnum], delta_sharing_secure_connect_enablement: Optional[DeltaSharingSecureConnectEnablementEnum], external_access_enabled: Optional[bool], new_name: Optional[str], owner: Optional[str], privilege_model_version: Optional[str], storage_root_credential_id: Optional[str]]) -> MetastoreInfo
 
 
         Usage:
@@ -297,6 +299,12 @@
 
         :param id: str
           Unique ID of the metastore.
+        :param clean_room_secure_connect_enablement: :class:`CleanRoomSecureConnectEnablementEnum` (optional)
+          Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new clean
+          rooms. A clean room recipient set to ``ENABLED`` uses SecureConnect regardless of this setting, but
+          setting it to ``DISABLED`` does not opt it out. Share-level settings can override it. Unset behaves
+          as ``DISABLED``. Returned unset for accounts where this setting is not supported. On those accounts,
+          requests that set ``ENABLED`` can be rejected; otherwise the setting is ignored.
         :param delta_sharing_organization_name: str (optional)
           The organization name of a Delta Sharing entity, to be used in Databricks-to-Databricks Delta
           Sharing as the official name.
@@ -304,6 +312,12 @@
           The lifetime of delta sharing recipient token in seconds.
         :param delta_sharing_scope: :class:`DeltaSharingScopeEnum` (optional)
           The scope of Delta Sharing enabled for the metastore.
+        :param delta_sharing_secure_connect_enablement: :class:`DeltaSharingSecureConnectEnablementEnum` (optional)
+          The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+          recipients, created on the metastore. Changing it does not affect existing recipients. Unset behaves
+          as ``PER_RECIPIENT_ENABLEMENT``. Returned unset for accounts where this setting is not supported. On
+          those accounts, requests that set ``NEW_RECIPIENTS_ENABLED`` can be rejected; otherwise the setting
+          is ignored.
         :param external_access_enabled: bool (optional)
           Whether to allow non-DBR clients to directly access entities under the metastore.
         :param new_name: str (optional)
@@ -322,16 +336,16 @@
 
         Updates a metastore assignment. This operation can be used to update **metastore_id** or
         **default_catalog_name** for a specified Workspace, if the Workspace is already assigned a metastore.
-        The caller must be an account admin to update **metastore_id**; otherwise, the caller can be a
-        Workspace admin.
+        Fields that you omit keep their current values. The caller must be an account admin to update
+        **metastore_id**; otherwise, the caller can be a Workspace admin.
 
         :param workspace_id: int
-          A workspace ID.
+          The ID of the workspace whose metastore assignment is being updated.
         :param default_catalog_name: str (optional)
           The name of the default catalog in the metastore. This field is deprecated. Please use "Default
           Namespace API" to configure the default catalog for a Databricks workspace.
         :param metastore_id: str (optional)
-          The unique ID of the metastore.
+          The unique ID of the metastore. Omit it to keep the current metastore.
 
 
         
