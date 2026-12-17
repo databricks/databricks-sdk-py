@@ -431,6 +431,11 @@ class Endpoint:
     """ID of the usage policy to apply to the endpoint. The server treats it as the same setting as
     ``budget_policy_id``, so set only one of the two."""
 
+    warnings: Optional[List[EndpointWarning]] = None
+    """Advisory warnings about the endpoint's indexes that can limit its query throughput, covering
+    only the indexes the caller can access. Returned only by ``GetEndpoint``, and only for a
+    Standard endpoint with a Target QPS set. Can be empty."""
+
     def as_dict(self) -> dict:
         """Serializes the Endpoint into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -470,6 +475,8 @@ class Endpoint:
             body["update_time"] = self.update_time.ToJsonString()
         if self.usage_policy_id is not None:
             body["usage_policy_id"] = self.usage_policy_id
+        if self.warnings:
+            body["warnings"] = [v.as_dict() for v in self.warnings]
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -511,6 +518,8 @@ class Endpoint:
             body["update_time"] = self.update_time
         if self.usage_policy_id is not None:
             body["usage_policy_id"] = self.usage_policy_id
+        if self.warnings:
+            body["warnings"] = self.warnings
         return body
 
     @classmethod
@@ -535,6 +544,7 @@ class Endpoint:
             throughput_info=_from_dict(d, "throughput_info", EndpointThroughputInfo),
             update_time=_timestamp(d, "update_time"),
             usage_policy_id=d.get("usage_policy_id", None),
+            warnings=_repeated_dict(d, "warnings", EndpointWarning),
         )
 
 
@@ -986,6 +996,52 @@ class EndpointType(Enum):
 
     STANDARD = "STANDARD"
     STORAGE_OPTIMIZED = "STORAGE_OPTIMIZED"
+
+
+@dataclass
+class EndpointWarning:
+    """Advisory warning about an AI Search endpoint: a non-fatal condition that can limit the
+    endpoint's query throughput, such as an index that can't use the network-optimized query route."""
+
+    index_names: Optional[List[str]] = None
+    """Full names of the indexes the warning applies to, limited to indexes the caller can access."""
+
+    message: Optional[str] = None
+    """Human-readable detail about the warning, when available."""
+
+    status_code: Optional[WarningStatusCode] = None
+    """Status code categorizing the warning."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointWarning into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.index_names:
+            body["index_names"] = [v for v in self.index_names]
+        if self.message is not None:
+            body["message"] = self.message
+        if self.status_code is not None:
+            body["status_code"] = self.status_code.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointWarning into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.index_names:
+            body["index_names"] = self.index_names
+        if self.message is not None:
+            body["message"] = self.message
+        if self.status_code is not None:
+            body["status_code"] = self.status_code
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointWarning:
+        """Deserializes the EndpointWarning from a dictionary."""
+        return cls(
+            index_names=d.get("index_names", None),
+            message=d.get("message", None),
+            status_code=_enum(d, "status_code", WarningStatusCode),
+        )
 
 
 @dataclass
@@ -1732,6 +1788,13 @@ class UpsertDataResponse:
         return cls(
             result=_from_dict(d, "result", DataModificationResult), status=_enum(d, "status", DataModificationStatus)
         )
+
+
+class WarningStatusCode(Enum):
+    """Status code categorizing an advisory warning surfaced on an AI Search endpoint."""
+
+    ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE = "ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE"
+    ENDPOINT_HAS_MANAGED_INDEX = "ENDPOINT_HAS_MANAGED_INDEX"
 
 
 class AiSearchAPI:

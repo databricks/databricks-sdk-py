@@ -1,6 +1,8 @@
 import logging
 import re
+import sys
 import threading
+import time
 from datetime import datetime, timedelta
 from unittest.mock import patch
 from urllib import parse
@@ -8,10 +10,11 @@ from urllib import parse
 import pytest
 import requests
 
-from databricks.sdk import WorkspaceClient, data_plane, oauth
+from databricks.sdk import WorkspaceClient, data_plane, errors, oauth
 from databricks.sdk.config import Config
 from databricks.sdk.credentials_provider import OAuthCredentialsProvider, OauthCredentialsStrategy
 from databricks.sdk.oauth import SessionCredentials, Token
+from databricks.sdk.service.serving import QueryEndpointResponse
 
 from .clock import FakeClock
 
@@ -141,9 +144,11 @@ def test_serving_endpoint_data_plane_discovers_exchanges_and_queries_over_http(r
     assert query_request.json() == {"dataframe_records": [{"col": 1.0}]}
 
 
-def _data_plane_client(http_timeout_seconds=None) -> WorkspaceClient:
-    fixed_token = Token(access_token="control-plane-token", token_type="Bearer")
-    control_plane_token = lambda: fixed_token  # noqa: E731
+def _data_plane_client(control_plane_token=None, **config_kwargs) -> WorkspaceClient:
+    """control_plane_token: a callable returning the control-plane Token; a fixed token by default."""
+    if control_plane_token is None:
+        fixed_token = Token(access_token="control-plane-token", token_type="Bearer")
+        control_plane_token = lambda: fixed_token  # noqa: E731
     credentials_strategy = OauthCredentialsStrategy(
         "fixture-oauth",
         lambda _: OAuthCredentialsProvider(
@@ -156,7 +161,7 @@ def _data_plane_client(http_timeout_seconds=None) -> WorkspaceClient:
         workspace_id="12345",
         credentials_strategy=credentials_strategy,
         disable_async_token_refresh=True,
-        http_timeout_seconds=http_timeout_seconds,
+        **config_kwargs,
     )
     return WorkspaceClient(config=config)
 
@@ -180,6 +185,151 @@ def _endpoint_json(endpoint_name):
             }
         },
     }
+
+
+def _wait_for_lookup_waiters(count):
+    """Waits until count threads block on another thread's endpoint lookup; False after 5 seconds."""
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        # A waiter blocks in Lock.acquire, which has no Python frame, so its innermost frame is the lookup method.
+        waiting = [f for f in sys._current_frames().values() if f.f_code.co_name.startswith("_data_plane_info_")]
+        if len(waiting) >= count:
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def _query_response(predictions):
+    """The full response that a query gets for a data-plane reply of {"predictions": predictions}."""
+    return QueryEndpointResponse(choices=[], data=[], predictions=predictions)
+
+
+def _query_concurrently(w, endpoint_name, callers):
+    """Runs callers concurrent queries of endpoint_name and returns each caller's result or exception."""
+    start = threading.Barrier(callers)
+    outcomes = [None] * callers
+
+    def query(i):
+        start.wait()
+        try:
+            outcomes[i] = w.serving_endpoints_data_plane.query(name=endpoint_name, dataframe_records=[{"col": 1.0}])
+        except BaseException as e:
+            outcomes[i] = e
+
+    # Daemon threads, so that a caller stuck on a lookup fails the test instead of blocking interpreter exit.
+    threads = [threading.Thread(target=query, args=(i,), daemon=True) for i in range(callers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+        assert not t.is_alive()
+    return outcomes
+
+
+def test_concurrent_first_queries_share_one_endpoint_lookup(requests_mock):
+    # Catches concurrent first calls each sending their own lookup, a burst against the workspace rate limit.
+    callers = 8
+
+    def lookup_response(_request, _context):
+        assert _wait_for_lookup_waiters(callers - 1)
+        return _endpoint_json("shared")
+
+    lookup = requests_mock.get("http://localhost/api/2.0/serving-endpoints/shared", json=lookup_response)
+    _register_data_plane(requests_mock, "shared")
+    w = _data_plane_client()
+
+    outcomes = _query_concurrently(w, "shared", callers)
+
+    assert (outcomes, lookup.call_count) == ([_query_response([1])] * callers, 1)
+
+
+def test_failed_endpoint_lookup_fails_only_its_caller_and_the_next_waiter_looks_up_again(requests_mock):
+    # Catches a failure that is cached or handed to the callers that waited for the failed lookup.
+    callers = 4
+    lookups = []
+
+    def lookup_response(request, context):
+        lookups.append(request)
+        if len(lookups) == 1:
+            assert _wait_for_lookup_waiters(callers - 1)
+            context.status_code = 404
+            return {"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "endpoint not found"}
+        return _endpoint_json("flaky")
+
+    requests_mock.get("http://localhost/api/2.0/serving-endpoints/flaky", json=lookup_response)
+    _register_data_plane(requests_mock, "flaky")
+    w = _data_plane_client()
+
+    outcomes = _query_concurrently(w, "flaky", callers)
+
+    failures = [(type(o), str(o)) for o in outcomes if isinstance(o, BaseException)]
+    responses = [o for o in outcomes if not isinstance(o, BaseException)]
+    expected = ([(errors.ResourceDoesNotExist, "endpoint not found")], [_query_response([1])] * (callers - 1), 2)
+    assert (failures, responses, len(lookups)) == expected
+
+
+class _HangingControlPlaneToken:
+    """A control-plane token callable whose next call after hang_next() blocks, as a stuck credential callback does."""
+
+    def __init__(self):
+        self._hang_next = False
+        self.hung = threading.Event()
+        self.release = threading.Event()
+
+    def hang_next(self):
+        self._hang_next = True
+
+    def __call__(self):
+        if self._hang_next:
+            self._hang_next = False
+            self.hung.set()
+            self.release.wait(timeout=30)
+        return Token(access_token="control-plane-token", token_type="Bearer")
+
+
+def _query_with_hung_lookup(w, endpoint_name, control_plane_token):
+    """Starts a query of endpoint_name that hangs in its lookup, and returns its thread and outcome list."""
+    hung_outcome = []
+
+    def hung_query():
+        hung_outcome.append(w.serving_endpoints_data_plane.query(name=endpoint_name, dataframe_records=[{"col": 1.0}]))
+
+    control_plane_token.hang_next()
+    hung_caller = threading.Thread(target=hung_query, daemon=True)
+    hung_caller.start()
+    assert control_plane_token.hung.wait(timeout=5)
+    return hung_caller, hung_outcome
+
+
+@pytest.mark.parametrize(
+    "other_endpoint,wait_seconds,lookups",
+    [
+        # Catches a call that waits forever, or fails, behind a lookup that hangs in a credential callback.
+        ("hung", 1, {"hung": 2}),
+        # Catches a lookup of one endpoint that blocks the lookups of other endpoints. With the default wait, longer
+        # than the test waits for a call, a blocked call fails the test instead of falling back to its own lookup.
+        ("other", 300, {"hung": 1, "other": 1}),
+    ],
+    ids=["same_endpoint_falls_back_to_its_own_lookup", "other_endpoint_does_not_wait"],
+)
+def test_query_while_an_endpoint_lookup_hangs(requests_mock, other_endpoint, wait_seconds, lookups):
+    registered = {}
+    for name in lookups:
+        url = f"http://localhost/api/2.0/serving-endpoints/{name}"
+        registered[name] = requests_mock.get(url, json=_endpoint_json(name))
+        _register_data_plane(requests_mock, name)
+    control_plane_token = _HangingControlPlaneToken()
+    w = _data_plane_client(control_plane_token=control_plane_token)
+    hung_caller, hung_outcome = _query_with_hung_lookup(w, "hung", control_plane_token)
+
+    with patch("databricks.sdk.service.serving._DATA_PLANE_INFO_LOOKUP_WAIT_SECONDS", wait_seconds):
+        outcomes = _query_concurrently(w, other_endpoint, 1)
+    control_plane_token.release.set()
+    hung_caller.join(timeout=30)
+
+    expected = _query_response([1])
+    call_counts = {name: m.call_count for name, m in registered.items()}
+    assert (outcomes, hung_outcome, call_counts) == ([expected], [expected], lookups)
 
 
 _TOKEN_URL = "http://localhost/oidc/v1/token"

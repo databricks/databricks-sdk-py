@@ -29,6 +29,10 @@ from databricks.sdk.service._internal import (
 
 _LOG = logging.getLogger("databricks.sdk")
 
+# How long a data plane info lookup waits for a concurrent lookup of the same key before it sends its own. Matches the
+# API client's default retry timeout of 300 seconds.
+_DATA_PLANE_INFO_LOOKUP_WAIT_SECONDS = 300
+
 
 # all definitions in this file are in alphabetical order
 
@@ -5331,25 +5335,43 @@ class ServingEndpointsDataPlaneAPI:
         self._control_plane_service = control_plane_service
         self._dpts = dpts
         self._data_plane_details = {}
+        # One lock per _data_plane_details key, guarded by _lock.
+        self._data_plane_details_locks = {}
 
     def _data_plane_info_query(self, name: str) -> DataPlaneInfo:
-        key = "query" + "/".join(
-            [
-                str(name),
-            ]
+        key = (
+            "query",
+            str(name),
         )
         with self._lock:
             if key in self._data_plane_details:
                 return self._data_plane_details[key]
-        response = self._control_plane_service.get(
-            name=name,
-        )
-        if response.data_plane_info is None:
-            raise Exception("Resource does not support direct Data Plane access")
-        result = response.data_plane_info.query_info
-        with self._lock:
-            self._data_plane_details[key] = result
-        return result
+            key_lock = self._data_plane_details_locks.setdefault(key, threading.Lock())
+        # Concurrent first calls wait for one control-plane lookup instead of each sending their own, a burst against
+        # the workspace rate limit. Failures are not cached, so the next caller to get the lock looks up again.
+        acquired = key_lock.acquire(timeout=_DATA_PLANE_INFO_LOOKUP_WAIT_SECONDS)
+        try:
+            with self._lock:
+                if key in self._data_plane_details:
+                    return self._data_plane_details[key]
+            if not acquired:
+                # A stuck lookup, for example in a hung credential callback, must not block this call forever.
+                _LOG.debug(
+                    "Looking up data plane info after a concurrent lookup did not finish within "
+                    f"{_DATA_PLANE_INFO_LOOKUP_WAIT_SECONDS} seconds"
+                )
+            response = self._control_plane_service.get(
+                name=name,
+            )
+            if response.data_plane_info is None:
+                raise Exception("Resource does not support direct Data Plane access")
+            result = response.data_plane_info.query_info
+            with self._lock:
+                self._data_plane_details[key] = result
+            return result
+        finally:
+            if acquired:
+                key_lock.release()
 
     def query(
         self,

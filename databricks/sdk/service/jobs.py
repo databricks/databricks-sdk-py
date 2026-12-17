@@ -11337,6 +11337,9 @@ class TriggerConfiguration:
     model: Optional[ModelTriggerConfiguration] = None
     """Model trigger configuration."""
 
+    overrides: Optional[TriggerConfigurationOverrides] = None
+    """Overrides applied to runs started by this trigger."""
+
     pause_status: Optional[PauseStatus] = None
     """Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an
     explicit value on read."""
@@ -11365,6 +11368,8 @@ class TriggerConfiguration:
             body["job_completion"] = self.job_completion.as_dict()
         if self.model:
             body["model"] = self.model.as_dict()
+        if self.overrides:
+            body["overrides"] = self.overrides.as_dict()
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status.value
         if self.periodic:
@@ -11388,6 +11393,8 @@ class TriggerConfiguration:
             body["job_completion"] = self.job_completion
         if self.model:
             body["model"] = self.model
+        if self.overrides:
+            body["overrides"] = self.overrides
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status
         if self.periodic:
@@ -11408,12 +11415,41 @@ class TriggerConfiguration:
             file_arrival=_from_dict(d, "file_arrival", FileArrivalTriggerConfiguration),
             job_completion=_from_dict(d, "job_completion", JobCompletionTriggerConfiguration),
             model=_from_dict(d, "model", ModelTriggerConfiguration),
+            overrides=_from_dict(d, "overrides", TriggerConfigurationOverrides),
             pause_status=_enum(d, "pause_status", PauseStatus),
             periodic=_from_dict(d, "periodic", PeriodicTriggerConfiguration),
             schedule=_from_dict(d, "schedule", CronTriggerConfiguration),
             sql_condition=_from_dict(d, "sql_condition", SqlConditionConfiguration),
             table_update=_from_dict(d, "table_update", TableUpdateTriggerConfiguration),
         )
+
+
+@dataclass
+class TriggerConfigurationOverrides:
+    """Settings that override job defaults for runs started by this trigger."""
+
+    job_parameters: Optional[Dict[str, str]] = None
+    """Job parameter values keyed by name. Keys must be defined on the job. Omitted parameters inherit
+    their job defaults. Values support the dynamic value references available for this trigger type."""
+
+    def as_dict(self) -> dict:
+        """Serializes the TriggerConfigurationOverrides into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.job_parameters:
+            body["job_parameters"] = self.job_parameters
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the TriggerConfigurationOverrides into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.job_parameters:
+            body["job_parameters"] = self.job_parameters
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> TriggerConfigurationOverrides:
+        """Deserializes the TriggerConfigurationOverrides from a dictionary."""
+        return cls(job_parameters=d.get("job_parameters", None))
 
 
 @dataclass

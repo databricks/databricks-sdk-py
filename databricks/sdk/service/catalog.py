@@ -1773,7 +1773,7 @@ class ConnectionDependency:
     """A connection that is dependent on a SQL object."""
 
     connection_name: Optional[str] = None
-    """Full name of the dependent connection, in the form of **connection_name**."""
+    """Name of the dependent connection: connection_name or catalog.schema.connection_name."""
 
     def as_dict(self) -> dict:
         """Serializes the ConnectionDependency into a dictionary suitable for use as a JSON request body."""

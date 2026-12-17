@@ -3929,6 +3929,44 @@ class AppsAPI:
                 return
             query["page_token"] = json["next_page_token"]
 
+    def rollback(self, name: str, deployment_id: str) -> Wait[AppDeployment]:
+        """Rolls back an app to a previously succeeded deployment. For scalable/container apps this relaunches
+        the image the target deployment already built, skipping the source download and build phases, so a
+        rollback is significantly faster than a fresh deployment.
+
+        :param name: str
+          The name of the app to roll back.
+        :param deployment_id: str
+          The id of the succeeded deployment to roll back to.
+
+        :returns:
+          Long-running operation waiter for :class:`AppDeployment`.
+          See :method:wait_get_deployment_app_succeeded for more details.
+        """
+
+        body = {}
+        if deployment_id is not None:
+            body["deployment_id"] = deployment_id
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        op_response = self._api.do("POST", f"/api/2.0/apps/{name}/rollback", body=body, headers=headers)
+        return Wait(
+            self.wait_get_deployment_app_succeeded,
+            response=AppDeployment.from_dict(op_response),
+            app_name=name,
+            deployment_id=op_response["deployment_id"],
+        )
+
+    def rollback_and_wait(self, name: str, deployment_id: str, timeout=timedelta(minutes=20)) -> AppDeployment:
+        return self.rollback(deployment_id=deployment_id, name=name).result(timeout=timeout)
+
     def set_permissions(
         self, app_name: str, *, access_control_list: Optional[List[AppAccessControlRequest]] = None
     ) -> AppPermissions:

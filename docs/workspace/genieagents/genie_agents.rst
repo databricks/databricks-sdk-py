@@ -84,10 +84,6 @@
           rejected with INVALID_PARAMETER_VALUE; an unset ``parent_path`` is cleared without moving the Genie
           Agent. ``definition`` is replaced as a whole.
 
-          The one supported path inside ``definition`` is ``definition.resources.sub_agents``, and only
-          alongside ``definition``. Naming it makes the sub-agent list exact, so an empty list detaches every
-          sub-agent. Without it, including with ``*``, an empty list keeps them.
-
           The special value ``*`` replaces the whole Genie Agent, as if every updatable field were named. It
           must be the only path in the mask. Prefer naming fields explicitly: with ``*``, any field added to
           Genie Agent later is also replaced, so a client unaware of it may clear it.

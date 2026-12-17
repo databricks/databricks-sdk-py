@@ -56,7 +56,11 @@ MANUAL_PACKAGES = [
     ),
     Package("billing", "Billing", "Configure different aspects of Databricks billing and usage."),
     Package("oauth2", "OAuth", "Configure OAuth 2.0 application registrations for Databricks"),
-    Package("vectorsearch", "Vector Search", "Create and query Vector Search indexes"),
+    Package(
+        "vectorsearch",
+        "AI Search (Vector Search API)",
+        "Create and query AI Search indexes through the Vector Search API",
+    ),
     Package("dashboards", "Dashboards", "Manage Lakeview dashboards"),
     Package(
         "marketplace",

@@ -149,7 +149,8 @@
           type/description (e.g. {"company": {"type": "string", "description": "the company name"}}). Enum
           fields list their values in "labels" (e.g. {"currency": {"type": "enum", "labels": ["USD",
           "EUR"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of
-          nesting, and 500 enum values. Supported field types are string, integer, number, boolean, and enum.
+          nesting, and 500 enum values. Supported field types are string, integer, number, boolean, enum,
+          object (fields in "properties"), and array (element schema in "items").
         :param options: :class:`AiExtractOptions` (optional)
           Function options. Omitted fields fall back to their documented defaults.
 

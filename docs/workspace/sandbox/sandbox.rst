@@ -143,15 +143,18 @@
           Resource name of the sandbox to run the command in, in the form ``sandboxes/{sandbox_id}``. Bound
           from the URL path.
         :param cmd: str
-          Executable or command to run (e.g. ``/bin/echo``, ``python3``).
+          Program to execute (e.g. ``/bin/echo``).
         :param args: List[str] (optional)
           Arguments passed to ``cmd``.
         :param envs: Dict[str,str] (optional)
           Extra environment variables for the command's process, merged over the sandbox's default
           environment.
         :param execution_timeout: Duration (optional)
-          Maximum time to wait for the command to finish; expiration returns TIMED_OUT. Zero, negative or
-          invalid durations are rejected with INVALID_ARGUMENT.
+          Maximum execution duration. If omitted, the service default applies. The effective limit is bounded
+          by the service maximum and the remaining API request budget minus response-processing headroom.
+          Expiration returns TIMED_OUT and terminates the command. The execution limit is separate from
+          transport deadlines and cleanup. Zero, negative or invalid durations are rejected with
+          INVALID_ARGUMENT.
 
         :returns: :class:`ExecuteCommandSyncResponse`
         

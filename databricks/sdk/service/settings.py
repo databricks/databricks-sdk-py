@@ -86,6 +86,9 @@ class AccountNetworkPolicy:
     account_id: Optional[str] = None
     """The associated account ID for this Network Policy object."""
 
+    cross_workspace_policy: Optional[CrossWorkspacePolicy] = None
+    """Access between workspaces, controlled independently from internet access."""
+
     egress: Optional[NetworkPolicyEgress] = None
     """The network policies applying for egress traffic."""
 
@@ -105,6 +108,8 @@ class AccountNetworkPolicy:
         body = {}
         if self.account_id is not None:
             body["account_id"] = self.account_id
+        if self.cross_workspace_policy:
+            body["cross_workspace_policy"] = self.cross_workspace_policy.as_dict()
         if self.egress:
             body["egress"] = self.egress.as_dict()
         if self.ingress:
@@ -120,6 +125,8 @@ class AccountNetworkPolicy:
         body = {}
         if self.account_id is not None:
             body["account_id"] = self.account_id
+        if self.cross_workspace_policy:
+            body["cross_workspace_policy"] = self.cross_workspace_policy
         if self.egress:
             body["egress"] = self.egress
         if self.ingress:
@@ -135,6 +142,7 @@ class AccountNetworkPolicy:
         """Deserializes the AccountNetworkPolicy from a dictionary."""
         return cls(
             account_id=d.get("account_id", None),
+            cross_workspace_policy=_from_dict(d, "cross_workspace_policy", CrossWorkspacePolicy),
             egress=_from_dict(d, "egress", NetworkPolicyEgress),
             ingress=_from_dict(d, "ingress", CustomerFacingIngressNetworkPolicy),
             ingress_dry_run=_from_dict(d, "ingress_dry_run", CustomerFacingIngressNetworkPolicy),
@@ -1175,6 +1183,237 @@ class CreateTokenResponse:
     def from_dict(cls, d: Dict[str, Any]) -> CreateTokenResponse:
         """Deserializes the CreateTokenResponse from a dictionary."""
         return cls(token_info=_from_dict(d, "token_info", PublicTokenInfo), token_value=d.get("token_value", None))
+
+
+@dataclass
+class CrossWorkspacePolicy:
+    """Cross-workspace controls for the workspaces bound to this account network policy."""
+
+    allow_rules: Optional[List[CrossWorkspacePolicyCrossWorkspaceRule]] = None
+    """Evaluated in restricted mode; compatibility permits only its backfilled egress rule."""
+
+    deny_rules: Optional[List[CrossWorkspacePolicyCrossWorkspaceRule]] = None
+    """Evaluated at ingress only, before allow rules."""
+
+    restriction_mode: Optional[CrossWorkspacePolicyRestrictionMode] = None
+    """One mode for ingress and egress. Absent or unspecified means compatibility mode."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicy into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.allow_rules:
+            body["allow_rules"] = [v.as_dict() for v in self.allow_rules]
+        if self.deny_rules:
+            body["deny_rules"] = [v.as_dict() for v in self.deny_rules]
+        if self.restriction_mode is not None:
+            body["restriction_mode"] = self.restriction_mode.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicy into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.allow_rules:
+            body["allow_rules"] = self.allow_rules
+        if self.deny_rules:
+            body["deny_rules"] = self.deny_rules
+        if self.restriction_mode is not None:
+            body["restriction_mode"] = self.restriction_mode
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CrossWorkspacePolicy:
+        """Deserializes the CrossWorkspacePolicy from a dictionary."""
+        return cls(
+            allow_rules=_repeated_dict(d, "allow_rules", CrossWorkspacePolicyCrossWorkspaceRule),
+            deny_rules=_repeated_dict(d, "deny_rules", CrossWorkspacePolicyCrossWorkspaceRule),
+            restriction_mode=_enum(d, "restriction_mode", CrossWorkspacePolicyRestrictionMode),
+        )
+
+
+@dataclass
+class CrossWorkspacePolicyCrossWorkspaceRule:
+    """Matches a directed source-to-destination relationship with optional ingress constraints."""
+
+    authentication: Optional[CustomerFacingIngressNetworkPolicyAuthentication] = None
+    """Principal constraint, evaluated only at ingress."""
+
+    destination_scope: Optional[CustomerFacingIngressNetworkPolicyRequestDestination] = None
+    """API constraint, evaluated only at ingress."""
+
+    destination_workspaces: Optional[CrossWorkspacePolicyDestinationWorkspaces] = None
+    """Destination workspaces to which the rule applies."""
+
+    label: Optional[str] = None
+    """Optional label identifying the rule in policy logs."""
+
+    source_workspaces: Optional[CrossWorkspacePolicySourceWorkspaces] = None
+    """Source workspaces to which the rule applies."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyCrossWorkspaceRule into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.authentication:
+            body["authentication"] = self.authentication.as_dict()
+        if self.destination_scope:
+            body["destination_scope"] = self.destination_scope.as_dict()
+        if self.destination_workspaces:
+            body["destination_workspaces"] = self.destination_workspaces.as_dict()
+        if self.label is not None:
+            body["label"] = self.label
+        if self.source_workspaces:
+            body["source_workspaces"] = self.source_workspaces.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyCrossWorkspaceRule into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.authentication:
+            body["authentication"] = self.authentication
+        if self.destination_scope:
+            body["destination_scope"] = self.destination_scope
+        if self.destination_workspaces:
+            body["destination_workspaces"] = self.destination_workspaces
+        if self.label is not None:
+            body["label"] = self.label
+        if self.source_workspaces:
+            body["source_workspaces"] = self.source_workspaces
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CrossWorkspacePolicyCrossWorkspaceRule:
+        """Deserializes the CrossWorkspacePolicyCrossWorkspaceRule from a dictionary."""
+        return cls(
+            authentication=_from_dict(d, "authentication", CustomerFacingIngressNetworkPolicyAuthentication),
+            destination_scope=_from_dict(d, "destination_scope", CustomerFacingIngressNetworkPolicyRequestDestination),
+            destination_workspaces=_from_dict(d, "destination_workspaces", CrossWorkspacePolicyDestinationWorkspaces),
+            label=d.get("label", None),
+            source_workspaces=_from_dict(d, "source_workspaces", CrossWorkspacePolicySourceWorkspaces),
+        )
+
+
+@dataclass
+class CrossWorkspacePolicyDestinationWorkspaces:
+    """Selects the destination workspaces matched by a rule."""
+
+    all_workspaces: Optional[bool] = None
+    """Match all destination workspaces. Must be true when selected."""
+
+    attached_workspaces: Optional[bool] = None
+    """Match workspaces currently bound to this policy. Must be true when selected."""
+
+    selected_workspaces: Optional[CrossWorkspacePolicyWorkspaceIdList] = None
+    """Match an explicit list of destination workspaces."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyDestinationWorkspaces into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.all_workspaces is not None:
+            body["all_workspaces"] = self.all_workspaces
+        if self.attached_workspaces is not None:
+            body["attached_workspaces"] = self.attached_workspaces
+        if self.selected_workspaces:
+            body["selected_workspaces"] = self.selected_workspaces.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyDestinationWorkspaces into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.all_workspaces is not None:
+            body["all_workspaces"] = self.all_workspaces
+        if self.attached_workspaces is not None:
+            body["attached_workspaces"] = self.attached_workspaces
+        if self.selected_workspaces:
+            body["selected_workspaces"] = self.selected_workspaces
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CrossWorkspacePolicyDestinationWorkspaces:
+        """Deserializes the CrossWorkspacePolicyDestinationWorkspaces from a dictionary."""
+        return cls(
+            all_workspaces=d.get("all_workspaces", None),
+            attached_workspaces=d.get("attached_workspaces", None),
+            selected_workspaces=_from_dict(d, "selected_workspaces", CrossWorkspacePolicyWorkspaceIdList),
+        )
+
+
+class CrossWorkspacePolicyRestrictionMode(Enum):
+    """Controls ingress and egress together; rules apply only in restricted mode."""
+
+    COMPATIBILITY_MODE = "COMPATIBILITY_MODE"
+    FULL_ACCESS = "FULL_ACCESS"
+    RESTRICTED_ACCESS = "RESTRICTED_ACCESS"
+
+
+@dataclass
+class CrossWorkspacePolicySourceWorkspaces:
+    """Selects the source workspaces matched by a rule."""
+
+    all_workspaces: Optional[bool] = None
+    """Match all source workspaces. Must be true when selected."""
+
+    attached_workspaces: Optional[bool] = None
+    """Match workspaces currently bound to this policy. Must be true when selected."""
+
+    selected_workspaces: Optional[CrossWorkspacePolicyWorkspaceIdList] = None
+    """Match an explicit list of source workspaces."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicySourceWorkspaces into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.all_workspaces is not None:
+            body["all_workspaces"] = self.all_workspaces
+        if self.attached_workspaces is not None:
+            body["attached_workspaces"] = self.attached_workspaces
+        if self.selected_workspaces:
+            body["selected_workspaces"] = self.selected_workspaces.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicySourceWorkspaces into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.all_workspaces is not None:
+            body["all_workspaces"] = self.all_workspaces
+        if self.attached_workspaces is not None:
+            body["attached_workspaces"] = self.attached_workspaces
+        if self.selected_workspaces:
+            body["selected_workspaces"] = self.selected_workspaces
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CrossWorkspacePolicySourceWorkspaces:
+        """Deserializes the CrossWorkspacePolicySourceWorkspaces from a dictionary."""
+        return cls(
+            all_workspaces=d.get("all_workspaces", None),
+            attached_workspaces=d.get("attached_workspaces", None),
+            selected_workspaces=_from_dict(d, "selected_workspaces", CrossWorkspacePolicyWorkspaceIdList),
+        )
+
+
+@dataclass
+class CrossWorkspacePolicyWorkspaceIdList:
+    """An explicit list of workspace IDs selected by a rule."""
+
+    workspace_ids: Optional[List[int]] = None
+    """Workspace IDs selected by this rule."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyWorkspaceIdList into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.workspace_ids:
+            body["workspace_ids"] = [v for v in self.workspace_ids]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyWorkspaceIdList into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.workspace_ids:
+            body["workspace_ids"] = self.workspace_ids
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CrossWorkspacePolicyWorkspaceIdList:
+        """Deserializes the CrossWorkspacePolicyWorkspaceIdList from a dictionary."""
+        return cls(workspace_ids=_repeated_int64(d, "workspace_ids"))
 
 
 @dataclass
