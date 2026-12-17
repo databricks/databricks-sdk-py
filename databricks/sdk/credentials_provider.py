@@ -1269,6 +1269,12 @@ def databricks_cli(cfg: "Config") -> Optional[CredentialsProvider]:
     try:
         token_source = DatabricksCliTokenSource(cfg)
     except FileNotFoundError as e:
+        # When the user explicitly selected databricks-cli auth, surface the
+        # missing/legacy CLI immediately so they get an actionable error.
+        # When we're being tried as part of the default credential chain,
+        # step aside so other providers get a chance.
+        if cfg.auth_type == "databricks-cli":
+            raise
         logger.debug(e)
         return None
 
