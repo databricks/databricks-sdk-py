@@ -1,5 +1,19 @@
 # Version changelog
 
+## Release v0.178.0 (2026-12-17)
+
+### API Changes
+* Add `rollback()` method for [w.apps](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/apps/apps.html) workspace-level service.
+* Add `warnings` field for `databricks.sdk.service.aisearch.Endpoint`.
+* Add `source` field for `databricks.sdk.service.bundledeployments.Version`.
+* Add `overrides` field for `databricks.sdk.service.jobs.TriggerConfiguration`.
+* Add `refresh_cutoff_offset` field for `databricks.sdk.service.ml.SawtoothWindow`.
+* Add `cross_workspace_policy` field for `databricks.sdk.service.settings.AccountNetworkPolicy`.
+* [Breaking] Remove `release_notes` and `revision` fields for `databricks.sdk.service.lakewatch.ContentLibraryRule`.
+
+### Bug Fixes
+* Concurrent first calls to a data-plane method, such as `w.serving_endpoints_data_plane.query(...)`, now share one control-plane lookup of the endpoint instead of each sending their own. Failures are not cached: if the lookup fails, the next waiting call looks the endpoint up again. A call that waits more than 5 minutes for a lookup sends its own.
+
 ## Release v0.177.0 (2026-12-16)
 
 ### New Features and Improvements

@@ -999,6 +999,10 @@ class Version:
     ``INVALID_PARAMETER_VALUE`` on mismatch, so a deploy racing against a concurrent deploy is
     rejected rather than silently overwriting it."""
 
+    source: Optional[VersionSource] = None
+    """What created this version, as the client reports it. Set by the client on creation and immutable
+    thereafter. Unset when the client does not report it."""
+
     status: Optional[VersionStatus] = None
     """Status of the version: IN_PROGRESS or COMPLETED."""
 
@@ -1041,6 +1045,8 @@ class Version:
             body["operations"] = [v.as_dict() for v in self.operations]
         if self.previous_version_id is not None:
             body["previous_version_id"] = self.previous_version_id
+        if self.source:
+            body["source"] = self.source.as_dict()
         if self.status is not None:
             body["status"] = self.status.value
         if self.target_name is not None:
@@ -1080,6 +1086,8 @@ class Version:
             body["operations"] = self.operations
         if self.previous_version_id is not None:
             body["previous_version_id"] = self.previous_version_id
+        if self.source:
+            body["source"] = self.source
         if self.status is not None:
             body["status"] = self.status
         if self.target_name is not None:
@@ -1108,6 +1116,7 @@ class Version:
             name=d.get("name", None),
             operations=_repeated_dict(d, "operations", StagedOperation),
             previous_version_id=d.get("previous_version_id", None),
+            source=_from_dict(d, "source", VersionSource),
             status=_enum(d, "status", VersionStatus),
             target_name=d.get("target_name", None),
             version_id=d.get("version_id", None),
@@ -1123,6 +1132,52 @@ class VersionComplete(Enum):
     VERSION_COMPLETE_FORCE_ABORT = "VERSION_COMPLETE_FORCE_ABORT"
     VERSION_COMPLETE_LEASE_EXPIRED = "VERSION_COMPLETE_LEASE_EXPIRED"
     VERSION_COMPLETE_SUCCESS = "VERSION_COMPLETE_SUCCESS"
+
+
+@dataclass
+class VersionSource:
+    """What created a version, as the client reports it."""
+
+    auto_deploy_attempt: Optional[str] = None
+    """The auto-deploy attempt that created the version, in the format
+    ``webhook-triggers/{trigger_id}/attempts/{attempt_id}``, where both IDs are lowercase UUIDs.
+    Requires ``kind`` to be ``VERSION_SOURCE_KIND_AUTO_DEPLOY``."""
+
+    kind: Optional[VersionSourceKind] = None
+    """The kind of client that created the version."""
+
+    def as_dict(self) -> dict:
+        """Serializes the VersionSource into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.auto_deploy_attempt is not None:
+            body["auto_deploy_attempt"] = self.auto_deploy_attempt
+        if self.kind is not None:
+            body["kind"] = self.kind.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the VersionSource into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.auto_deploy_attempt is not None:
+            body["auto_deploy_attempt"] = self.auto_deploy_attempt
+        if self.kind is not None:
+            body["kind"] = self.kind
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> VersionSource:
+        """Deserializes the VersionSource from a dictionary."""
+        return cls(auto_deploy_attempt=d.get("auto_deploy_attempt", None), kind=_enum(d, "kind", VersionSourceKind))
+
+
+class VersionSourceKind(Enum):
+    """The kind of client that created a version."""
+
+    VERSION_SOURCE_KIND_AUTO_DEPLOY = "VERSION_SOURCE_KIND_AUTO_DEPLOY"
+    VERSION_SOURCE_KIND_CI_CD = "VERSION_SOURCE_KIND_CI_CD"
+    VERSION_SOURCE_KIND_CLI_INTERACTIVE = "VERSION_SOURCE_KIND_CLI_INTERACTIVE"
+    VERSION_SOURCE_KIND_WORKSPACE_UI = "VERSION_SOURCE_KIND_WORKSPACE_UI"
+    VERSION_SOURCE_KIND_ZERO_OPS = "VERSION_SOURCE_KIND_ZERO_OPS"
 
 
 class VersionStatus(Enum):

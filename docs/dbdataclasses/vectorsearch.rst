@@ -1,5 +1,5 @@
-Vector Search
-=============
+AI Search (Vector Search API)
+=============================
 
 These dataclasses are used in the SDK to represent API requests and responses for services in the ``databricks.sdk.service.vectorsearch`` module.
 

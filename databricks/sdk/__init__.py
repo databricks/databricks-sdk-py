@@ -1231,7 +1231,7 @@ class WorkspaceClient:
 
     @property
     def vector_search_indexes(self) -> pkg_vectorsearch.VectorSearchIndexesAPI:
-        """**Index**: An efficient representation of your embedding vectors that supports real-time and efficient approximate nearest neighbor (ANN) search queries."""
+        """**Index**: An efficient representation of your data that supports real-time vector (approximate nearest neighbor, ANN), full-text keyword, and hybrid search queries."""
         return self._vector_search_indexes
 
     @property

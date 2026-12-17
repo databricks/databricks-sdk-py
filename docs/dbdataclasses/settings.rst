@@ -209,6 +209,39 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: CrossWorkspacePolicy
+   :members:
+   :undoc-members:
+
+.. autoclass:: CrossWorkspacePolicyCrossWorkspaceRule
+   :members:
+   :undoc-members:
+
+.. autoclass:: CrossWorkspacePolicyDestinationWorkspaces
+   :members:
+   :undoc-members:
+
+.. py:class:: CrossWorkspacePolicyRestrictionMode
+
+   Controls ingress and egress together; rules apply only in restricted mode.
+
+   .. py:attribute:: COMPATIBILITY_MODE
+      :value: "COMPATIBILITY_MODE"
+
+   .. py:attribute:: FULL_ACCESS
+      :value: "FULL_ACCESS"
+
+   .. py:attribute:: RESTRICTED_ACCESS
+      :value: "RESTRICTED_ACCESS"
+
+.. autoclass:: CrossWorkspacePolicySourceWorkspaces
+   :members:
+   :undoc-members:
+
+.. autoclass:: CrossWorkspacePolicyWorkspaceIdList
+   :members:
+   :undoc-members:
+
 .. autoclass:: CspEnablementAccount
    :members:
    :undoc-members:

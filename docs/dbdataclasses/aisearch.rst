@@ -151,6 +151,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: STORAGE_OPTIMIZED
       :value: "STORAGE_OPTIMIZED"
 
+.. autoclass:: EndpointWarning
+   :members:
+   :undoc-members:
+
 .. autoclass:: FacetResultData
    :members:
    :undoc-members:
@@ -371,3 +375,13 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: UpsertDataResponse
    :members:
    :undoc-members:
+
+.. py:class:: WarningStatusCode
+
+   Status code categorizing an advisory warning surfaced on an AI Search endpoint.
+
+   .. py:attribute:: ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE
+      :value: "ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE"
+
+   .. py:attribute:: ENDPOINT_HAS_MANAGED_INDEX
+      :value: "ENDPOINT_HAS_MANAGED_INDEX"

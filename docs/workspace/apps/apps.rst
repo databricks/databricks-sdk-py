@@ -257,6 +257,25 @@
         :returns: Iterator over :class:`Space`
         
 
+    .. py:method:: rollback(name: str, deployment_id: str) -> Wait[AppDeployment]
+
+        Rolls back an app to a previously succeeded deployment. For scalable/container apps this relaunches
+        the image the target deployment already built, skipping the source download and build phases, so a
+        rollback is significantly faster than a fresh deployment.
+
+        :param name: str
+          The name of the app to roll back.
+        :param deployment_id: str
+          The id of the succeeded deployment to roll back to.
+
+        :returns:
+          Long-running operation waiter for :class:`AppDeployment`.
+          See :method:wait_get_deployment_app_succeeded for more details.
+        
+
+    .. py:method:: rollback_and_wait(name: str, deployment_id: str, timeout: datetime.timedelta = 0:20:00) -> AppDeployment
+
+
     .. py:method:: set_permissions(app_name: str [, access_control_list: Optional[List[AppAccessControlRequest]]]) -> AppPermissions
 
         Sets permissions on an object, replacing existing permissions if they exist. Deletes all direct

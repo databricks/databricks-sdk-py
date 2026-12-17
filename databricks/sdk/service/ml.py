@@ -535,6 +535,54 @@ class AvgFunction:
 
 
 @dataclass
+class BackfillDateRangeStatus:
+    """Backfill state of a range of output dates."""
+
+    date_range: Optional[BackfillRange] = None
+    """Output dates, not source data. Unlike in a request, an unset start or end means that side is
+    unbounded."""
+
+    phase: Optional[BackfillOperationMetadataPhase] = None
+    """For PENDING and CANCELLED ranges, the earliest phase that still has pending work; for FAILED,
+    the phase it failed in. Unset for SUCCEEDED."""
+
+    state: Optional[BackfillOperationMetadataState] = None
+    """Backfill state of these dates: PENDING (not finished yet, including in progress), SUCCEEDED,
+    FAILED or CANCELLED. Ranges never use RUNNING."""
+
+    def as_dict(self) -> dict:
+        """Serializes the BackfillDateRangeStatus into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.date_range:
+            body["date_range"] = self.date_range.as_dict()
+        if self.phase is not None:
+            body["phase"] = self.phase.value
+        if self.state is not None:
+            body["state"] = self.state.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the BackfillDateRangeStatus into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.date_range:
+            body["date_range"] = self.date_range
+        if self.phase is not None:
+            body["phase"] = self.phase
+        if self.state is not None:
+            body["state"] = self.state
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> BackfillDateRangeStatus:
+        """Deserializes the BackfillDateRangeStatus from a dictionary."""
+        return cls(
+            date_range=_from_dict(d, "date_range", BackfillRange),
+            phase=_enum(d, "phase", BackfillOperationMetadataPhase),
+            state=_enum(d, "state", BackfillOperationMetadataState),
+        )
+
+
+@dataclass
 class BackfillFeaturesResponse:
     """Result of a completed backfill."""
 
@@ -563,8 +611,34 @@ class BackfillOperationMetadata:
     values. Ranges that overlap after alignment are combined into one. The backfill stops at the
     most recent materialized values, so a range may extend past the values that it recomputed."""
 
+    estimated_end_time: Optional[Timestamp] = None
+    """Estimated completion time of offline feature computation. Unset before any progress is made,
+    after offline computation finishes, once the backfill ends, or when feature_statuses is empty or
+    the total amount of work is unknown."""
+
     feature_full_names: Optional[List[str]] = None
     """Full names of the features targeted by the backfill."""
+
+    feature_statuses: Optional[List[FeatureBackfillStatus]] = None
+    """One entry per requested feature (feature_full_names). Empty when no requested feature has
+    offline output (e.g. a column-selection-only backfill)."""
+
+    last_progress_time: Optional[Timestamp] = None
+    """When the backfill last recorded progress. Unset before the first progress report or when
+    feature_statuses is empty."""
+
+    offline_rows_written: Optional[int] = None
+    """Rows written to offline tables so far, summed over all offline table writes. Unset until an
+    offline write succeeds or when feature_statuses is empty."""
+
+    percent_complete: Optional[float] = None
+    """Overall completion percentage across all features, from 0 to 100: 0 before it starts, 100 once
+    SUCCEEDED, and the share finished once FAILED or CANCELLED. Unset when feature_statuses is empty
+    or the total amount of work is unknown."""
+
+    phase: Optional[BackfillOperationMetadataPhase] = None
+    """The phase the backfill is in now. Unset when the backfill isn't running or when feature_statuses
+    is empty."""
 
     state: Optional[BackfillOperationMetadataState] = None
     """Current state of the backfill."""
@@ -574,8 +648,20 @@ class BackfillOperationMetadata:
         body = {}
         if self.backfill_ranges:
             body["backfill_ranges"] = [v.as_dict() for v in self.backfill_ranges]
+        if self.estimated_end_time is not None:
+            body["estimated_end_time"] = self.estimated_end_time.ToJsonString()
         if self.feature_full_names:
             body["feature_full_names"] = [v for v in self.feature_full_names]
+        if self.feature_statuses:
+            body["feature_statuses"] = [v.as_dict() for v in self.feature_statuses]
+        if self.last_progress_time is not None:
+            body["last_progress_time"] = self.last_progress_time.ToJsonString()
+        if self.offline_rows_written is not None:
+            body["offline_rows_written"] = self.offline_rows_written
+        if self.percent_complete is not None:
+            body["percent_complete"] = self.percent_complete
+        if self.phase is not None:
+            body["phase"] = self.phase.value
         if self.state is not None:
             body["state"] = self.state.value
         return body
@@ -585,8 +671,20 @@ class BackfillOperationMetadata:
         body = {}
         if self.backfill_ranges:
             body["backfill_ranges"] = self.backfill_ranges
+        if self.estimated_end_time is not None:
+            body["estimated_end_time"] = self.estimated_end_time
         if self.feature_full_names:
             body["feature_full_names"] = self.feature_full_names
+        if self.feature_statuses:
+            body["feature_statuses"] = self.feature_statuses
+        if self.last_progress_time is not None:
+            body["last_progress_time"] = self.last_progress_time
+        if self.offline_rows_written is not None:
+            body["offline_rows_written"] = self.offline_rows_written
+        if self.percent_complete is not None:
+            body["percent_complete"] = self.percent_complete
+        if self.phase is not None:
+            body["phase"] = self.phase
         if self.state is not None:
             body["state"] = self.state
         return body
@@ -596,9 +694,23 @@ class BackfillOperationMetadata:
         """Deserializes the BackfillOperationMetadata from a dictionary."""
         return cls(
             backfill_ranges=_repeated_dict(d, "backfill_ranges", BackfillRange),
+            estimated_end_time=_timestamp(d, "estimated_end_time"),
             feature_full_names=d.get("feature_full_names", None),
+            feature_statuses=_repeated_dict(d, "feature_statuses", FeatureBackfillStatus),
+            last_progress_time=_timestamp(d, "last_progress_time"),
+            offline_rows_written=_int64(d, "offline_rows_written"),
+            percent_complete=d.get("percent_complete", None),
+            phase=_enum(d, "phase", BackfillOperationMetadataPhase),
             state=_enum(d, "state", BackfillOperationMetadataState),
         )
+
+
+class BackfillOperationMetadataPhase(Enum):
+    """Execution phase of a backfill."""
+
+    PUBLISHING_ONLINE = "PUBLISHING_ONLINE"
+    REFRESHING_UPSTREAM = "REFRESHING_UPSTREAM"
+    WRITING_OFFLINE = "WRITING_OFFLINE"
 
 
 class BackfillOperationMetadataState(Enum):
@@ -2780,6 +2892,46 @@ class Feature:
             source=_from_dict(d, "source", DataSource),
             time_window=_from_dict(d, "time_window", TimeWindow),
             timeseries_column=_from_dict(d, "timeseries_column", TimeseriesColumn),
+        )
+
+
+@dataclass
+class FeatureBackfillStatus:
+    """Backfill status of one requested feature."""
+
+    date_statuses: Optional[List[BackfillDateRangeStatus]] = None
+    """Status of each output date range, covering each requested range plus one window after its end;
+    adjacent ranges with the same state and phase are merged. Failed ranges appear while the
+    backfill is still running and turn SUCCEEDED if a retry succeeds; empty for column-selection
+    features."""
+
+    feature_full_name: Optional[str] = None
+    """Full name of the feature."""
+
+    def as_dict(self) -> dict:
+        """Serializes the FeatureBackfillStatus into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.date_statuses:
+            body["date_statuses"] = [v.as_dict() for v in self.date_statuses]
+        if self.feature_full_name is not None:
+            body["feature_full_name"] = self.feature_full_name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the FeatureBackfillStatus into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.date_statuses:
+            body["date_statuses"] = self.date_statuses
+        if self.feature_full_name is not None:
+            body["feature_full_name"] = self.feature_full_name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> FeatureBackfillStatus:
+        """Deserializes the FeatureBackfillStatus from a dictionary."""
+        return cls(
+            date_statuses=_repeated_dict(d, "date_statuses", BackfillDateRangeStatus),
+            feature_full_name=d.get("feature_full_name", None),
         )
 
 
@@ -9346,6 +9498,11 @@ class SawtoothWindow:
     """The step in use, resolved when the feature was created. Always populated on read. Features
     created before this field existed report their step_duration, or 24 hours when that is unset."""
 
+    refresh_cutoff_offset: Optional[Duration] = None
+    """When serving switches to a step's batch value, relative to the start of that step; before then
+    it serves the previous step's. Resolved from effective_step_duration on every read: 18 hours for
+    a 24-hour step. Training sets use it to match serving."""
+
     step_duration: Optional[Duration] = None
     """How often the batch-computed part of the window refreshes. The served window covers between
     window_duration - step_duration and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h,
@@ -9367,6 +9524,8 @@ class SawtoothWindow:
             body["delay"] = self.delay.ToJsonString()
         if self.effective_step_duration is not None:
             body["effective_step_duration"] = self.effective_step_duration.ToJsonString()
+        if self.refresh_cutoff_offset is not None:
+            body["refresh_cutoff_offset"] = self.refresh_cutoff_offset.ToJsonString()
         if self.step_duration is not None:
             body["step_duration"] = self.step_duration.ToJsonString()
         if self.step_policy is not None:
@@ -9382,6 +9541,8 @@ class SawtoothWindow:
             body["delay"] = self.delay
         if self.effective_step_duration is not None:
             body["effective_step_duration"] = self.effective_step_duration
+        if self.refresh_cutoff_offset is not None:
+            body["refresh_cutoff_offset"] = self.refresh_cutoff_offset
         if self.step_duration is not None:
             body["step_duration"] = self.step_duration
         if self.step_policy is not None:
@@ -9396,6 +9557,7 @@ class SawtoothWindow:
         return cls(
             delay=_duration(d, "delay"),
             effective_step_duration=_duration(d, "effective_step_duration"),
+            refresh_cutoff_offset=_duration(d, "refresh_cutoff_offset"),
             step_duration=_duration(d, "step_duration"),
             step_policy=_enum(d, "step_policy", SawtoothWindowStepPolicy),
             window_duration=_duration(d, "window_duration"),

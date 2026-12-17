@@ -557,8 +557,8 @@ class CommonConfig:
 
 @dataclass
 class ContentLibraryRule:
-    """A rule in the Content Library. List omits ``template``, ``revision`` and ``release_notes``,
-    while GetContentLibraryRule always returns ``template`` and ``revision``."""
+    """A rule in the Content Library. List omits ``template``, while GetContentLibraryRule always
+    returns it."""
 
     content_resource_id: Optional[str] = None
     """The immutable UUID identifies the authored rule."""
@@ -585,17 +585,9 @@ class ContentLibraryRule:
     parser_ids: Optional[List[str]] = None
     """Parser IDs the rule uses. Flat union of the parser IDs in ``template.table_parameters``."""
 
-    release_notes: Optional[str] = None
-    """Release notes for ``revision``, when the publisher wrote them. Set by GetContentLibraryRule;
-    List omits it."""
-
     resource: Optional[str] = None
     """The rule's authored name in the Content Library. A rule created from it may have a different
     name."""
-
-    revision: Optional[int] = None
-    """The rule's own revision in the Content Library. It goes up only when this rule's published
-    content changes. Set by GetContentLibraryRule; List omits it."""
 
     rule_type: Optional[ContentLibraryRuleRuleType] = None
     """How the rule runs: on a schedule or on a stream. List includes this field but omits
@@ -624,12 +616,8 @@ class ContentLibraryRule:
             body["name"] = self.name
         if self.parser_ids:
             body["parser_ids"] = [v for v in self.parser_ids]
-        if self.release_notes is not None:
-            body["release_notes"] = self.release_notes
         if self.resource is not None:
             body["resource"] = self.resource
-        if self.revision is not None:
-            body["revision"] = self.revision
         if self.rule_type is not None:
             body["rule_type"] = self.rule_type.value
         if self.severity is not None:
@@ -655,12 +643,8 @@ class ContentLibraryRule:
             body["name"] = self.name
         if self.parser_ids:
             body["parser_ids"] = self.parser_ids
-        if self.release_notes is not None:
-            body["release_notes"] = self.release_notes
         if self.resource is not None:
             body["resource"] = self.resource
-        if self.revision is not None:
-            body["revision"] = self.revision
         if self.rule_type is not None:
             body["rule_type"] = self.rule_type
         if self.severity is not None:
@@ -680,9 +664,7 @@ class ContentLibraryRule:
             mitre_techniques=d.get("mitre_techniques", None),
             name=d.get("name", None),
             parser_ids=d.get("parser_ids", None),
-            release_notes=d.get("release_notes", None),
             resource=d.get("resource", None),
-            revision=d.get("revision", None),
             rule_type=_enum(d, "rule_type", ContentLibraryRuleRuleType),
             severity=d.get("severity", None),
             template=_from_dict(d, "template", ContentLibraryRuleTemplate),

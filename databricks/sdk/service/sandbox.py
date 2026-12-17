@@ -290,7 +290,7 @@ class EnvironmentSpec:
 
 
 class ExecuteCommandStatus(Enum):
-    """Terminal status of a unary command execution."""
+    """Terminal status of a command execution."""
 
     EXECUTE_COMMAND_STATUS_COMPLETED = "EXECUTE_COMMAND_STATUS_COMPLETED"
     EXECUTE_COMMAND_STATUS_FAILED = "EXECUTE_COMMAND_STATUS_FAILED"
@@ -302,12 +302,10 @@ class ExecuteCommandSyncResponse:
     """Result of a completed unary command execution: captured output, exit code, and terminal status."""
 
     command_id: Optional[str] = None
-    """Daemon-generated identifier for this command execution, for correlation (for example in
-    ``ListCommands``)."""
+    """Identifier for this execution, for correlation (for example in ListCommands)."""
 
     exit_code: Optional[int] = None
-    """Process exit code. Unset when the process was terminated by a signal (e.g. on ``TIMED_OUT``) or
-    never started (``FAILED``) rather than exiting normally."""
+    """Process exit code. Unset for signal termination (e.g. TIMED_OUT) or failure to start (FAILED)."""
 
     status: Optional[ExecuteCommandStatus] = None
     """Terminal status of the command execution. Always set on a successful response; never
@@ -321,7 +319,7 @@ class ExecuteCommandSyncResponse:
     replacement character (U+FFFD)."""
 
     truncated: Optional[bool] = None
-    """True when stdout or stderr exceeded its independent 512 KiB capture cap."""
+    """True if any output was omitted. Stdout and stderr each retain at most 512 KiB, independently."""
 
     def as_dict(self) -> dict:
         """Serializes the ExecuteCommandSyncResponse into a dictionary suitable for use as a JSON request body."""
@@ -1139,15 +1137,18 @@ class SandboxAPI:
           Resource name of the sandbox to run the command in, in the form ``sandboxes/{sandbox_id}``. Bound
           from the URL path.
         :param cmd: str
-          Executable or command to run (e.g. ``/bin/echo``, ``python3``).
+          Program to execute (e.g. ``/bin/echo``).
         :param args: List[str] (optional)
           Arguments passed to ``cmd``.
         :param envs: Dict[str,str] (optional)
           Extra environment variables for the command's process, merged over the sandbox's default
           environment.
         :param execution_timeout: Duration (optional)
-          Maximum time to wait for the command to finish; expiration returns TIMED_OUT. Zero, negative or
-          invalid durations are rejected with INVALID_ARGUMENT.
+          Maximum execution duration. If omitted, the service default applies. The effective limit is bounded
+          by the service maximum and the remaining API request budget minus response-processing headroom.
+          Expiration returns TIMED_OUT and terminates the command. The execution limit is separate from
+          transport deadlines and cleanup. Zero, negative or invalid durations are rejected with
+          INVALID_ARGUMENT.
 
         :returns: :class:`ExecuteCommandSyncResponse`
         """

@@ -81,6 +81,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: BackfillDateRangeStatus
+   :members:
+   :undoc-members:
+
 .. autoclass:: BackfillFeaturesResponse
    :members:
    :undoc-members:
@@ -88,6 +92,19 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: BackfillOperationMetadata
    :members:
    :undoc-members:
+
+.. py:class:: BackfillOperationMetadataPhase
+
+   Execution phase of a backfill.
+
+   .. py:attribute:: PUBLISHING_ONLINE
+      :value: "PUBLISHING_ONLINE"
+
+   .. py:attribute:: REFRESHING_UPSTREAM
+      :value: "REFRESHING_UPSTREAM"
+
+   .. py:attribute:: WRITING_OFFLINE
+      :value: "WRITING_OFFLINE"
 
 .. py:class:: BackfillOperationMetadataState
 
@@ -626,6 +643,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: Feature
+   :members:
+   :undoc-members:
+
+.. autoclass:: FeatureBackfillStatus
    :members:
    :undoc-members:
 
