@@ -395,3 +395,66 @@ def test_max_attempts_with_non_retryable_error():
 
     # Should only attempt once since error is not retryable.
     assert call_count == 1
+
+
+class RecordingClock(FakeClock):
+    """FakeClock that also records every sleep."""
+
+    def __init__(self):
+        super().__init__()
+        self.sleeps = []
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        super().sleep(seconds)
+
+
+def test_no_sleep_after_final_attempt_with_max_attempts():
+    """The last failed attempt must not sleep: there is no further attempt to wait for."""
+    clock = RecordingClock()
+    before_retry_calls = 0
+
+    def before_retry():
+        nonlocal before_retry_calls
+        before_retry_calls += 1
+
+    @retried(
+        is_retryable=lambda _: "retry",
+        timeout=timedelta(minutes=10),
+        max_attempts=3,
+        clock=clock,
+        before_retry=before_retry,
+    )
+    def always_fails():
+        raise ValueError("boom")
+
+    with pytest.raises(RuntimeError, match="Exceeded max retry attempts"):
+        always_fails()
+
+    # 3 attempts -> 2 waits between them, not 3.
+    assert len(clock.sleeps) == 2
+    assert before_retry_calls == 2
+
+
+def test_no_sleep_past_deadline_for_retry_after():
+    """A Retry-After that cannot fit before the deadline must not be slept through."""
+
+    class Throttled(Exception):
+        retry_after_secs = 60
+
+    clock = RecordingClock()
+    calls = 0
+
+    @retried(is_retryable=lambda _: "retry", timeout=timedelta(seconds=90), clock=clock)
+    def always_throttled():
+        nonlocal calls
+        calls += 1
+        raise Throttled()
+
+    with pytest.raises(TimeoutError):
+        always_throttled()
+
+    # One 60s wait fits in the 90s budget; the second would end past the deadline, so it is skipped.
+    assert calls == 2
+    assert len(clock.sleeps) == 1
+    assert clock.time() < 90
