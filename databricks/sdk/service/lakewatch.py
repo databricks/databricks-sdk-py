@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Optional
 
+from google.protobuf.duration_pb2 import Duration
 from google.protobuf.timestamp_pb2 import Timestamp
 
 import logging
 
 from databricks.sdk.service._internal import (
+    _duration,
     _enum,
     _from_dict,
     _int64,
@@ -174,11 +176,13 @@ class AutoLoader:
     ``queue_url``. Cannot be changed after creation."""
 
     raw_table: TableName
-    """Table that stores the raw data before parsers schematize it. Every Auto Loader datasource writes
-    its raw rows to this table before any parser reads them. The table must be in the datasource's
-    catalog and schema; an omitted ``catalog_name`` or ``schema_name`` defaults to them. Cannot be
-    changed after creation. Reads return the value as supplied; the table the data is written to is
-    reported in ``effective_raw_table``."""
+    """Table that stores the raw data before parsers schematize it. Lakewatch manages this table. Do
+    not write to it or alter it. When ``status.ingestion_pipeline`` is set, this is the pipeline's
+    streaming table. Every Auto Loader datasource writes its raw rows to this table before any
+    parser reads them. The table must be in the datasource's catalog and schema; an omitted
+    ``catalog_name`` or ``schema_name`` defaults to them. Cannot be changed after creation. Reads
+    return the value as supplied; the table the data is written to is reported in
+    ``effective_raw_table``."""
 
     aws_secret_scope: Optional[str] = None
     """Name of the workspace secret scope that holds the AWS access key ID and secret access key, under
@@ -216,9 +220,7 @@ class AutoLoader:
     """URL of a customer-managed Amazon SQS queue that receives file-arrival notifications. Set it to
     discover new files through the queue. If unset, new files are discovered through the file events
     of the source's Unity Catalog external location when it has them configured, and by directory
-    listing otherwise. A datasource that sets ``update_mode`` can't set this field; one that reads
-    content appended to files it has already ingested uses directory listing, since appends raise no
-    file events. Cannot be changed after creation."""
+    listing otherwise. Cannot be changed after creation."""
 
     service_credentials: Optional[str] = None
     """Name of the Unity Catalog service credential to use."""
@@ -1185,6 +1187,16 @@ class Datasource:
     the live name without having to update the client-owned ``datasource_name``; unset until
     resolved."""
 
+    effective_event_recovery_queue: Optional[EffectiveEventRecoveryQueue] = None
+    """Whether event recovery is in effect, and the table that retains the records the datasource
+    cannot parse or match."""
+
+    effective_health_checks: Optional[DatasourceEffectiveHealthChecks] = None
+    """The health check settings in effect for the datasource: the settings in ``health_checks``, with
+    the default filled in for each value left unset. Returned only while the no-data check is
+    available in the workspace, and omitted otherwise. A check that is off is still returned, with
+    ``enabled`` false."""
+
     effective_run_as_principal: Optional[str] = None
     """The identity the datasource runs as: the resolved ``run_as_principal``, or the requester's
     identity if ``run_as_principal`` was omitted on create or cleared on update. Given as a user
@@ -1202,7 +1214,19 @@ class Datasource:
     conditional on the datasource not having changed since it was read, pass this value as the
     update request's ``etag``. Changes to ``status`` do not change the etag."""
 
+    event_recovery_queue: Optional[EventRecoveryQueue] = None
+    """Event recovery settings, returned exactly as supplied, including an omitted or empty stanza. The
+    settings in effect are reported in ``effective_event_recovery_queue``."""
+
     existing_table: Optional[ExistingTable] = None
+
+    health_checks: Optional[DatasourceHealth] = None
+    """Health check settings for the datasource, returned exactly as supplied. Only ``no_data_check``
+    is available. A value left unset keeps its default, and ``effective_health_checks`` reports the
+    settings in effect. A request that changes ``no_data_check`` while the no-data check is not
+    available in the workspace is rejected. When the datasource is managed by Terraform, an apply
+    whose configuration has no ``health_checks`` block resets the no-data check to its defaults,
+    replacing settings made in the UI."""
 
     name: Optional[str] = None
     """Resource name of the datasource, in the format ``datasources/{datasource_id}``. Unlike the
@@ -1275,14 +1299,22 @@ class Datasource:
             body["effective_catalog_name"] = self.effective_catalog_name
         if self.effective_datasource_name is not None:
             body["effective_datasource_name"] = self.effective_datasource_name
+        if self.effective_event_recovery_queue:
+            body["effective_event_recovery_queue"] = self.effective_event_recovery_queue.as_dict()
+        if self.effective_health_checks:
+            body["effective_health_checks"] = self.effective_health_checks.as_dict()
         if self.effective_run_as_principal is not None:
             body["effective_run_as_principal"] = self.effective_run_as_principal
         if self.effective_schema_name is not None:
             body["effective_schema_name"] = self.effective_schema_name
         if self.etag is not None:
             body["etag"] = self.etag
+        if self.event_recovery_queue:
+            body["event_recovery_queue"] = self.event_recovery_queue.as_dict()
         if self.existing_table:
             body["existing_table"] = self.existing_table.as_dict()
+        if self.health_checks:
+            body["health_checks"] = self.health_checks.as_dict()
         if self.name is not None:
             body["name"] = self.name
         if self.owner:
@@ -1336,14 +1368,22 @@ class Datasource:
             body["effective_catalog_name"] = self.effective_catalog_name
         if self.effective_datasource_name is not None:
             body["effective_datasource_name"] = self.effective_datasource_name
+        if self.effective_event_recovery_queue:
+            body["effective_event_recovery_queue"] = self.effective_event_recovery_queue
+        if self.effective_health_checks:
+            body["effective_health_checks"] = self.effective_health_checks
         if self.effective_run_as_principal is not None:
             body["effective_run_as_principal"] = self.effective_run_as_principal
         if self.effective_schema_name is not None:
             body["effective_schema_name"] = self.effective_schema_name
         if self.etag is not None:
             body["etag"] = self.etag
+        if self.event_recovery_queue:
+            body["event_recovery_queue"] = self.event_recovery_queue
         if self.existing_table:
             body["existing_table"] = self.existing_table
+        if self.health_checks:
+            body["health_checks"] = self.health_checks
         if self.name is not None:
             body["name"] = self.name
         if self.owner:
@@ -1386,10 +1426,14 @@ class Datasource:
             description=d.get("description", None),
             effective_catalog_name=d.get("effective_catalog_name", None),
             effective_datasource_name=d.get("effective_datasource_name", None),
+            effective_event_recovery_queue=_from_dict(d, "effective_event_recovery_queue", EffectiveEventRecoveryQueue),
+            effective_health_checks=_from_dict(d, "effective_health_checks", DatasourceEffectiveHealthChecks),
             effective_run_as_principal=d.get("effective_run_as_principal", None),
             effective_schema_name=d.get("effective_schema_name", None),
             etag=d.get("etag", None),
+            event_recovery_queue=_from_dict(d, "event_recovery_queue", EventRecoveryQueue),
             existing_table=_from_dict(d, "existing_table", ExistingTable),
+            health_checks=_from_dict(d, "health_checks", DatasourceHealth),
             name=d.get("name", None),
             owner=_from_dict(d, "owner", Principal),
             parsers=_repeated_dict(d, "parsers", ParserRef),
@@ -1419,7 +1463,7 @@ class DatasourceConfig:
 
     default_compute_mode: Optional[DatasourceComputeMode] = None
     """Default compute mode applied to datasource ingestion jobs when the individual datasource doesn't
-    override it. v1 ``datasources.defaultComputeMode``."""
+    override it."""
 
     default_folder: Optional[str] = None
     """Schema name of the registered folder (in this catalog) that a new datasource is placed in when
@@ -1504,15 +1548,160 @@ class DatasourceConfig:
 
 
 @dataclass
+class DatasourceEffectiveHealthChecks:
+    """The health check settings in effect for a datasource."""
+
+    no_data_check: Optional[DatasourceEffectiveNoDataCheck] = None
+    """The no-data check settings in effect, with defaults filled in for any value
+    ``health_checks.no_data_check`` leaves unset."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatasourceEffectiveHealthChecks into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.no_data_check:
+            body["no_data_check"] = self.no_data_check.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatasourceEffectiveHealthChecks into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.no_data_check:
+            body["no_data_check"] = self.no_data_check
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatasourceEffectiveHealthChecks:
+        """Deserializes the DatasourceEffectiveHealthChecks from a dictionary."""
+        return cls(no_data_check=_from_dict(d, "no_data_check", DatasourceEffectiveNoDataCheck))
+
+
+@dataclass
+class DatasourceEffectiveNoDataCheck:
+    """The no-data check settings in effect for the datasource: the requested settings, with the
+    default filled in for each value left unset."""
+
+    enabled: Optional[bool] = None
+    """Whether the check is on for the datasource. False when the check was turned off, is off by
+    default for the datasource, or is not supported by it. It reports the settings in effect, not
+    whether a check is running right now."""
+
+    threshold: Optional[Duration] = None
+    """How long the datasource can go without new data before the check reports it: the requested
+    ``health_checks.no_data_check.threshold``, or 24 hours if none was requested. Always a whole
+    number of hours."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatasourceEffectiveNoDataCheck into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.threshold is not None:
+            body["threshold"] = self.threshold.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatasourceEffectiveNoDataCheck into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.threshold is not None:
+            body["threshold"] = self.threshold
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatasourceEffectiveNoDataCheck:
+        """Deserializes the DatasourceEffectiveNoDataCheck from a dictionary."""
+        return cls(enabled=d.get("enabled", None), threshold=_duration(d, "threshold"))
+
+
+@dataclass
+class DatasourceHealth:
+    """Health check settings for a datasource. Only the no-data check, configured in ``no_data_check``,
+    is available."""
+
+    no_data_check: Optional[DatasourceHealthNoDataCheck] = None
+    """The requested no-data check settings, returned exactly as supplied. A value left unset uses the
+    default that ``effective_health_checks.no_data_check`` reports."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatasourceHealth into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.no_data_check:
+            body["no_data_check"] = self.no_data_check.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatasourceHealth into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.no_data_check:
+            body["no_data_check"] = self.no_data_check
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatasourceHealth:
+        """Deserializes the DatasourceHealth from a dictionary."""
+        return cls(no_data_check=_from_dict(d, "no_data_check", DatasourceHealthNoDataCheck))
+
+
+@dataclass
+class DatasourceHealthNoDataCheck:
+    """Settings for the no-data check. The check runs every hour. It raises a critical system error
+    when the datasource has received no new data for longer than ``threshold``, and a medium system
+    error when the check cannot run, for example because it cannot read the datasource's tables.
+    Returned exactly as supplied; the settings in effect are reported in
+    ``effective_health_checks.no_data_check``."""
+
+    enabled: Optional[bool] = None
+    """Whether the check runs. If unset, the datasource keeps its default: on for a supported
+    datasource created after the check became available in its workspace, and off otherwise. Setting
+    it to ``true`` on a datasource the check does not support is rejected."""
+
+    threshold: Optional[Duration] = None
+    """How long the datasource can go without new data before the check reports it, measured from the
+    later of the last data received and the datasource's creation. Must be a whole number of hours
+    from 1 to 720 (30 days), inclusive; any other value, including one with minutes or seconds, is
+    rejected. If unset, the threshold is 24 hours. The check reports at its first hourly run after
+    the threshold passes."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatasourceHealthNoDataCheck into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.threshold is not None:
+            body["threshold"] = self.threshold.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatasourceHealthNoDataCheck into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.threshold is not None:
+            body["threshold"] = self.threshold
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatasourceHealthNoDataCheck:
+        """Deserializes the DatasourceHealthNoDataCheck from a dictionary."""
+        return cls(enabled=d.get("enabled", None), threshold=_duration(d, "threshold"))
+
+
+@dataclass
 class DatasourceStatus:
     """Read-only runtime status of a datasource, with the status of each job and pipeline that runs it."""
 
     ingestion_job: Optional[ResourceStatus] = None
-    """Status of the datasource's ingestion job."""
+    """Status of the datasource's ingestion job. It can be a ``SYSTEM_MANAGED`` Job. In that case, the
+    datasource's creator and the identity it runs as (``effective_run_as_principal``) have view-only
+    access, and the default Jobs list doesn't show it. Lakewatch can replace this Job, so its
+    ``job_id`` can change."""
 
     ingestion_pipeline: Optional[ResourceStatus] = None
-    """Status of the managed ingestion pipeline. Populated only when ``unity_catalog_connection`` is
-    set, with ``pipeline_id`` identifying the pipeline."""
+    """Recorded status of the pipeline that runs the datasource, set once that pipeline exists.
+    ``pipeline_id`` identifies it, and ``lifecycle_state`` and ``run_state`` report its state.
+    ``run_state`` can be the state of the Job run that starts the pipeline, so it can be ``FAILED``
+    for a run that failed before any pipeline update started."""
 
     def as_dict(self) -> dict:
         """Serializes the DatasourceStatus into a dictionary suitable for use as a JSON request body."""
@@ -1546,6 +1735,48 @@ class DatasourceView(Enum):
 
     DATASOURCE_VIEW_BASIC = "DATASOURCE_VIEW_BASIC"
     DATASOURCE_VIEW_FULL = "DATASOURCE_VIEW_FULL"
+
+
+@dataclass
+class EffectiveEventRecoveryQueue:
+    """Event recovery settings currently in effect for a datasource."""
+
+    enabled: Optional[bool] = None
+    """Whether event recovery is in effect for the datasource. False when event recovery is turned off
+    or off by default for the datasource, or when the datasource does not support it. True for a
+    datasource with no parsers even when it retains nothing, as described for
+    ``EventRecoveryQueue.enabled``."""
+
+    table: Optional[TableName] = None
+    """Recovery table, assigned when event recovery is first enabled. The table and its records are
+    retained when event recovery is disabled or the datasource is deleted. Turning event recovery on
+    again writes to this table while the datasource stays in the same schema. Renaming the
+    datasource does not change this table's name. Get, create and update report its catalog and
+    schema under their current names, so they follow renames of the datasource's catalog and schema;
+    list reports the names stored when the table was assigned."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EffectiveEventRecoveryQueue into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.table:
+            body["table"] = self.table.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EffectiveEventRecoveryQueue into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.table:
+            body["table"] = self.table
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EffectiveEventRecoveryQueue:
+        """Deserializes the EffectiveEventRecoveryQueue from a dictionary."""
+        return cls(enabled=d.get("enabled", None), table=_from_dict(d, "table", TableName))
 
 
 @dataclass
@@ -1589,6 +1820,43 @@ class Envelope:
             cribl=_from_dict(d, "cribl", CriblEnvelope),
             json_array=_from_dict(d, "json_array", JsonArrayEnvelope),
         )
+
+
+@dataclass
+class EventRecoveryQueue:
+    """Settings for event recovery, which keeps the records a datasource reads but cannot parse or
+    match in a recovery table, where they can be queried and recovered. The other records continue
+    to their usual tables. Event recovery retains records that no parser matched. On an Auto Loader
+    datasource it also retains malformed records in the JSON, JSONL, CSV and XML formats, and source
+    records that the configured ``envelope`` could not unwrap."""
+
+    enabled: Optional[bool] = None
+    """Whether event recovery retains the records the datasource cannot parse or match. On create, an
+    omitted value defaults to enabled for a datasource that supports event recovery, and to disabled
+    otherwise. On update, clearing this value leaves the saved setting unchanged. A change takes
+    effect on the next ingestion run. Turning event recovery on for a datasource that does not
+    support it is rejected. With no parsers, only an Auto Loader datasource in the JSON, JSONL, CSV
+    or XML format retains records: its malformed records and the records that could not be
+    unwrapped. Any other datasource with no parsers retains nothing."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EventRecoveryQueue into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EventRecoveryQueue into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EventRecoveryQueue:
+        """Deserializes the EventRecoveryQueue from a dictionary."""
+        return cls(enabled=d.get("enabled", None))
 
 
 @dataclass
@@ -2530,23 +2798,20 @@ class PrincipalType(Enum):
 class ResourceStatus:
     """Read-only runtime status of one job or pipeline backing a resource.
 
-    Shared across resources: a Rule's single job, a Datasource's main / health /
-    historical-ingestion jobs, and a Datasource's ingestion pipeline (the ``pipeline_id`` field is
-    set only for the pipeline). For a datasource's historical ingestion, the shard count is simply
-    the number of ``historical_job_statuses`` entries — there is no separate count field.
+    Shared across resources: a Rule's job or pipeline, a Datasource's ingestion job, health-check
+    job or ingestion pipeline, and a data model's pipeline and the job that runs it.
 
-    Two orthogonal axes are modeled separately (v1 conflated them into a single ``jobStatus`` enum):
-    ``lifecycle`` (is it configured / does it still exist) and ``run_state`` (what the most recent
-    or in-flight run did).
+    Two orthogonal axes are modeled separately: ``lifecycle_state`` (is it configured / does it
+    still exist) and ``run_state`` (what the most recent or in-flight run did).
 
-    Every field that holds a ``ResourceStatus`` is OUTPUT_ONLY at its use site (Datasource
-    ingest/health/historical/pipeline statuses, Rule status), so the inner fields don't repeat the
-    annotation."""
+    Every field that holds a ``ResourceStatus`` is OUTPUT_ONLY at its use site (Datasource, Rule and
+    data model statuses), so the inner fields don't repeat the annotation."""
 
     create_time: Optional[Timestamp] = None
 
     job_id: Optional[str] = None
-    """Databricks Jobs API job ID. Unset for a pure ingestion pipeline."""
+    """ID of the Databricks Job behind this status. When ``pipeline_id`` is also set, this is the Job
+    that starts the pipeline."""
 
     last_complete_time: Optional[Timestamp] = None
     """When the most recent run completed. Pairs with ``run_state = SUCCEEDED``."""
@@ -2566,8 +2831,7 @@ class ResourceStatus:
     most recent run."""
 
     pipeline_id: Optional[str] = None
-    """DLT ingestion-pipeline ID. Set only when this status represents the datasource's ingestion
-    pipeline (unset for job statuses)."""
+    """ID of the pipeline behind this status. Unset when only a Job backs it."""
 
     run_state: Optional[ResourceStatusRunState] = None
 
@@ -3554,8 +3818,15 @@ class Schedule:
     """Whether the job is scheduled to run. Defaults to true."""
 
     file_arrival: Optional[FileArrivalSchedule] = None
-    """Run when new files arrive at the datasource's location. Only datasource schedules accept this
-    timing."""
+    """Run when new files arrive at the datasource's location. Only Auto Loader datasource schedules
+    accept this timing. The source must be a Unity Catalog volume or external location. The request
+    is rejected when Lakewatch finds file events unavailable on that external location. A successful
+    request doesn't prove that file events are delivered. It cannot be combined with
+    ``autoloader.queue_url`` or ``autoloader.aws_secret_scope``. If file events stop working later,
+    the Jobs file arrival trigger lists the folder to decide when to start a run, and Lakewatch
+    raises an alert on the datasource. Exceeding the folder's listing limit fails the check, so no
+    run starts until a check succeeds. Auto Loader keeps discovering files as it did when the
+    datasource was saved, so a run that reads file events can fail until they work again."""
 
     def as_dict(self) -> dict:
         """Serializes the Schedule into a dictionary suitable for use as a JSON request body."""
@@ -3908,7 +4179,9 @@ class WebhookExportConfig:
 
     url: Optional[str] = None
     """Webhook destination the server POSTs payloads to, in plaintext. Userinfo (``user:password@``) is
-    sent as HTTP Basic auth."""
+    sent as HTTP Basic auth, but anyone who can read this config sees it: prefer
+    ``basic_auth_uc_secret``. Userinfo is refused when ``basic_auth_uc_secret`` is set, and may be
+    refused in a workspace that no longer accepts it."""
 
     def as_dict(self) -> dict:
         """Serializes the WebhookExportConfig into a dictionary suitable for use as a JSON request body."""
@@ -4036,7 +4309,9 @@ class LakewatchAPI:
         return Rule.from_dict(res)
 
     def delete_datasource(self, name: str):
-        """Deletes a datasource by its resource name.
+        """Deletes a datasource by its resource name. Lakewatch doesn't drop the tables it wrote. When it deletes
+        a pipeline that ran the datasource, it doesn't ask to keep the pipeline's tables, so they are kept
+        only where deleting a pipeline keeps its tables by default.
 
         :param name: str
 

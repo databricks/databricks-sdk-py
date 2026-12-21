@@ -1,5 +1,28 @@
 # Version changelog
 
+## Release v0.179.0 (2026-12-21)
+
+### API Changes
+* Add `databricks.sdk.service.knowledge` package.
+* Add [w.knowledge](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/knowledge/knowledge.html) workspace-level service.
+* Add `target_qps_increase` and `target_qps_recommendation` fields for `databricks.sdk.service.aisearch.EndpointGuidance`.
+* Add `include_warnings` and `include_target_qps_recommendation` fields for `databricks.sdk.service.aisearch.GetEndpointRequest`.
+* Add `scan_integrity_protected`, `scan_suppressed_findings_count` and `scan_vulnerability_db_update_time` fields for `databricks.sdk.service.apps.AppDeployment`.
+* Add `aliases`, `category`, `cvss_score`, `cvss_vector`, `fixed_version`, `installed_version`, `purl` and `suppressed_in_source` fields for `databricks.sdk.service.apps.AppDeploymentScanFinding`.
+* Add `serving_endpoint_ids` field for `databricks.sdk.service.dashboards.GetPublishedDashboardTokenInfoRequest`.
+* Add `effective_event_recovery_queue`, `effective_health_checks`, `event_recovery_queue` and `health_checks` fields for `databricks.sdk.service.lakewatch.Datasource`.
+* Add `managed_client_application` field for `databricks.sdk.service.settings.CustomerFacingIngressNetworkPolicyPublicRequestOrigin`.
+* Add `use_path` enum value for `databricks.sdk.service.catalog.Privilege`.
+* Add `cost_optimized` enum value for `databricks.sdk.service.jobs.PerformanceTarget`.
+* [Breaking] Change `state` field for `databricks.sdk.service.sharing.AssetGlobalDistributionStatus` to type `databricks.sdk.service.sharing.AssetGlobalDistributionStatusState` dataclass.
+* [Breaking] Change `state` field for `databricks.sdk.service.sharing.ProviderShareAssetGlobalDistributionStatus` to type `databricks.sdk.service.sharing.AssetGlobalDistributionStatusState` dataclass.
+* [Breaking] Change `run_as` field for `databricks.sdk.service.zeroops.ZeroOpsAgent` to no longer be required.
+* Change `run_as` field for `databricks.sdk.service.zeroops.ZeroOpsAgent` to no longer be required.
+
+### Bug Fixes
+* Close failed sandbox command handles. `execute_command` and `connect_command` now raise `ValueError` for `stdout=StreamMode.STDOUT` before opening a channel.
+* OAuth M2M and Azure client-secret authentication now pick up a rotated client secret without recreating the client. When the token endpoint rejects the secret with `invalid_client`, the SDK re-reads the secret from the same environment variable or config file profile that supplied it, and retries once if the value changed.
+
 ## Release v0.178.0 (2026-12-17)
 
 ### API Changes

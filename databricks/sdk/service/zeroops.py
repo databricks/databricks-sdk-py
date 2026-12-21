@@ -208,7 +208,11 @@ class IncludeAssetSelector:
 
     schema: Optional[str] = None
     """Fully qualified name of a Unity Catalog schema whose tables the agent monitors, in the format
-    ``catalog.schema``. Supports up to 500 schema selectors per scope list."""
+    ``catalog.schema``. Supports up to 500 schema selectors per scope list.
+    
+    Newly added schemas must be accessible to the caller and have Data Quality Monitoring (DQM)
+    enabled. This API does not enable DQM. Without DQM, ZeroOps cannot detect data quality issues in
+    the schema."""
 
     tag: Optional[TagSelector] = None
     """Selects assets carrying this tag. Supports up to 10 tag selectors per scope list."""
@@ -506,14 +510,6 @@ class ZeroOpsAgent:
     """User-provided display name for the agent, between 1 and 63 Unicode characters. Must not be
     blank. Does not need to be unique. May be unset on existing agents."""
 
-    run_as: ExecutionIdentity
-    """The identity used to investigate issues. Create requests and update requests that change this
-    field must set it to the caller or to a service principal for which the caller has the
-    ``CAN_USE`` permission. Update requests that resend the unchanged identity don't require this
-    permission.
-    
-    The agent can monitor assets and query data only if the ``run_as`` identity can access them."""
-
     automatic_maintenance: Optional[ZeroOpsAgentAutomaticMaintenance] = None
     """Configures automatic maintenance. This field must be explicitly set."""
 
@@ -540,6 +536,14 @@ class ZeroOpsAgent:
     """Controls whether the agent investigates new issues. When unspecified, the behavior defaults to
     ``UNPAUSED``. If the agent was previously unpaused, pausing it does not automatically disable
     data quality monitoring for referenced schemas."""
+
+    run_as: Optional[ExecutionIdentity] = None
+    """The identity used to investigate issues. Create requests and update requests that change this
+    field must set it to the caller or to a service principal for which the caller has the
+    ``CAN_USE`` permission. Update requests that resend the unchanged identity don't require this
+    permission.
+    
+    The agent can monitor assets and query data only if the ``run_as`` identity can access them."""
 
     scope: Optional[ZeroOpsAgentScope] = None
     """Rules defining which assets the agent monitors. If the scope is omitted or its inclusion list is

@@ -28,6 +28,7 @@ import codecs
 import itertools
 import os
 import queue
+import selectors
 import socket
 import socketserver
 import ssl
@@ -359,8 +360,8 @@ class CommandProcess:
     :meth:`SandboxExt.execute_command` and :meth:`SandboxExt.connect_command`.
 
     Read output from :attr:`stdout` and :attr:`stderr`, send input with
-    :attr:`stdin`, and call :meth:`wait` for the exit code. A background thread
-    receives the command's output; if the connection is interrupted, it
+    :attr:`stdin`, and call :meth:`wait` for the optional exit code. A background
+    thread receives the command's output; if the connection is interrupted, it
     reconnects and resumes where it left off.
 
     Call :meth:`close` to stop receiving output and release the stream and
@@ -384,6 +385,7 @@ class CommandProcess:
         self._sandbox = sandbox
         self._name = name
         self._command_id = command_id
+        self._terminal_received = False
         self._pid: Optional[int] = None
         self._exit_code: Optional[int] = None
         self._error: Optional[BaseException] = None
@@ -421,20 +423,22 @@ class CommandProcess:
 
     @property
     def exit_code(self) -> Optional[int]:
-        """Exit code of the command, or ``None`` while it is still running."""
+        """Exit code, or ``None`` when the server has not reported one."""
         return self._exit_code
 
-    def wait(self, timeout: Optional[float] = None) -> int:
-        """Block until the command exits and return its exit code.
+    def wait(self, timeout: Optional[float] = None) -> Optional[int]:
+        """Block until the command ends and return its exit code, if reported.
 
         Raises ``TimeoutError`` if ``timeout`` seconds pass first (the command
         keeps running; call :meth:`close` to give up on it), and re-raises the
-        error if the command's output stream failed.
+        error if the command's output stream failed. Returns ``None`` when the
+        terminal event does not report a process exit code. Raises
+        ``RuntimeError`` if the handle is closed before that event arrives.
         """
         if not self._done.wait(timeout):
             raise TimeoutError(f"command {self._command_id} did not exit within {timeout} seconds")
         self._raise_if_failed()
-        if self._exit_code is None:
+        if not self._terminal_received:
             raise RuntimeError(f"command {self._command_id} did not report an exit code; the handle was closed")
         return self._exit_code
 
@@ -498,14 +502,17 @@ class CommandProcess:
             try:
                 for response in events:
                     made_progress = True
-                    last_sequence_number = response.sequence_number
+                    sequence_number = response.sequence_number
+                    if sequence_number > 0 and sequence_number <= last_sequence_number:
+                        continue
+                    last_sequence_number = max(last_sequence_number, sequence_number)
                     if self._handle_event(response.process_event):
                         return
                 raise RuntimeError(f"output stream of command {self._command_id} ended before the command exited")
             except Exception as e:  # noqa: BLE001 - resume on a dropped connection, otherwise surface it
                 if self._closed:
                     return
-                # A reconnect that fails again before any new output is a lasting failure.
+                # A reconnect that fails before receiving any event is a lasting failure.
                 if not _is_unavailable(e) or not made_progress or reconnects >= _DEFAULT_MAX_ATTEMPTS:
                     raise
             finally:
@@ -524,7 +531,7 @@ class CommandProcess:
         """Route one process event; return whether it was the end event."""
         kind = event.WhichOneof("event")
         if kind == "start":
-            self._pid = event.start.pid
+            self._pid = event.start.pid if event.start.HasField("pid") else None
         elif kind == "data":
             stream = event.data.WhichOneof("output")
             if stream == "stderr":
@@ -534,7 +541,8 @@ class CommandProcess:
                     self.stdin._mark_pty()
                 self._stdout_sink._append(getattr(event.data, stream))
         elif kind == "end":
-            self._exit_code = event.end.exit_code
+            self._exit_code = event.end.exit_code if event.end.HasField("exit_code") else None
+            self._terminal_received = True
             return True
         return False
 
@@ -546,7 +554,7 @@ class CommandProcess:
 # Bounds a malformed or hostile request head; real heads are a few KiB.
 _MAX_HEAD_BYTES = 64 * 1024
 _CHUNK_BYTES = 64 * 1024
-# A client that never finishes its request head would otherwise hold a relay thread forever.
+# A client that never finishes its request head, or trickles it, would otherwise hold its slot forever.
 _HEAD_TIMEOUT_SECONDS = 60.0
 # close() cannot interrupt a connect or TLS handshake, because the socket is tracked only once it is connected.
 _CONNECT_TIMEOUT_SECONDS = 30.0
@@ -573,6 +581,16 @@ _GATEWAY_HEADER_PREFIXES = ("x-databricks-", "s2s-")
 _LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 # Where Linux lists this network namespace's TCP sockets and the uid that created each.
 _PROC_NET_DIR = "/proc/net"
+# Bounds the threads and workspace connections local clients can hold at once; a browser opens about six per host.
+_MAX_CONNECTIONS = 128
+# A client that stops sending its request body would otherwise hold a workspace request open.
+_BODY_IDLE_TIMEOUT_SECONDS = 60.0
+# How long a refused connection is drained after its error response before it closes.
+_LINGER_SECONDS = 2.0
+# Client bytes an upgrade request may send before the workspace answers, which the relay holds until
+# then. WebSocket and h2c clients send nothing before the 101 (RFC 6455 4.1, RFC 9113 3.1), so a
+# client past this ends the exchange.
+_MAX_HELD_UPGRADE_BYTES = 64 * 1024
 
 
 class Forward:
@@ -678,9 +696,13 @@ class _RelayServer(socketserver.ThreadingTCPServer):
     # Lets a new forward bind the same local port while the last one's connections are in TIME_WAIT.
     # On Windows, SO_REUSEADDR would also let another socket take a port that is in use.
     allow_reuse_address = sys.platform != "win32"
+    # socketserver's default listen backlog of 5 drops a browser's burst of connections, which then
+    # wait on SYN retransmits; the backlog matches the connection limit, so extras get the 503 instead.
+    request_queue_size = _MAX_CONNECTIONS
 
     def __init__(self, address: Tuple[str, int], target: _Target) -> None:
         self.target = target
+        self.slots = threading.BoundedSemaphore(_MAX_CONNECTIONS)
         self._connections: Set[socket.socket] = set()
         self._connections_lock = threading.Lock()
         self._closed = False
@@ -711,61 +733,177 @@ class _RelayHandler(socketserver.BaseRequestHandler):
 
     def handle(self) -> None:
         client: socket.socket = self.request
+        # Before the slot is taken, so another OS user's connections can't fill the slots.
+        if not _is_same_user(client):
+            _refuse(client, _error_response(403, "Forbidden", "the forward serves only the OS user that opened it"))
+            return
+        if not self.server.slots.acquire(blocking=False):
+            _refuse(client, _error_response(503, "Service Unavailable", "too many open connections"))
+            return
         self.server.track(client)
         try:
             self._relay(client)
         finally:
             self.server.untrack(client)
+            self.server.slots.release()
 
     def _relay(self, client: socket.socket) -> None:
-        head, rest = _read_head(client)
+        head, rest = _read_head(client, _HEAD_TIMEOUT_SECONDS)
         if head is None:
-            return
-        # Checked once the client is waiting for a response, so it reads the refusal instead of a reset.
-        if not _is_same_user(client):
-            client.sendall(_error_response(403, "Forbidden", "the forward serves only the OS user that opened it"))
             return
         # Validated before authenticating, so a request the relay refuses never refreshes a token.
         request = _parse_request(head)
         if request is None:
-            client.sendall(_error_response(400, "Bad Request", "malformed request, or an unsupported path"))
+            _refuse(client, _error_response(400, "Bad Request", "malformed request, or an unsupported path"))
             return
         if _is_cross_site(request, self.server.server_address[1]):
-            client.sendall(_error_response(403, "Forbidden", "requests must come from the forward's own URL"))
+            _refuse(client, _error_response(403, "Forbidden", "requests must come from the forward's own URL"))
             return
         target = self.server.target
         try:
             auth_headers = target.authenticate()
         except Exception:  # noqa: BLE001 - reported to the client; raising here would only drop the connection
-            client.sendall(_error_response(502, "Bad Gateway", "could not authenticate with the workspace"))
+            _refuse(client, _error_response(502, "Bad Gateway", "could not authenticate with the workspace"))
             return
         try:
             sandbox = target.connect()
         except OSError as error:
-            client.sendall(_error_response(502, "Bad Gateway", str(error)))
+            _refuse(client, _error_response(502, "Bad Gateway", str(error)))
             return
         self.server.track(sandbox)
         try:
-            rewritten = _rewrite_head(request, target, auth_headers)
+            sandbox.sendall(_rewrite_head(request, target, auth_headers))
             if request.upgrade:
-                sandbox.sendall(rewritten + rest)
-                upstream = threading.Thread(target=_copy, args=(client, sandbox), daemon=True)
+                _relay_upgrade(client, sandbox, request, rest)
             else:
-                sandbox.sendall(rewritten)
                 upstream = threading.Thread(
                     target=_copy_request_body,
-                    args=(client, sandbox, rest, _RequestBody(request.body_length)),
+                    args=(client, sandbox, rest, _RequestBody(request.body_length), _expects_continue(request)),
                     daemon=True,
                 )
-            upstream.start()
-            _copy(sandbox, client)
-            upstream.join()
+                upstream.start()
+                _copy(sandbox, client)
+                upstream.join()
         except OSError:
             # The peer went away; closing both sides below is all that is left to do.
             pass
         finally:
             self.server.untrack(sandbox)
             sandbox.close()
+
+
+def _relay_upgrade(client: socket.socket, sandbox: socket.socket, request: _Request, rest: bytes) -> None:
+    """Relays an upgrade request once its head is sent. Until the workspace switches protocols, it
+    would read later client bytes as more requests that the relay never checked or rewrote, so
+    only the request's own body goes to it before the answer."""
+    upstream = _UpgradeUpstream(client, sandbox, request, rest)
+    upstream.start()
+    try:
+        response_head, response_rest = _read_final_response_head(sandbox, client)
+        if response_head is None:
+            # Also reached when the client left first: the upstream thread shut both sides down.
+            upstream.answer(switched=False)
+            _refuse(client, _error_response(502, "Bad Gateway", "no valid response from the workspace"))
+        elif _is_switching_protocols(response_head):
+            upstream.answer(switched=True)
+            client.sendall(response_head + b"\r\n\r\n" + response_rest)
+            _copy(sandbox, client)
+        else:
+            upstream.answer(switched=False)
+            client.sendall(response_head + b"\r\n\r\n")
+            body = _declined_response_body(response_head, request.method)
+            if body is None:
+                client.sendall(response_rest)
+                _copy(sandbox, client)
+            else:
+                _copy_declined_response(sandbox, client, response_rest, body)
+    finally:
+        upstream.answer(switched=False)
+        _shutdown(client)
+        _shutdown(sandbox)
+        upstream.join()
+        upstream.close()
+
+
+class _UpgradeUpstream(threading.Thread):
+    """Reads the client side of an upgrade request. The request's body is forwarded right away,
+    because the workspace can read it before answering. Later bytes are held until the answer:
+    forwarded if the workspace switches protocols, discarded if it declines. The client is read
+    while the answer is pending, so a client that leaves ends the exchange; otherwise its slot and
+    the workspace request would stay open until the workspace answered."""
+
+    def __init__(self, client: socket.socket, sandbox: socket.socket, request: _Request, rest: bytes) -> None:
+        super().__init__(daemon=True)
+        self._client = client
+        self._sandbox = sandbox
+        self._request = request
+        self._rest = rest
+        self._switched = False
+        self._answered = threading.Event()
+        # Wakes the wait for the answer, which also watches the client.
+        self._wake_reader, self._wake_writer = socket.socketpair()
+
+    def answer(self, *, switched: bool) -> None:
+        if not self._answered.is_set():
+            self._switched = switched
+            self._answered.set()
+            self._wake_writer.send(b"\0")
+
+    def close(self) -> None:
+        """Releases the wakeup sockets once the thread has ended."""
+        self._wake_reader.close()
+        self._wake_writer.close()
+
+    def run(self) -> None:
+        body = _RequestBody(self._request.body_length)
+        leftover = _copy_request_body(self._client, self._sandbox, self._rest, body, _expects_continue(self._request))
+        if leftover is None:
+            return
+        held = self._hold_until_answered(leftover)
+        if held is None:
+            return
+        if not self._switched:
+            _discard(self._client, self._sandbox)
+            return
+        try:
+            self._sandbox.sendall(held)
+        except OSError:
+            _shutdown(self._client)
+            _shutdown(self._sandbox)
+            return
+        _copy(self._client, self._sandbox)
+
+    def _hold_until_answered(self, held: bytes) -> Optional[bytes]:
+        """Reads the client until the workspace answers, keeping up to ``_MAX_HELD_UPGRADE_BYTES``.
+        Returns the bytes held, or ``None`` if the client left or sent more than that first, after
+        shutting both sides down so the handler's read of the answer returns."""
+        if len(held) > _MAX_HELD_UPGRADE_BYTES:
+            self._abandon()
+            return None
+        with selectors.DefaultSelector() as selector:
+            selector.register(self._wake_reader, selectors.EVENT_READ)
+            selector.register(self._client, selectors.EVENT_READ)
+            try:
+                while not self._answered.is_set():
+                    for key, _ in selector.select():
+                        if key.fileobj is not self._client:
+                            continue
+                        chunk = self._client.recv(_MAX_HELD_UPGRADE_BYTES + 1 - len(held))
+                        if not chunk:
+                            self._abandon()
+                            return None
+                        held += chunk
+                        if len(held) > _MAX_HELD_UPGRADE_BYTES:
+                            self._abandon()
+                            return None
+            except OSError:
+                self._abandon()
+                return None
+        return held
+
+    def _abandon(self) -> None:
+        _shutdown(self._client)
+        _shutdown(self._sandbox)
 
 
 class _Request(NamedTuple):
@@ -780,16 +918,21 @@ class _Request(NamedTuple):
     body_length: int
 
 
-def _read_head(client: socket.socket) -> Tuple[Optional[bytes], bytes]:
-    """Reads up to the end of the request head. Returns the head and any bytes after it, or
-    ``(None, b"")`` when the client stops, stalls, or sends a head over the limit."""
-    buffer = b""
-    client.settimeout(_HEAD_TIMEOUT_SECONDS)
+def _read_head(peer: socket.socket, timeout: Optional[float], buffer: bytes = b"") -> Tuple[Optional[bytes], bytes]:
+    """Reads up to the end of a message head, starting with ``buffer``, the bytes already read.
+    Returns the head and any bytes after it, or ``(None, b"")`` when the peer stops, hasn't sent the
+    whole head within ``timeout`` seconds, or sends a head over the limit."""
+    deadline = None if timeout is None else time.monotonic() + timeout
     try:
         while (end := buffer.find(b"\r\n\r\n")) == -1:
             if len(buffer) > _MAX_HEAD_BYTES:
                 return None, b""
-            chunk = client.recv(_CHUNK_BYTES)
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return None, b""
+                peer.settimeout(remaining)
+            chunk = peer.recv(_CHUNK_BYTES)
             if not chunk:
                 return None, b""
             buffer += chunk
@@ -797,7 +940,7 @@ def _read_head(client: socket.socket) -> Tuple[Optional[bytes], bytes]:
         # Includes the timeout.
         return None, b""
     finally:
-        client.settimeout(None)
+        peer.settimeout(None)
     if end > _MAX_HEAD_BYTES:
         return None, b""
     return buffer[:end], buffer[end + 4 :]
@@ -981,6 +1124,25 @@ def _rewrite_head(request: _Request, target: _Target, auth_headers: Dict[str, st
     return ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1")
 
 
+def _read_final_response_head(sandbox: socket.socket, client: socket.socket) -> Tuple[Optional[bytes], bytes]:
+    """Reads the workspace's answer to an upgrade request, relaying the informational responses
+    before it, such as ``100 Continue`` or ``103 Early Hints``. Waits as long as the workspace
+    does, as for any other response: it may first have to start a stopped sandbox."""
+    head, rest = _read_head(sandbox, None)
+    while head is not None and _status(head).startswith(b"1") and not _is_switching_protocols(head):
+        client.sendall(head + b"\r\n\r\n")
+        head, rest = _read_head(sandbox, None, rest)
+    return head, rest
+
+
+def _status(response_head: bytes) -> bytes:
+    return b"".join(response_head.split(b"\r\n", 1)[0].split(b" ", 2)[1:2])
+
+
+def _is_switching_protocols(response_head: bytes) -> bool:
+    return _status(response_head) == b"101"
+
+
 def _body_length(headers: List[Tuple[str, str]]) -> Optional[int]:
     """The request body's length, ``_CHUNKED``, or ``None`` for framing the relay and the
     workspace could read differently."""
@@ -999,7 +1161,8 @@ def _body_length(headers: List[Tuple[str, str]]) -> Optional[int]:
 
 
 class _RequestBody:
-    """Finds where one request body ends in the bytes a client sends.
+    """Finds where one message body ends in the bytes a peer sends: a request body, or the body of
+    a response to a declined upgrade.
 
     Raises ``ValueError`` for malformed chunked framing.
     """
@@ -1090,26 +1253,113 @@ def _copy(source: socket.socket, destination: socket.socket) -> None:
     _shutdown(destination)
 
 
-def _copy_request_body(client: socket.socket, sandbox: socket.socket, rest: bytes, body: _RequestBody) -> None:
-    """Forwards the request body and nothing after it: later bytes, such as a pipelined second
-    request, would reach the workspace without a rewritten head. Stops reading once the body is
-    complete, so a client that half-closes still gets the response. A client that stops sending
-    before the body is complete aborts the exchange, so the workspace does not wait for the rest."""
+def _declined_response_body(response_head: bytes, method: str) -> Optional[_RequestBody]:
+    """How the body of a response that declines an upgrade is framed, or ``None`` if it ends only
+    when the workspace closes the connection."""
+    if method == "HEAD" or _status(response_head) in (b"204", b"304"):
+        return _RequestBody(0)
+    _, _, header_block = response_head.partition(b"\r\n")
+    headers = []
+    for line in header_block.split(b"\r\n"):
+        name, _, value = line.decode("latin-1").partition(":")
+        headers.append((name.strip(), value.strip()))
+    if not any(name.lower() in ("content-length", "transfer-encoding") for name, _ in headers):
+        return None
+    length = _body_length(headers)
+    return None if length is None else _RequestBody(length)
+
+
+def _copy_declined_response(sandbox: socket.socket, client: socket.socket, rest: bytes, body: _RequestBody) -> None:
+    """Copies the rest of a declined upgrade's response, then shuts both sockets down. The workspace
+    keeps the connection open after declining, so waiting for it to close would hold the connection
+    slot and swallow any request the client sends next on the connection."""
     data = rest
     try:
         while True:
             if data:
-                sandbox.sendall(body.take(data))
+                client.sendall(body.take(data))
             if body.complete:
-                return
-            data = client.recv(_CHUNK_BYTES)
+                break
+            data = sandbox.recv(_CHUNK_BYTES)
             if not data:
                 break
     except (OSError, ValueError):
-        # Ends the exchange like an incomplete body.
+        # A socket error or malformed framing ends the response like an EOF.
         pass
+    _shutdown(sandbox)
+    _shutdown(client)
+
+
+def _copy_request_body(
+    client: socket.socket, sandbox: socket.socket, rest: bytes, body: _RequestBody, expects_continue: bool
+) -> Optional[bytes]:
+    """Forwards the request body and nothing after it: later bytes, such as a pipelined second
+    request, would reach the workspace without a rewritten head. Returns the bytes already read
+    after the body. Stops reading once the body is complete, so a client that half-closes still
+    gets the response. A client that stops sending, or sends nothing for
+    ``_BODY_IDLE_TIMEOUT_SECONDS``, before the body is complete aborts the exchange, so the
+    workspace does not wait for the rest; that returns ``None``. With ``expects_continue``, the
+    client may wait for the workspace's ``100 Continue`` before sending the body, so the idle wait
+    starts with the first body byte. The idle wait uses a selector rather than a socket timeout,
+    which would also bound the response written to the same socket."""
+    data = rest
+    idle_timeout = None if expects_continue and not data else _BODY_IDLE_TIMEOUT_SECONDS
+    with selectors.DefaultSelector() as selector:
+        selector.register(client, selectors.EVENT_READ)
+        try:
+            while True:
+                if data:
+                    taken = body.take(data)
+                    sandbox.sendall(taken)
+                    data = data[len(taken) :]
+                if body.complete:
+                    return data
+                if not selector.select(idle_timeout):
+                    break
+                data = client.recv(_CHUNK_BYTES)
+                if not data:
+                    break
+                idle_timeout = _BODY_IDLE_TIMEOUT_SECONDS
+        except (OSError, ValueError):
+            # Ends the exchange like an incomplete body.
+            pass
     _shutdown(client)
     _shutdown(sandbox)
+    return None
+
+
+def _expects_continue(request: _Request) -> bool:
+    return any(name.lower() == "expect" and value.lower() == "100-continue" for name, value in request.headers)
+
+
+def _discard(source: socket.socket, other: socket.socket) -> None:
+    """Reads ``source`` to its end without forwarding it, then shuts both sockets down."""
+    try:
+        while source.recv(_CHUNK_BYTES):
+            pass
+    except OSError:
+        # A socket error ends the read like an EOF.
+        pass
+    _shutdown(source)
+    _shutdown(other)
+
+
+def _refuse(client: socket.socket, response: bytes) -> None:
+    """Sends an error response, then drains the client until it closes, briefly. Closing a socket
+    with request bytes still unread resets the connection, and a client that gets the reset before
+    reading the response discards it."""
+    deadline = time.monotonic() + _LINGER_SECONDS
+    try:
+        client.sendall(response)
+        client.shutdown(socket.SHUT_WR)
+        # Bounded by time alone: a refused upload's body can be far larger than a head.
+        while (remaining := deadline - time.monotonic()) > 0:
+            client.settimeout(remaining)
+            if not client.recv(_CHUNK_BYTES):
+                break
+    except OSError:
+        # Includes the timeout. The client went away, or kept the connection open.
+        pass
 
 
 def _shutdown(connection: socket.socket) -> None:
@@ -1221,22 +1471,27 @@ class SandboxExt(SandboxAPI):
 
         The start is not retried, so the command never runs twice.
         """
+        if stdout is StreamMode.STDOUT:
+            raise ValueError("StreamMode.STDOUT is only valid for stderr")
         if pty is not None and stderr is not StreamMode.PIPE:
             raise ValueError("stderr cannot be redirected for a PTY command; a terminal combines stdout and stderr")
         handle = self._open_execute_handle(name, cmd, args, envs, pty)
-        responses = iter(handle)
-        first = next(responses, None)
-        kind = first.process_event.WhichOneof("event") if first is not None else None
-        if kind != "start":
+        try:
+            responses = iter(handle)
+            first = next(responses, None)
+            kind = first.process_event.WhichOneof("event") if first is not None else None
+            if kind != "start":
+                raise RuntimeError(f"expected a start event for command {cmd!r}, got {kind!r}")
+            start = first.process_event.start
+            process = CommandProcess(
+                self, name, start.command_id, text=text, stdout=stdout, stderr=stderr, pty=pty is not None
+            )
+            process._pid = start.pid if start.HasField("pid") else None
+            process._start(handle, first, responses)
+            return process
+        except BaseException:
             handle.close()
-            raise RuntimeError(f"expected a start event for command {cmd!r}, got {kind!r}")
-        start = first.process_event.start
-        process = CommandProcess(
-            self, name, start.command_id, text=text, stdout=stdout, stderr=stderr, pty=pty is not None
-        )
-        process._pid = start.pid  # synchronous; _consume re-sets the same value from the start event
-        process._start(handle, first, responses)
-        return process
+            raise
 
     def connect_command(
         self,
@@ -1257,17 +1512,22 @@ class SandboxExt(SandboxAPI):
         after it exits. ``text``, ``stdout``, and ``stderr`` work as in
         :meth:`execute_command`.
         """
+        if stdout is StreamMode.STDOUT:
+            raise ValueError("StreamMode.STDOUT is only valid for stderr")
         handle = self._open_attach_handle(name, command_id, 0)
-        responses = iter(handle)
-        first = next(responses, None)
-        if first is None:
+        try:
+            responses = iter(handle)
+            first = next(responses, None)
+            if first is None:
+                raise RuntimeError(f"no output stream for command {command_id!r}")
+            process = CommandProcess(self, name, command_id, text=text, stdout=stdout, stderr=stderr)
+            if first.process_event.WhichOneof("event") == "start" and first.process_event.start.HasField("pid"):
+                process._pid = first.process_event.start.pid
+            process._start(handle, first, responses)
+            return process
+        except BaseException:
             handle.close()
-            raise RuntimeError(f"no output stream for command {command_id!r}")
-        process = CommandProcess(self, name, command_id, text=text, stdout=stdout, stderr=stderr)
-        if first.process_event.WhichOneof("event") == "start":
-            process._pid = first.process_event.start.pid  # synchronous when the replay starts at the start event
-        process._start(handle, first, responses)
-        return process
+            raise
 
     def forward(self, name: str, remote_port: int, *, local_port: int = 0) -> Forward:
         """Forward ``127.0.0.1:<local_port>`` to an app listening on ``remote_port``

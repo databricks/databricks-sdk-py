@@ -709,7 +709,8 @@
         and task settings, and can be viewed in the history for the original job run.
 
         :param run_id: int
-          The job run ID of the run to repair. The run must not be in progress.
+          The job run ID of the run to repair. The run must be running or terminated; on a running run, only
+          finished tasks can be repaired.
         :param dbt_commands: List[str] (optional)
           An array of commands to execute for jobs with the dbt task, for example ``"dbt_commands": ["dbt
           deps", "dbt seed", "dbt deps", "dbt seed", "dbt run"]``

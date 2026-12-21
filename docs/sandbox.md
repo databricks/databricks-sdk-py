@@ -304,5 +304,7 @@ uses a free local port unless you pass `local_port=`.
   `X-Databricks-*`, and `S2S-*` headers that your client sets don't reach the
   app, so an app that expects a token in `Authorization` needs another way to
   sign in, such as a token in the URL.
+- A forward holds up to 128 connections at once and answers more with a local
+  `503`. An upload that sends nothing for 60 seconds is aborted.
 - Browsers share cookies across ports on the same host, so apps on different
   forwards can read each other's cookies.

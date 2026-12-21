@@ -1988,6 +1988,46 @@ class CustomerFacingIngressNetworkPolicyLakebaseRuntimeDestination:
 
 
 @dataclass
+class CustomerFacingIngressNetworkPolicyManagedClientApplication:
+    """A Databricks-managed partner platform identified by name (e.g., "databricks-slack-app",
+    "powerbi"). Customers reference a partner by name; Databricks keeps the underlying application
+    identifiers or IP ranges current."""
+
+    name: Optional[str] = None
+    """Name of the partner platform. Examples include "databricks-slack-app" and "powerbi"."""
+
+    regions: Optional[List[str]] = None
+    """Partner regions to allow, e.g., ["EastUS", "WestEurope"]. Only supported for partners that
+    connect from published IP ranges; must be empty for partners that connect through a
+    Databricks-hosted integration, such as Slack and Microsoft Teams. Each region must belong to the
+    partner named in ``name``. Region casing matches the partner's source, so values are stored
+    verbatim, not lowercased."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CustomerFacingIngressNetworkPolicyManagedClientApplication into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.regions:
+            body["regions"] = [v for v in self.regions]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CustomerFacingIngressNetworkPolicyManagedClientApplication into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.regions:
+            body["regions"] = self.regions
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CustomerFacingIngressNetworkPolicyManagedClientApplication:
+        """Deserializes the CustomerFacingIngressNetworkPolicyManagedClientApplication from a dictionary."""
+        return cls(name=d.get("name", None), regions=d.get("regions", None))
+
+
+@dataclass
 class CustomerFacingIngressNetworkPolicyPrivateAccess:
     """Configures how requests arriving over private connectivity, such as registered endpoints, are
     allowed or denied access."""
@@ -2274,6 +2314,13 @@ class CustomerFacingIngressNetworkPolicyPublicRequestOrigin:
     included_ip_ranges: Optional[CustomerFacingIngressNetworkPolicyIpRanges] = None
     """Will not allow IP ranges with private IPs."""
 
+    managed_client_application: Optional[CustomerFacingIngressNetworkPolicyManagedClientApplication] = None
+    """A Databricks-managed partner platform (e.g., Slack, Power BI), identified by name. OAuth-based
+    partners (e.g., Slack, Microsoft Teams) are matched by their OAuth application and are supported
+    in workspace-attached policies only. IP-based partners are matched by their published ranges and
+    are supported in both workspace-attached policies and the account-policy. Supported in allow
+    rules only."""
+
     def as_dict(self) -> dict:
         """Serializes the CustomerFacingIngressNetworkPolicyPublicRequestOrigin into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -2283,6 +2330,8 @@ class CustomerFacingIngressNetworkPolicyPublicRequestOrigin:
             body["excluded_ip_ranges"] = self.excluded_ip_ranges.as_dict()
         if self.included_ip_ranges:
             body["included_ip_ranges"] = self.included_ip_ranges.as_dict()
+        if self.managed_client_application:
+            body["managed_client_application"] = self.managed_client_application.as_dict()
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -2294,6 +2343,8 @@ class CustomerFacingIngressNetworkPolicyPublicRequestOrigin:
             body["excluded_ip_ranges"] = self.excluded_ip_ranges
         if self.included_ip_ranges:
             body["included_ip_ranges"] = self.included_ip_ranges
+        if self.managed_client_application:
+            body["managed_client_application"] = self.managed_client_application
         return body
 
     @classmethod
@@ -2303,6 +2354,9 @@ class CustomerFacingIngressNetworkPolicyPublicRequestOrigin:
             all_ip_ranges=d.get("all_ip_ranges", None),
             excluded_ip_ranges=_from_dict(d, "excluded_ip_ranges", CustomerFacingIngressNetworkPolicyIpRanges),
             included_ip_ranges=_from_dict(d, "included_ip_ranges", CustomerFacingIngressNetworkPolicyIpRanges),
+            managed_client_application=_from_dict(
+                d, "managed_client_application", CustomerFacingIngressNetworkPolicyManagedClientApplication
+            ),
         )
 
 

@@ -177,6 +177,11 @@ AUTO_PACKAGES = [
     Package("iamv2", "", ""),
     Package("jobs", "", ""),
     Package(
+        "knowledge",
+        "Knowledge",
+        "Create and manage knowledge pages — business terms and concepts organized by domain and linked to tables, dashboards, notebooks, and other assets so users can discover trusted, governed definitions.",
+    ),
+    Package(
         "knowledgeassistants",
         "Knowledge Assistants (legacy)",
         "Manage legacy Knowledge Assistants and related resources.",

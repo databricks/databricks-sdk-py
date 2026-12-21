@@ -29,6 +29,7 @@ These APIs are available from WorkspaceClient
    iam/index
    iamv2/index
    jobs/index
+   knowledge/index
    knowledgeassistants/index
    lakewatch/index
    marketplace/index

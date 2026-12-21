@@ -543,12 +543,13 @@ class BackfillDateRangeStatus:
     unbounded."""
 
     phase: Optional[BackfillOperationMetadataPhase] = None
-    """For PENDING and CANCELLED ranges, the earliest phase that still has pending work; for FAILED,
-    the phase it failed in. Unset for SUCCEEDED."""
+    """For PENDING, RUNNING and CANCELLED ranges, the earliest phase that still has pending work; for
+    FAILED, the phase it failed in. Unset for SUCCEEDED."""
 
     state: Optional[BackfillOperationMetadataState] = None
-    """Backfill state of these dates: PENDING (not finished yet, including in progress), SUCCEEDED,
-    FAILED or CANCELLED. Ranges never use RUNNING."""
+    """Backfill state of these dates: PENDING (queued, not started yet), RUNNING (a chunk covering
+    these dates has started, and their offline write isn't done yet), SUCCEEDED, FAILED or
+    CANCELLED."""
 
     def as_dict(self) -> dict:
         """Serializes the BackfillDateRangeStatus into a dictionary suitable for use as a JSON request body."""

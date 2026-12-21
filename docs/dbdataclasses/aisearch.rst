@@ -350,6 +350,40 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: TargetQpsIncreaseRecommendation
+   :members:
+   :undoc-members:
+
+.. py:class:: TargetQpsIncreaseRecommendationLimit
+
+   Why the suggestion stops short of the traffic, or why there is none.
+
+   .. py:attribute:: AT_MAX_TARGET_QPS
+      :value: "AT_MAX_TARGET_QPS"
+
+   .. py:attribute:: CAPACITY_LIMIT
+      :value: "CAPACITY_LIMIT"
+
+   .. py:attribute:: MAX_TARGET_QPS
+      :value: "MAX_TARGET_QPS"
+
+   .. py:attribute:: STEP_LIMIT
+      :value: "STEP_LIMIT"
+
+.. autoclass:: TargetQpsRecommendation
+   :members:
+   :undoc-members:
+
+.. py:class:: TargetQpsRecommendationRecommendationLevel
+
+   Severity of a Target QPS recommendation.
+
+   .. py:attribute:: INFO
+      :value: "INFO"
+
+   .. py:attribute:: WARNING
+      :value: "WARNING"
+
 .. py:class:: ThroughputChangeRequestState
 
    State of the most recent throughput change request issued against a Storage Optimized endpoint. Surfaced on ``EndpointThroughputInfo.change_request_state``.

@@ -775,6 +775,19 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: ScanFindingCategory
+
+   The category of a scan finding.
+
+   .. py:attribute:: SCAN_FINDING_CATEGORY_CODE_ANALYSIS
+      :value: "SCAN_FINDING_CATEGORY_CODE_ANALYSIS"
+
+   .. py:attribute:: SCAN_FINDING_CATEGORY_DEPENDENCIES
+      :value: "SCAN_FINDING_CATEGORY_DEPENDENCIES"
+
+   .. py:attribute:: SCAN_FINDING_CATEGORY_SECRETS
+      :value: "SCAN_FINDING_CATEGORY_SECRETS"
+
 .. py:class:: ScanFindingScannerType
 
    The scanner that produced a finding.

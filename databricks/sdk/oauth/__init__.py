@@ -16,7 +16,7 @@ import urllib.parse
 import webbrowser
 from abc import abstractmethod
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -206,15 +206,17 @@ class _TokenRequestError(ValueError):
     Subclasses ValueError so existing `except ValueError` handlers keep working.
     """
 
-    def __init__(self, message, status_code: int, retry_after: Optional[str] = None):
+    def __init__(self, message, status_code: int, retry_after: Optional[str] = None, error: Optional[str] = None):
         super().__init__(message)
         self.status_code = status_code
         # The raw Retry-After header, so that each caller decides whether and how long to honor it.
         self.retry_after = retry_after
+        # The OAuth error code from the response body, such as invalid_client. Callers branch on it, not on the message.
+        self.error = error
 
     def __reduce__(self):
         # The default rebuilds the error from args, which hold only the message, so copy and pickle would fail.
-        return type(self), (self.args[0], self.status_code, self.retry_after), self.__dict__
+        return type(self), (self.args[0], self.status_code, self.retry_after, self.error), self.__dict__
 
 
 def _token_error_message(resp: requests.Response):
@@ -227,16 +229,28 @@ def _token_error_message(resp: requests.Response):
     return resp.content
 
 
+def _oauth_error_code(resp: requests.Response) -> Optional[str]:
+    # RFC 6749 section 5.2 puts the machine-readable code in "error". Other fields are display text only.
+    try:
+        body = resp.json()
+    except (ValueError, RecursionError):
+        # A deeply nested body exhausts the JSON parser's recursion limit. It has no usable code, and the status must
+        # still reach the caller's retry decision.
+        return None
+    code = body.get("error") if isinstance(body, dict) else None
+    return code if isinstance(code, str) else None
+
+
 def _token_request_error(resp: requests.Response, tolerate_malformed_body: bool) -> _TokenRequestError:
     try:
         message = _token_error_message(resp)
-    except (KeyError, AttributeError, ValueError):
+    except (KeyError, AttributeError, ValueError, RecursionError):
         if not tolerate_malformed_body:
             raise
         # A proxy may send its own error page, with no Content-Type or labeled as JSON. The status, not the body,
         # decides whether a caller retries.
         message = resp.content
-    return _TokenRequestError(message, resp.status_code, resp.headers.get("Retry-After"))
+    return _TokenRequestError(message, resp.status_code, resp.headers.get("Retry-After"), _oauth_error_code(resp))
 
 
 def retrieve_token(
@@ -909,11 +923,47 @@ class ClientCredentials(Refreshable):
     disable_async: bool = True
     authorization_details: str = None
     http_timeout_seconds: Optional[float] = None
+    # Returns the secret that the source it was loaded from holds now, or None. When the token endpoint rejects the
+    # secret with invalid_client, refresh() uses it to try once more. Not set for secrets passed in code.
+    _client_secret_reader: Optional[Callable[[], Optional[str]]] = field(default=None, repr=False, compare=False)
 
     def __post_init__(self):
         super().__init__(disable_async=self.disable_async)
+        # Guards client_secret. refresh() can run on the async refresh thread and on the caller's thread at once.
+        self._client_secret_lock = threading.Lock()
 
     def refresh(self) -> Token:
+        with self._client_secret_lock:
+            sent_secret = self.client_secret
+        try:
+            return self._request_token(sent_secret)
+        except _TokenRequestError as e:
+            if e.status_code not in (400, 401) or e.error != "invalid_client":
+                raise
+            retry_secret = self._secret_to_retry_with(sent_secret)
+            if retry_secret is None:
+                raise
+            logger.debug("Token endpoint rejected the client secret; retrying once with a newer secret")
+            token = self._request_token(retry_secret)
+            self._replace_client_secret(sent_secret, retry_secret)
+            return token
+
+    def _secret_to_retry_with(self, sent_secret: Optional[str]) -> Optional[str]:
+        # An overlapping refresh may already have installed a working secret. That one wins over the source, which
+        # can still hold the rejected value or be unavailable.
+        with self._client_secret_lock:
+            cached_secret = self.client_secret
+        if cached_secret and cached_secret != sent_secret:
+            return cached_secret
+        if self._client_secret_reader is None:
+            return None
+        current_secret = self._client_secret_reader()
+        if not current_secret or current_secret == sent_secret:
+            return None
+        return current_secret
+
+    def _request_token(self, client_secret: Optional[str]) -> Token:
+        # Built per request: retrieve_token adds the credentials to params when use_params is set.
         params = {"grant_type": "client_credentials"}
         if self.scopes:
             params["scope"] = self.scopes
@@ -924,13 +974,19 @@ class ClientCredentials(Refreshable):
                 params[k] = v
         return retrieve_token(
             self.client_id,
-            self.client_secret,
+            client_secret,
             self.token_url,
             params,
             use_params=self.use_params,
             use_header=self.use_header,
             timeout=_token_request_timeout(self.http_timeout_seconds),
         )
+
+    def _replace_client_secret(self, rejected_secret: str, new_secret: str) -> None:
+        # Compare-and-set: a refresh that started earlier must not roll back a secret that a newer refresh installed.
+        with self._client_secret_lock:
+            if self.client_secret == rejected_secret:
+                self.client_secret = new_secret
 
 
 @dataclass

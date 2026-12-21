@@ -535,6 +535,10 @@ class AppDeployment:
     """The mode in which the deployment manages the source code. The mode defaults to ``SNAPSHOT``,
     which is the only supported mode."""
 
+    scan_integrity_protected: Optional[bool] = None
+    """Whether the scan ran where app code could not tamper with its results: false when the scan ran
+    in the app's own environment (a classic app's pod), true in the secure sandbox."""
+
     scan_omitted_count_is_lower_bound: Optional[bool] = None
     """Whether ``scan_omitted_findings_count`` is a lower bound rather than an exact count, because the
     scanner itself stopped counting."""
@@ -547,6 +551,15 @@ class AppDeployment:
     """The security scan outcome for this deployment. Unset means no scan result has been recorded: the
     scan may still be in flight, or it ended without recording one, so don't wait indefinitely for
     it to change. The other values are terminal."""
+
+    scan_suppressed_findings_count: Optional[int] = None
+    """The total number of findings the scan found suppressed inline in the app's source code, counted
+    before the per-deployment findings cap. It can exceed the number of listed findings with
+    ``suppressed_in_source`` set. Unset when suppressed findings aren't reported for the workspace."""
+
+    scan_vulnerability_db_update_time: Optional[Timestamp] = None
+    """When the vulnerability database the dependency scan used was built. Unset when the scan did not
+    use one."""
 
     source_code_path: Optional[str] = None
     """The workspace file system path of the source code used to create the app deployment. This is
@@ -583,12 +596,18 @@ class AppDeployment:
             body["health_check"] = self.health_check.as_dict()
         if self.mode is not None:
             body["mode"] = self.mode.value
+        if self.scan_integrity_protected is not None:
+            body["scan_integrity_protected"] = self.scan_integrity_protected
         if self.scan_omitted_count_is_lower_bound is not None:
             body["scan_omitted_count_is_lower_bound"] = self.scan_omitted_count_is_lower_bound
         if self.scan_omitted_findings_count is not None:
             body["scan_omitted_findings_count"] = self.scan_omitted_findings_count
         if self.scan_status is not None:
             body["scan_status"] = self.scan_status.value
+        if self.scan_suppressed_findings_count is not None:
+            body["scan_suppressed_findings_count"] = self.scan_suppressed_findings_count
+        if self.scan_vulnerability_db_update_time is not None:
+            body["scan_vulnerability_db_update_time"] = self.scan_vulnerability_db_update_time.ToJsonString()
         if self.source_code_path is not None:
             body["source_code_path"] = self.source_code_path
         if self.status:
@@ -618,12 +637,18 @@ class AppDeployment:
             body["health_check"] = self.health_check
         if self.mode is not None:
             body["mode"] = self.mode
+        if self.scan_integrity_protected is not None:
+            body["scan_integrity_protected"] = self.scan_integrity_protected
         if self.scan_omitted_count_is_lower_bound is not None:
             body["scan_omitted_count_is_lower_bound"] = self.scan_omitted_count_is_lower_bound
         if self.scan_omitted_findings_count is not None:
             body["scan_omitted_findings_count"] = self.scan_omitted_findings_count
         if self.scan_status is not None:
             body["scan_status"] = self.scan_status
+        if self.scan_suppressed_findings_count is not None:
+            body["scan_suppressed_findings_count"] = self.scan_suppressed_findings_count
+        if self.scan_vulnerability_db_update_time is not None:
+            body["scan_vulnerability_db_update_time"] = self.scan_vulnerability_db_update_time
         if self.source_code_path is not None:
             body["source_code_path"] = self.source_code_path
         if self.status:
@@ -645,9 +670,12 @@ class AppDeployment:
             git_source=_from_dict(d, "git_source", GitSource),
             health_check=_from_dict(d, "health_check", AppHealthCheck),
             mode=_enum(d, "mode", AppDeploymentMode),
+            scan_integrity_protected=d.get("scan_integrity_protected", None),
             scan_omitted_count_is_lower_bound=d.get("scan_omitted_count_is_lower_bound", None),
             scan_omitted_findings_count=d.get("scan_omitted_findings_count", None),
             scan_status=_enum(d, "scan_status", AppDeploymentScanStatus),
+            scan_suppressed_findings_count=d.get("scan_suppressed_findings_count", None),
+            scan_vulnerability_db_update_time=_timestamp(d, "scan_vulnerability_db_update_time"),
             source_code_path=d.get("source_code_path", None),
             status=_from_dict(d, "status", AppDeploymentStatus),
             update_time=d.get("update_time", None),
@@ -694,6 +722,20 @@ class AppDeploymentScanFinding:
     """The resource name of the finding, in the form
     ``apps/{app}/deployments/{deployment}/scanFindings/{finding_id}``."""
 
+    aliases: Optional[List[str]] = None
+    """Other IDs of the same vulnerability (for example, the GHSA for a CVE). Set only for dependency
+    findings."""
+
+    category: Optional[ScanFindingCategory] = None
+    """The category of the finding. Unset when the category is not recognized."""
+
+    cvss_score: Optional[float] = None
+    """The CVSS base score, from 0 to 10. Set only for dependency findings with a known score."""
+
+    cvss_vector: Optional[str] = None
+    """The CVSS base vector the score was computed from, for example
+    ``CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H``. Set only for dependency findings."""
+
     file_path: Optional[str] = None
     """The app-relative path of the file the finding was reported in."""
 
@@ -702,11 +744,21 @@ class AppDeploymentScanFinding:
     from the rule, file and line; dependency IDs use the rule, lockfile and full versioned package
     URL. A dependency version change creates a new finding and does not carry over triage."""
 
+    fixed_version: Optional[str] = None
+    """The first version that fixes the vulnerability, when one is known. Set only for dependency
+    findings."""
+
+    installed_version: Optional[str] = None
+    """The version of the package the app locks. Set only for dependency findings."""
+
     line: Optional[int] = None
     """The line number the finding was reported at."""
 
     message: Optional[str] = None
     """A human-readable description of the finding."""
+
+    purl: Optional[str] = None
+    """The package URL of the vulnerable package. Set only for dependency findings."""
 
     rule_id: Optional[str] = None
     """The scanner rule that produced the finding."""
@@ -723,19 +775,39 @@ class AppDeploymentScanFinding:
     """The triage status of the finding. This is the only client-writable field; set it to resolve or
     ignore a finding."""
 
+    suppressed_in_source: Optional[bool] = None
+    """Whether the app's source code suppresses this finding inline, for example with a ``# noscan`` or
+    ``# nosemgrep`` comment. When suppressed findings are reported for the workspace, they're listed
+    with this set so that the suppression is visible, and their ``status`` can still be updated like
+    any other finding. Otherwise they aren't listed."""
+
     def as_dict(self) -> dict:
         """Serializes the AppDeploymentScanFinding into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.aliases:
+            body["aliases"] = [v for v in self.aliases]
+        if self.category is not None:
+            body["category"] = self.category.value
+        if self.cvss_score is not None:
+            body["cvss_score"] = self.cvss_score
+        if self.cvss_vector is not None:
+            body["cvss_vector"] = self.cvss_vector
         if self.file_path is not None:
             body["file_path"] = self.file_path
         if self.finding_id is not None:
             body["finding_id"] = self.finding_id
+        if self.fixed_version is not None:
+            body["fixed_version"] = self.fixed_version
+        if self.installed_version is not None:
+            body["installed_version"] = self.installed_version
         if self.line is not None:
             body["line"] = self.line
         if self.message is not None:
             body["message"] = self.message
         if self.name is not None:
             body["name"] = self.name
+        if self.purl is not None:
+            body["purl"] = self.purl
         if self.rule_id is not None:
             body["rule_id"] = self.rule_id
         if self.scanner_type is not None:
@@ -744,21 +816,37 @@ class AppDeploymentScanFinding:
             body["severity"] = self.severity.value
         if self.status is not None:
             body["status"] = self.status.value
+        if self.suppressed_in_source is not None:
+            body["suppressed_in_source"] = self.suppressed_in_source
         return body
 
     def as_shallow_dict(self) -> dict:
         """Serializes the AppDeploymentScanFinding into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.aliases:
+            body["aliases"] = self.aliases
+        if self.category is not None:
+            body["category"] = self.category
+        if self.cvss_score is not None:
+            body["cvss_score"] = self.cvss_score
+        if self.cvss_vector is not None:
+            body["cvss_vector"] = self.cvss_vector
         if self.file_path is not None:
             body["file_path"] = self.file_path
         if self.finding_id is not None:
             body["finding_id"] = self.finding_id
+        if self.fixed_version is not None:
+            body["fixed_version"] = self.fixed_version
+        if self.installed_version is not None:
+            body["installed_version"] = self.installed_version
         if self.line is not None:
             body["line"] = self.line
         if self.message is not None:
             body["message"] = self.message
         if self.name is not None:
             body["name"] = self.name
+        if self.purl is not None:
+            body["purl"] = self.purl
         if self.rule_id is not None:
             body["rule_id"] = self.rule_id
         if self.scanner_type is not None:
@@ -767,21 +855,31 @@ class AppDeploymentScanFinding:
             body["severity"] = self.severity
         if self.status is not None:
             body["status"] = self.status
+        if self.suppressed_in_source is not None:
+            body["suppressed_in_source"] = self.suppressed_in_source
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> AppDeploymentScanFinding:
         """Deserializes the AppDeploymentScanFinding from a dictionary."""
         return cls(
+            aliases=d.get("aliases", None),
+            category=_enum(d, "category", ScanFindingCategory),
+            cvss_score=d.get("cvss_score", None),
+            cvss_vector=d.get("cvss_vector", None),
             file_path=d.get("file_path", None),
             finding_id=d.get("finding_id", None),
+            fixed_version=d.get("fixed_version", None),
+            installed_version=d.get("installed_version", None),
             line=d.get("line", None),
             message=d.get("message", None),
             name=d.get("name", None),
+            purl=d.get("purl", None),
             rule_id=d.get("rule_id", None),
             scanner_type=_enum(d, "scanner_type", ScanFindingScannerType),
             severity=_enum(d, "severity", ScanFindingSeverity),
             status=_enum(d, "status", ScanFindingStatus),
+            suppressed_in_source=d.get("suppressed_in_source", None),
         )
 
 
@@ -2856,6 +2954,14 @@ class Operation:
             name=d.get("name", None),
             response=d.get("response", None),
         )
+
+
+class ScanFindingCategory(Enum):
+    """The category of a scan finding."""
+
+    SCAN_FINDING_CATEGORY_CODE_ANALYSIS = "SCAN_FINDING_CATEGORY_CODE_ANALYSIS"
+    SCAN_FINDING_CATEGORY_DEPENDENCIES = "SCAN_FINDING_CATEGORY_DEPENDENCIES"
+    SCAN_FINDING_CATEGORY_SECRETS = "SCAN_FINDING_CATEGORY_SECRETS"
 
 
 class ScanFindingScannerType(Enum):

@@ -4,19 +4,22 @@ Delta Sharing
 These dataclasses are used in the SDK to represent API requests and responses for services in the ``databricks.sdk.service.sharing`` module.
 
 .. py:currentmodule:: databricks.sdk.service.sharing
-.. py:class:: AssetGlobalDistributionState
+.. autoclass:: AssetGlobalDistributionStatus
+   :members:
+   :undoc-members:
+
+.. py:class:: AssetGlobalDistributionStatusState
 
    Where a shared asset stands in Global Distribution for a region.
 
    .. py:attribute:: NOTHING_TO_REPLICATE
       :value: "NOTHING_TO_REPLICATE"
 
+   .. py:attribute:: PENDING
+      :value: "PENDING"
+
    .. py:attribute:: REPLICATED
       :value: "REPLICATED"
-
-.. autoclass:: AssetGlobalDistributionStatus
-   :members:
-   :undoc-members:
 
 .. py:class:: AuthenticationType
 
