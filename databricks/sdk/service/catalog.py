@@ -11280,6 +11280,7 @@ class Privilege(Enum):
     USE_CATALOG = "USE_CATALOG"
     USE_CONNECTION = "USE_CONNECTION"
     USE_MARKETPLACE_ASSETS = "USE_MARKETPLACE_ASSETS"
+    USE_PATH = "USE_PATH"
     USE_PROVIDER = "USE_PROVIDER"
     USE_RECIPIENT = "USE_RECIPIENT"
     USE_SCHEMA = "USE_SCHEMA"
@@ -19899,14 +19900,16 @@ class PoliciesAPI:
         :param name: str
           Required. The name of the policy to update.
         :param policy_info: :class:`PolicyInfo`
-          Optional fields to update. This is the request body for updating a policy. Use ``update_mask`` field
-          to specify which fields in the request is to be updated.
+          Optional fields to update. This is the request body for updating a policy. Use the ``update_mask``
+          field to specify which fields in the request are updated.
 
-          - If ``update_mask`` is empty or "*", all specified fields will be updated.
-          - If ``update_mask`` is specified, only the fields specified in the ``update_mask`` will be updated.
-            If a field is specified in ``update_mask`` and not set in the request, the field will be cleared.
-            Users can use the update mask to explicitly unset optional fields such as ``exception_principals``
-            and ``when_condition``.
+          - If ``update_mask`` is unset, only the fields set in the request are updated.
+          - If ``update_mask`` is empty, none of the request is applied.
+          - If ``update_mask`` is "*", the request must set ``for_securable_type``, ``policy_type`` and
+            ``to_principals``. Fields the request leaves out keep their stored values.
+          - If ``update_mask`` lists fields, only those fields are updated. A listed ``comment``,
+            ``except_principals``, ``when_condition`` or ``match_columns`` that the request leaves out is
+            cleared.
         :param update_mask: str (optional)
           Optional. The update mask field for specifying user intentions on which fields to update in the
           request.

@@ -115,6 +115,22 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: DatasourceEffectiveHealthChecks
+   :members:
+   :undoc-members:
+
+.. autoclass:: DatasourceEffectiveNoDataCheck
+   :members:
+   :undoc-members:
+
+.. autoclass:: DatasourceHealth
+   :members:
+   :undoc-members:
+
+.. autoclass:: DatasourceHealthNoDataCheck
+   :members:
+   :undoc-members:
+
 .. autoclass:: DatasourceStatus
    :members:
    :undoc-members:
@@ -129,7 +145,15 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: DATASOURCE_VIEW_FULL
       :value: "DATASOURCE_VIEW_FULL"
 
+.. autoclass:: EffectiveEventRecoveryQueue
+   :members:
+   :undoc-members:
+
 .. autoclass:: Envelope
+   :members:
+   :undoc-members:
+
+.. autoclass:: EventRecoveryQueue
    :members:
    :undoc-members:
 

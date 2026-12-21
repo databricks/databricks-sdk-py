@@ -38,6 +38,7 @@ from databricks.sdk.service import geniemigrate as pkg_geniemigrate
 from databricks.sdk.service import iam as pkg_iam
 from databricks.sdk.service import iamv2 as pkg_iamv2
 from databricks.sdk.service import jobs as pkg_jobs
+from databricks.sdk.service import knowledge as pkg_knowledge
 from databricks.sdk.service import knowledgeassistants as pkg_knowledgeassistants
 from databricks.sdk.service import lakewatch as pkg_lakewatch
 from databricks.sdk.service import marketplace as pkg_marketplace
@@ -165,6 +166,7 @@ from databricks.sdk.service.compute import InstanceProfilesAPI
 from databricks.sdk.service.settings import IpAccessListsAPI
 from databricks.sdk.service.settings import AccountIpAccessListsAPI
 from databricks.sdk.service.jobs import JobsAPI
+from databricks.sdk.service.knowledge import KnowledgeAPI
 from databricks.sdk.service.knowledgeassistants import KnowledgeAssistantsAPI
 from databricks.sdk.service.dashboards import LakeviewAPI
 from databricks.sdk.service.dashboards import LakeviewEmbeddedAPI
@@ -458,6 +460,7 @@ class WorkspaceClient:
         self._instance_profiles = pkg_compute.InstanceProfilesAPI(self._api_client)
         self._ip_access_lists = pkg_settings.IpAccessListsAPI(self._api_client)
         self._jobs = JobsExt(self._api_client)
+        self._knowledge = pkg_knowledge.KnowledgeAPI(self._api_client)
         self._knowledge_assistants = pkg_knowledgeassistants.KnowledgeAssistantsAPI(self._api_client)
         self._lakeview = pkg_dashboards.LakeviewAPI(self._api_client)
         self._lakeview_embedded = pkg_dashboards.LakeviewEmbeddedAPI(self._api_client)
@@ -883,6 +886,11 @@ class WorkspaceClient:
     def jobs(self) -> JobsExt:
         """The Jobs API allows you to create, edit, and delete jobs."""
         return self._jobs
+
+    @property
+    def knowledge(self) -> pkg_knowledge.KnowledgeAPI:
+        """Create and manage knowledge pages — business terms and concepts organized by domain and linked to tables, dashboards, notebooks, and other assets so users can discover trusted, governed definitions."""
+        return self._knowledge
 
     @property
     def knowledge_assistants(self) -> pkg_knowledgeassistants.KnowledgeAssistantsAPI:

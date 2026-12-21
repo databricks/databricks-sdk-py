@@ -65,12 +65,19 @@
 
         
 
-    .. py:method:: get_endpoint(name: str) -> Endpoint
+    .. py:method:: get_endpoint(name: str [, include_target_qps_recommendation: Optional[bool], include_warnings: Optional[bool]]) -> Endpoint
 
         Get details for a single AI Search endpoint.
 
         :param name: str
           Full resource name of the endpoint. Format: ``workspaces/{workspace_id}/endpoints/{endpoint_id}``
+        :param include_target_qps_recommendation: bool (optional)
+          Whether to add Target QPS recommendations (``guidance.target_qps_recommendation`` and
+          ``guidance.target_qps_increase``) to the endpoint's guidance. Recommendations are computed only for
+          some Standard endpoints.
+        :param include_warnings: bool (optional)
+          Whether to compute and return the endpoint's ``warnings``; see ``Endpoint.warnings`` for when they
+          are returned. Defaults to false because computing warnings adds work to the request.
 
         :returns: :class:`Endpoint`
         
@@ -141,7 +148,7 @@
           metrics; read the interval from the returned points.
         :param page_size: int (optional)
           Maximum number of series to return in one page. Must not be negative. Defaults to 100; values above
-          1000 are reduced to 1000.
+          10000 are reduced to 10000.
         :param page_token: str (optional)
           Page token from a previous response. If not provided, returns the first page. All other request
           fields except ``page_size`` must match the request that returned the token. Later pages keep the end

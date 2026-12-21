@@ -6,7 +6,8 @@ import os
 import pathlib
 import re
 import urllib.parse
-from typing import Dict, Iterable, List, Optional
+from dataclasses import dataclass
+from typing import Callable, Dict, Iterable, List, Optional
 
 import requests
 
@@ -55,6 +56,41 @@ def _workspace_id_from_host_query(host: Optional[str]) -> Optional[str]:
     return None
 
 
+_CLIENT_SECRET_ATTRIBUTES = ("client_secret", "azure_client_secret")
+
+
+@dataclass(frozen=True)
+class _SecretSource:
+    """Where Config found a client secret at load time. Exactly one of env_var or config_file is set."""
+
+    key: str
+    env_var: Optional[str] = None
+    config_file: Optional[str] = None
+    profile: Optional[str] = None
+
+
+def _read_secret_from_source(source: _SecretSource) -> Optional[str]:
+    """Reads the secret that the recorded source holds now. Returns None when it is missing, empty or unreadable.
+
+    This never changes Config: it only reports what the source says, and the caller decides what to do with it.
+    """
+    if source.env_var:
+        return os.environ.get(source.env_var) or None
+    try:
+        ini_file = configparser.ConfigParser()
+        ini_file.read(source.config_file)
+        # Same lookup as Config's file loader: a named profile sees only its own keys, not the DEFAULT section.
+        if source.profile == "DEFAULT":
+            values = ini_file.defaults()
+        else:
+            values = ini_file._sections.get(source.profile, {})
+        return values.get(source.key) or None
+    except Exception as e:
+        # configparser messages can quote raw lines, and those lines may hold the secret, so only the type is logged.
+        logger.debug("Could not re-read %s from config file: %s", source.key, type(e).__name__)
+        return None
+
+
 class ConfigAttribute:
     """Configuration attribute metadata and descriptor protocols."""
 
@@ -79,6 +115,10 @@ class ConfigAttribute:
 
     def __set__(self, cfg: "Config", value: any):
         cfg._inner[self.name] = self.transform(value)
+        # A programmatic assignment replaces the value, so the source it was loaded from no longer describes it.
+        # Loaders assign first and record the source after, so their records survive this.
+        if self.name in _CLIENT_SECRET_ATTRIBUTES:
+            cfg.__dict__.get("_secret_sources", {}).pop(self.name, None)
 
     def __repr__(self) -> str:
         return f"<ConfigAttribute '{self.name}' {self.transform.__name__}>"
@@ -329,6 +369,8 @@ class Config:
         """
         self._header_factory = None
         self._inner = {}
+        # Constructor arguments are not recorded, so a secret passed in code is never reloaded.
+        self._secret_sources: Dict[str, _SecretSource] = {}
         self._user_agent_other_info = []
         self._custom_headers = custom_headers or {}
         self.http_adapter = http_adapter
@@ -667,6 +709,19 @@ class Config:
         cls._attributes = attrs
         return cls._attributes
 
+    def _secret_reader(self, attr_name: str) -> Optional[Callable[[], Optional[str]]]:
+        """Returns a callable that reads the current value of a client secret from the source Config loaded it
+        from, or None when Config did not load it from a source (for example, it was passed to the constructor).
+        The callable never changes Config."""
+        source = self.__dict__.get("_secret_sources", {}).get(attr_name)
+        if source is None:
+            return None
+        return lambda: _read_secret_from_source(source)
+
+    def _record_secret_source(self, attr_name: str, source: _SecretSource) -> None:
+        # setdefault: subclasses or copies may reach this before __init__ has created the dict.
+        self.__dict__.setdefault("_secret_sources", {})[attr_name] = source
+
     def _resolve_host_metadata(self) -> None:
         """Populate missing config fields from the host's
         /.well-known/databricks-config discovery endpoint.
@@ -774,15 +829,19 @@ class Config:
                 continue
             if attr.name in self._inner:
                 continue
+            env_var = attr.env
             value = os.environ.get(attr.env)
             if not value:
                 for alias in attr.env_aliases:
                     value = os.environ.get(alias)
                     if value:
+                        env_var = alias
                         break
             if not value:
                 continue
             self.__setattr__(attr.name, value)
+            if attr.name in _CLIENT_SECRET_ATTRIBUTES:
+                self._record_secret_source(attr.name, _SecretSource(key=attr.name, env_var=env_var))
             found = True
         if found:
             logger.debug("Loaded from environment")
@@ -856,6 +915,12 @@ class Config:
                 # don't overwrite a value previously set
                 continue
             self.__setattr__(k, v)
+            if k in _CLIENT_SECRET_ATTRIBUTES:
+                # Absolute but not resolved: a relative path must keep pointing at the file that was loaded, even
+                # after the working directory changes, and a symlink must keep its own name.
+                self._record_secret_source(
+                    k, _SecretSource(key=k, config_file=str(config_path.absolute()), profile=profile)
+                )
         if not is_fallback:
             self.profile = profile
 
@@ -917,9 +982,11 @@ class Config:
         All the copies share most of their internal state (ie, shared reference to fields such as credential_provider).
         Copies have their own instances of the following fields
             - `_user_agent_other_info`
+            - `_secret_sources`, so assigning a secret on a copy does not forget where the original loaded it from
         """
         cpy: Config = copy.copy(self)
         cpy._user_agent_other_info = copy.deepcopy(self._user_agent_other_info)
+        cpy._secret_sources = dict(self.__dict__.get("_secret_sources", {}))
         return cpy
 
     def deep_copy(self):

@@ -258,6 +258,13 @@ def runtime_oauth(cfg: "Config") -> Optional[CredentialsProvider]:
     return OAuthCredentialsProvider(inner, token)
 
 
+def _client_secret_reader_for(cfg: "Config", attr_name: str) -> Optional[Callable[[], Optional[str]]]:
+    # Duck-typed configs that predate secret reloading lack _secret_reader. They keep the fixed secret they were
+    # built with instead of failing provider construction.
+    secret_reader = getattr(cfg, "_secret_reader", None)
+    return secret_reader(attr_name) if secret_reader is not None else None
+
+
 @oauth_credentials_strategy("oauth-m2m", ["host", "client_id", "client_secret"], supports_group=True)
 def oauth_service_principal(cfg: "Config") -> Optional[CredentialsProvider]:
     """Adds refreshed Databricks machine-to-machine OAuth Bearer token to every request,
@@ -278,6 +285,7 @@ def oauth_service_principal(cfg: "Config") -> Optional[CredentialsProvider]:
         authorization_details=cfg.authorization_details,
         endpoint_params=endpoint_params,
         http_timeout_seconds=cfg.http_timeout_seconds,
+        _client_secret_reader=_client_secret_reader_for(cfg, "client_secret"),
     )
 
     def inner() -> Dict[str, str]:
@@ -405,6 +413,7 @@ def azure_service_principal(cfg: "Config") -> CredentialsProvider:
             scopes=cfg.get_scopes_as_string(),
             authorization_details=cfg.authorization_details,
             http_timeout_seconds=cfg.http_timeout_seconds,
+            _client_secret_reader=_client_secret_reader_for(cfg, "azure_client_secret"),
         )
 
     _ensure_host_present(cfg, token_source_for)

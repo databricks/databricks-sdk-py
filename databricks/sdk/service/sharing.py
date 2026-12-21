@@ -31,13 +31,6 @@ _LOG = logging.getLogger("databricks.sdk")
 # all definitions in this file are in alphabetical order
 
 
-class AssetGlobalDistributionState(Enum):
-    """Where a shared asset stands in Global Distribution for a region."""
-
-    NOTHING_TO_REPLICATE = "NOTHING_TO_REPLICATE"
-    REPLICATED = "REPLICATED"
-
-
 @dataclass
 class AssetGlobalDistributionStatus:
     """Global distribution freshness of one shared asset in one region."""
@@ -58,7 +51,7 @@ class AssetGlobalDistributionStatus:
     shared_as: Optional[str] = None
     """The name the asset is shared as within the share, for example "schema.table"."""
 
-    state: Optional[AssetGlobalDistributionState] = None
+    state: Optional[AssetGlobalDistributionStatusState] = None
     """Where the asset stands in Global Distribution for the region."""
 
     def as_dict(self) -> dict:
@@ -99,8 +92,16 @@ class AssetGlobalDistributionStatus:
             last_replicated_time=_timestamp(d, "last_replicated_time"),
             replica_table_version=_int64(d, "replica_table_version"),
             shared_as=d.get("shared_as", None),
-            state=_enum(d, "state", AssetGlobalDistributionState),
+            state=_enum(d, "state", AssetGlobalDistributionStatusState),
         )
+
+
+class AssetGlobalDistributionStatusState(Enum):
+    """Where a shared asset stands in Global Distribution for a region."""
+
+    NOTHING_TO_REPLICATE = "NOTHING_TO_REPLICATE"
+    PENDING = "PENDING"
+    REPLICATED = "REPLICATED"
 
 
 class AuthenticationType(Enum):
@@ -835,10 +836,10 @@ class ListProviderShareAssetGlobalDistributionStatusesResponse:
     """One page of asset global distribution statuses for a received share."""
 
     asset_global_distribution_statuses: Optional[List[ProviderShareAssetGlobalDistributionStatus]] = None
-    """One status per table or view in the share that has been copied to the caller's region or has
-    nothing to copy, ordered by shared_as then data_object_type. Assets not yet copied are omitted,
-    so a page may be short or empty even with a token. Empty when the share isn't globally
-    distributed to the region."""
+    """One status per table or view in the share that has been copied to the caller's region, has
+    nothing to copy, or is a table whose first copy is pending, ordered by shared_as then
+    data_object_type. Other assets are omitted, so a page may be short or empty even with a token.
+    Empty when the share isn't globally distributed to the region."""
 
     global_distribution_enabled: Optional[bool] = None
     """Whether the share is globally distributed to the caller's region. True means every status on
@@ -1673,7 +1674,7 @@ class ProviderShareAssetGlobalDistributionStatus:
     shared_as: Optional[str] = None
     """The name the asset is shared as within the share, for example "schema.table"."""
 
-    state: Optional[AssetGlobalDistributionState] = None
+    state: Optional[AssetGlobalDistributionStatusState] = None
     """Where the asset stands in Global Distribution for the caller's region."""
 
     def as_dict(self) -> dict:
@@ -1709,7 +1710,7 @@ class ProviderShareAssetGlobalDistributionStatus:
             data_object_type=_enum(d, "data_object_type", SharedDataObjectDataObjectType),
             last_replicated_time=_timestamp(d, "last_replicated_time"),
             shared_as=d.get("shared_as", None),
-            state=_enum(d, "state", AssetGlobalDistributionState),
+            state=_enum(d, "state", AssetGlobalDistributionStatusState),
         )
 
 

@@ -1808,8 +1808,9 @@ class GenieVizAttachment:
 @dataclass
 class GetPublishedDashboardTokenInfoResponse:
     authorization_details: Optional[List[AuthorizationDetails]] = None
-    """Authorization constraints that restrict the minted token to viewing the published dashboard.
-    Pass them to the OAuth token endpoint serialized as a JSON array."""
+    """Authorization constraints that restrict the minted token to viewing the published dashboard and
+    querying the serving endpoints listed in ``serving_endpoint_ids``. Pass them to the OAuth token
+    endpoint serialized as a JSON array."""
 
     custom_claim: Optional[str] = None
     """Custom claim that carries ``external_value`` and ``external_viewer_id`` into the minted token.
@@ -4863,7 +4864,12 @@ class LakeviewEmbeddedAPI:
         self._api = api_client
 
     def get_published_dashboard_token_info(
-        self, dashboard_id: str, *, external_value: Optional[str] = None, external_viewer_id: Optional[str] = None
+        self,
+        dashboard_id: str,
+        *,
+        external_value: Optional[str] = None,
+        external_viewer_id: Optional[str] = None,
+        serving_endpoint_ids: Optional[List[str]] = None,
     ) -> GetPublishedDashboardTokenInfoResponse:
         """Get the OAuth scope and authorization details needed to mint a token that is scoped to viewing the
         published dashboard, for example to embed it in an external application. Pass the response fields,
@@ -4886,6 +4892,19 @@ class LakeviewEmbeddedAPI:
         :param external_viewer_id: str (optional)
           Identifier of the viewer in the external application. It is recorded in dashboard audit logs, so it
           should be unique per viewer and must not contain personally identifiable information.
+        :param serving_endpoint_ids: List[str] (optional)
+          IDs of the serving endpoints that the dashboard's datasets query, such as through ``ai_query``. For
+          each ID, the response's ``authorization_details`` include a grant that lets the minted token query
+          that endpoint. Only dashboards published with individual data permissions need this field.
+          Dashboards published with shared data permissions query endpoints with the publisher's credentials,
+          so omit this field for those dashboards.
+
+          Each ID is the 32-character ``id`` field returned by ``GET /api/2.0/serving-endpoints/{name}``.
+          Foundation Model API endpoints don't have an ID and don't need to be listed. Repeat the query
+          parameter once per ID. Duplicate IDs count once, and at most 10 distinct IDs are allowed.
+
+          The service principal that mints the token must have ``CAN_QUERY`` on every listed endpoint, or the
+          OAuth token request fails. Set this field from your server's configuration, not from viewer input.
 
         :returns: :class:`GetPublishedDashboardTokenInfoResponse`
         """
@@ -4895,6 +4914,8 @@ class LakeviewEmbeddedAPI:
             query["external_value"] = external_value
         if external_viewer_id is not None:
             query["external_viewer_id"] = external_viewer_id
+        if serving_endpoint_ids is not None:
+            query["serving_endpoint_ids"] = [v for v in serving_endpoint_ids]
         headers = {
             "Accept": "application/json",
         }

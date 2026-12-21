@@ -1511,6 +1511,7 @@ class WorkspaceAccessDetail:
     """The details of a principal's access to a workspace."""
 
     access_type: Optional[WorkspaceAccessDetailAccessType] = None
+    """Whether access is direct or inherited through a group."""
 
     account_id: Optional[str] = None
     """The account ID parent of the workspace where the principal has access."""
@@ -1530,6 +1531,7 @@ class WorkspaceAccessDetail:
     """The internal ID of the principal (user/sp/group) in Databricks."""
 
     principal_type: Optional[PrincipalType] = None
+    """Whether the principal is a user, service principal, or group."""
 
     status: Optional[State] = None
     """The activity status of the principal in the workspace. Not applicable for groups at the moment."""
@@ -1757,6 +1759,7 @@ class WorkspaceAssignmentDetail:
     principal to read its entitlements."""
 
     principal_type: Optional[PrincipalType] = None
+    """Whether the principal is a user, service principal, or group."""
 
     workspace_id: Optional[int] = None
     """The workspace ID where the principal is assigned."""

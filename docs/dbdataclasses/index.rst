@@ -29,6 +29,7 @@ Dataclasses
    iam
    iamv2
    jobs
+   knowledge
    knowledgeassistants
    lakewatch
    marketplace

@@ -1794,6 +1794,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: USE_MARKETPLACE_ASSETS
       :value: "USE_MARKETPLACE_ASSETS"
 
+   .. py:attribute:: USE_PATH
+      :value: "USE_PATH"
+
    .. py:attribute:: USE_PROVIDER
       :value: "USE_PROVIDER"
 

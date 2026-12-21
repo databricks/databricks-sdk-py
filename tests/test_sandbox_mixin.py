@@ -1,3 +1,4 @@
+import contextlib
 import http.client
 import itertools
 import os
@@ -6,6 +7,7 @@ import socket
 import socketserver
 import sys
 import threading
+import time
 import types
 
 import grpc
@@ -1297,11 +1299,16 @@ def test_serves_only_the_os_user_that_opened_the_forward(
     counted_forward, workspace, linux_relay_user, owner, want, forwarded
 ):
     forward, authentications = counted_forward
-    with _connect(forward.local_port) as client:
-        rows = [_proc_net_row(_proc_net_v4(client.getpeername()), _proc_net_v4(client.getsockname()), _RELAY_UID)]
+    with socket.socket() as client:
+        # Bound first, so the table lists the connection before the relay checks it at accept.
+        client.bind(("127.0.0.1", 0))
+        relay = ("127.0.0.1", forward.local_port)
+        rows = [_proc_net_row(_proc_net_v4(relay), _proc_net_v4(client.getsockname()), _RELAY_UID)]
         if owner is not None:
-            rows.append(_proc_net_row(_proc_net_v4(client.getsockname()), _proc_net_v4(client.getpeername()), owner))
+            rows.append(_proc_net_row(_proc_net_v4(client.getsockname()), _proc_net_v4(relay), owner))
         _write_proc_net(linux_relay_user, tcp=rows, tcp6=[])
+        client.settimeout(_WAIT_SECONDS)
+        client.connect(relay)
         client.sendall(b"GET /page HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n")
         response = client.makefile("rb").read()
 
@@ -1383,6 +1390,509 @@ def test_refuses_requests_without_fetching_credentials(workspace):
 
     assert calls == []
     assert workspace.received.empty()
+
+
+def test_holds_bytes_after_an_upgrade_request_until_the_workspace_switches_protocols():
+    sent_after_head = queue.Queue()
+
+    def decline_upgrade(listener: socket.socket) -> None:
+        connection, _ = listener.accept()
+        with connection:
+            data = b""
+            while b"\r\n\r\n" not in data:
+                data += connection.recv(65536)
+            extra = data.partition(b"\r\n\r\n")[2]
+            connection.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
+            connection.settimeout(0.5)
+            try:
+                extra += connection.recv(65536)
+            except socket.timeout:
+                pass
+            sent_after_head.put(extra)
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        threading.Thread(target=decline_upgrade, args=(listener,), daemon=True).start()
+        with Forward(
+            host=f"http://127.0.0.1:{listener.getsockname()[1]}",
+            authenticate=lambda: {"Authorization": "Bearer t"},
+            name=_SANDBOX_ID,
+            remote_port=10080,
+        ) as forward:
+            with _connect(forward.local_port) as client:
+                client.sendall(
+                    b"GET /ws HTTP/1.1\r\n" + _host(forward) + b"\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"
+                    b"GET /next HTTP/1.1\r\n\r\n"
+                )
+
+                assert client.makefile("rb").readline().startswith(b"HTTP/1.1 400")
+                assert sent_after_head.get(timeout=_WAIT_SECONDS) == b""
+
+
+def _serve_each_connection(listener: socket.socket, handle) -> None:
+    """Accepts connections on ``listener`` until it closes, handling each on its own thread."""
+    while True:
+        try:
+            connection, _ = listener.accept()
+        except OSError:
+            return
+        threading.Thread(target=handle, args=(connection,), daemon=True).start()
+
+
+def _read_request_head(connection: socket.socket) -> bytes:
+    data = b""
+    while b"\r\n\r\n" not in data:
+        chunk = connection.recv(65536)
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+
+def test_frees_the_connection_after_a_declined_upgrade_the_workspace_keeps_open(monkeypatch):
+    monkeypatch.setattr(sandbox_mod, "_MAX_CONNECTIONS", 1)
+    done = threading.Event()
+    declined = b"HTTP/1.1 400 Bad Request\r\nContent-Length: 4\r\n\r\nnope"
+
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            if b"Upgrade: websocket" in _read_request_head(connection):
+                # Keeps the connection open after declining, as the gateway does.
+                connection.sendall(declined)
+                done.wait(_WAIT_SECONDS)
+            else:
+                connection.sendall(_WORKSPACE_RESPONSE)
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        threading.Thread(target=_serve_each_connection, args=(listener, workspace), daemon=True).start()
+        try:
+            with Forward(
+                host=f"http://127.0.0.1:{listener.getsockname()[1]}",
+                authenticate=lambda: {"Authorization": "Bearer t"},
+                name=_SANDBOX_ID,
+                remote_port=10080,
+            ) as forward:
+                with _connect(forward.local_port) as client:
+                    client.sendall(
+                        b"GET /ws HTTP/1.1\r\n"
+                        + _host(forward)
+                        + b"\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"
+                        b"GET /next HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n"
+                    )
+                    # The relay closes once the response is complete, so the pipelined request
+                    # fails visibly instead of waiting on a connection nothing reads.
+                    assert client.makefile("rb").read() == declined
+
+                next_request = b"GET /next HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n"
+                assert _send_once_a_slot_is_free(forward, next_request) == _WORKSPACE_RESPONSE
+        finally:
+            done.set()
+
+
+def _send_once_a_slot_is_free(forward: Forward, request: bytes) -> bytes:
+    """Sends ``request`` on a new connection and returns the response, retrying while the relay
+    answers 503: a handler returns its slot just after it closes its connections."""
+    deadline = time.monotonic() + _WAIT_SECONDS
+    while True:
+        with _connect(forward.local_port) as client:
+            client.sendall(request)
+            response = client.makefile("rb").read()
+        if not response.startswith(b"HTTP/1.1 503") or time.monotonic() > deadline:
+            return response
+        time.sleep(0.05)
+
+
+@contextlib.contextmanager
+def _forward_to(workspace):
+    """A forward to a workspace that runs ``workspace`` on each connection it accepts."""
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        threading.Thread(target=_serve_each_connection, args=(listener, workspace), daemon=True).start()
+        with Forward(
+            host=f"http://127.0.0.1:{listener.getsockname()[1]}",
+            authenticate=lambda: {"Authorization": "Bearer t"},
+            name=_SANDBOX_ID,
+            remote_port=10080,
+        ) as forward:
+            yield forward
+
+
+_SWITCHED = b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: upgrade\r\n\r\n"
+
+
+def _websocket_upgrade(forward: Forward) -> bytes:
+    return b"GET /ws HTTP/1.1\r\n" + _host(forward) + b"\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"
+
+
+def _read_exactly(connection: socket.socket, size: int) -> bytes:
+    data = b""
+    while len(data) < size and (chunk := connection.recv(size - len(data))):
+        data += chunk
+    return data
+
+
+def test_waits_for_an_upgrade_answer_slower_than_the_head_timeout(monkeypatch):
+    monkeypatch.setattr(sandbox_mod, "_HEAD_TIMEOUT_SECONDS", 0.2)
+
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            _read_request_head(connection)
+            # The gateway may first have to start a stopped sandbox.
+            time.sleep(0.5)
+            connection.sendall(_SWITCHED)
+            connection.sendall(_read_exactly(connection, 4))
+
+    with _forward_to(workspace) as forward, _connect(forward.local_port) as client:
+        client.sendall(_websocket_upgrade(forward))
+        assert _read_exactly(client, len(_SWITCHED)) == _SWITCHED
+        client.sendall(b"ping")
+        assert _read_exactly(client, 4) == b"ping"
+
+
+def test_answers_502_when_the_workspace_closes_an_upgrade_without_answering():
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            _read_request_head(connection)
+
+    with _forward_to(workspace) as forward, _connect(forward.local_port) as client:
+        client.sendall(_websocket_upgrade(forward))
+        time.sleep(0.3)
+        # Sent after the relay has answered, before the client reads the answer.
+        client.sendall(b"x" * 100)
+        time.sleep(0.3)
+        response = client.makefile("rb").read()
+        assert response.startswith(b"HTTP/1.1 502 Bad Gateway")
+        assert response.endswith(b"no valid response from the workspace\n")
+        assert client.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0
+
+
+def test_frees_the_connection_when_the_client_leaves_before_the_upgrade_answer(monkeypatch):
+    monkeypatch.setattr(sandbox_mod, "_MAX_CONNECTIONS", 1)
+    upgrade_received = threading.Event()
+    workspace_saw_close = queue.Queue()
+
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            if b"Upgrade: websocket" not in _read_request_head(connection):
+                connection.sendall(_WORKSPACE_RESPONSE)
+                return
+            upgrade_received.set()
+            # Like a gateway still starting a stopped sandbox: never answers.
+            connection.settimeout(_WAIT_SECONDS)
+            try:
+                workspace_saw_close.put(connection.recv(1) == b"")
+            except socket.timeout:
+                workspace_saw_close.put(False)
+
+    with _forward_to(workspace) as forward:
+        with _connect(forward.local_port) as abandoned:
+            abandoned.sendall(_websocket_upgrade(forward))
+            assert upgrade_received.wait(_WAIT_SECONDS)
+        assert workspace_saw_close.get(timeout=2 * _WAIT_SECONDS)
+
+        next_request = b"GET /next HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n"
+        assert _send_once_a_slot_is_free(forward, next_request) == _WORKSPACE_RESPONSE
+
+
+def test_forwards_bytes_sent_before_the_answer_up_to_the_held_limit_after_switching_protocols():
+    early = bytes(range(256)) * (sandbox_mod._MAX_HELD_UPGRADE_BYTES // 256)
+    received = queue.Queue()
+
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            _read_request_head(connection)
+            time.sleep(0.3)
+            connection.sendall(_SWITCHED)
+            received.put(_read_exactly(connection, len(early)))
+
+    with _forward_to(workspace) as forward, _connect(forward.local_port) as client:
+        client.sendall(_websocket_upgrade(forward) + early)
+        assert _read_exactly(client, len(_SWITCHED)) == _SWITCHED
+        assert received.get(timeout=_WAIT_SECONDS) == early
+
+
+def test_ends_an_upgrade_whose_client_sends_past_the_held_limit_before_the_answer(monkeypatch):
+    monkeypatch.setattr(sandbox_mod, "_MAX_CONNECTIONS", 1)
+    workspace_saw_close = queue.Queue()
+
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            if b"Upgrade: websocket" not in _read_request_head(connection):
+                connection.sendall(_WORKSPACE_RESPONSE)
+                return
+            # Never answers, so only the relay can end the exchange.
+            connection.settimeout(_WAIT_SECONDS)
+            try:
+                workspace_saw_close.put(connection.recv(65536) == b"")
+            except socket.timeout:
+                workspace_saw_close.put(False)
+
+    with _forward_to(workspace) as forward:
+        with _connect(forward.local_port) as client:
+            client.sendall(_websocket_upgrade(forward))
+            # Sent while the workspace hasn't answered; stays open, so only the limit can end it.
+            client.sendall(b"x" * (sandbox_mod._MAX_HELD_UPGRADE_BYTES + 1))
+            assert workspace_saw_close.get(timeout=2 * _WAIT_SECONDS)
+
+        next_request = b"GET /next HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n"
+        assert _send_once_a_slot_is_free(forward, next_request) == _WORKSPACE_RESPONSE
+
+
+def test_relays_informational_responses_before_switching_protocols():
+    early_hints = b"HTTP/1.1 103 Early Hints\r\nLink: </app.css>; rel=preload\r\n\r\n"
+
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            _read_request_head(connection)
+            connection.sendall(early_hints + _SWITCHED)
+            connection.sendall(_read_exactly(connection, 4))
+
+    with _forward_to(workspace) as forward, _connect(forward.local_port) as client:
+        client.sendall(_websocket_upgrade(forward))
+        assert _read_exactly(client, len(early_hints + _SWITCHED)) == early_hints + _SWITCHED
+        client.sendall(b"ping")
+        assert _read_exactly(client, 4) == b"ping"
+
+
+def test_ends_a_declined_upgrade_of_a_head_request_after_the_response_head():
+    declined = b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n"
+    done = threading.Event()
+
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            _read_request_head(connection)
+            # A response to HEAD has no body, whatever its Content-Length says. Keeps the connection
+            # open past the client's read timeout, so only the relay can end the response.
+            connection.sendall(declined)
+            done.wait(2 * _WAIT_SECONDS)
+
+    try:
+        with _forward_to(workspace) as forward, _connect(forward.local_port) as client:
+            client.sendall(
+                b"HEAD / HTTP/1.1\r\n" + _host(forward) + b"\r\nConnection: Upgrade, HTTP2-Settings\r\n"
+                b"Upgrade: h2c\r\nHTTP2-Settings: AAMAAABkAAQAoAAAAAIAAAAA\r\n\r\n"
+            )
+            assert client.makefile("rb").read() == declined
+    finally:
+        done.set()
+
+
+def test_sends_an_upgrade_requests_body_before_the_workspace_answers():
+    received = queue.Queue()
+    answer = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            body = _read_request_head(connection).partition(b"\r\n\r\n")[2]
+            connection.sendall(b"HTTP/1.1 100 Continue\r\n\r\n")
+            # Like an app behind a gateway that ignores the upgrade, reads the body before answering.
+            body += _read_exactly(connection, 5 - len(body))
+            connection.sendall(answer)
+            connection.settimeout(0.5)
+            try:
+                body += connection.recv(65536)
+            except socket.timeout:
+                pass
+            received.put(body)
+
+    with _forward_to(workspace) as forward, _connect(forward.local_port) as client:
+        # How curl --http2 sends a POST to an http:// URL.
+        client.sendall(
+            b"POST /submit HTTP/1.1\r\n" + _host(forward) + b"\r\nConnection: Upgrade, HTTP2-Settings\r\n"
+            b"Upgrade: h2c\r\nHTTP2-Settings: AAMAAABkAAQAoAAAAAIAAAAA\r\nExpect: 100-continue\r\n"
+            b"Content-Length: 5\r\n\r\nhello"
+            b"GET /next HTTP/1.1\r\n\r\n"
+        )
+        assert client.makefile("rb").read() == b"HTTP/1.1 100 Continue\r\n\r\n" + answer
+        assert received.get(timeout=_WAIT_SECONDS) == b"hello"
+
+
+def test_relays_an_early_response_to_a_client_that_reads_it_slowly_while_uploading(monkeypatch):
+    monkeypatch.setattr(sandbox_mod, "_BODY_IDLE_TIMEOUT_SECONDS", 0.2)
+    # Larger than the loopback socket buffers, so the relay's write blocks until the client reads.
+    body = b"x" * (32 * 1024 * 1024)
+    response = b"HTTP/1.1 413 Payload Too Large\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body
+
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            uploaded = _read_request_head(connection).partition(b"\r\n\r\n")[2]
+            connection.sendall(response)
+            # Reads the rest of the upload, then closes, as the relay's `Connection: close` asks.
+            while len(uploaded) < 10 and (chunk := connection.recv(65536)):
+                uploaded += chunk
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        threading.Thread(target=_serve_each_connection, args=(listener, workspace), daemon=True).start()
+        with Forward(
+            host=f"http://127.0.0.1:{listener.getsockname()[1]}",
+            authenticate=lambda: {"Authorization": "Bearer t"},
+            name=_SANDBOX_ID,
+            remote_port=10080,
+        ) as forward:
+            with _connect(forward.local_port) as client:
+                client.sendall(b"POST /upload HTTP/1.1\r\n" + _host(forward) + b"\r\nContent-Length: 10\r\n\r\n")
+
+                def upload_slowly() -> None:
+                    for _ in range(10):
+                        client.sendall(b"a")
+                        time.sleep(0.05)
+
+                uploader = threading.Thread(target=upload_slowly, daemon=True)
+                uploader.start()
+                # Longer than the upload idle timeout, while the upload keeps going.
+                time.sleep(0.5)
+                received = client.makefile("rb").read()
+                uploader.join()
+
+    assert received == response
+
+
+def test_waits_for_100_continue_longer_than_the_upload_idle_timeout(monkeypatch):
+    monkeypatch.setattr(sandbox_mod, "_BODY_IDLE_TIMEOUT_SECONDS", 0.2)
+    answer = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+    received = queue.Queue()
+
+    def workspace(connection: socket.socket) -> None:
+        with connection:
+            _read_request_head(connection)
+            # Longer than the idle timeout, as when the gateway first starts a stopped sandbox.
+            time.sleep(0.5)
+            connection.sendall(b"HTTP/1.1 100 Continue\r\n\r\n")
+            received.put(_read_exactly(connection, 5))
+            connection.sendall(answer)
+
+    with _forward_to(workspace) as forward, _connect(forward.local_port) as client:
+        client.sendall(
+            b"POST /upload HTTP/1.1\r\n" + _host(forward) + b"\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n"
+        )
+        responses = client.makefile("rb")
+        assert responses.readline() == b"HTTP/1.1 100 Continue\r\n"
+        assert responses.readline() == b"\r\n"
+        client.sendall(b"hello")
+        assert received.get(timeout=_WAIT_SECONDS) == b"hello"
+        assert responses.read() == answer
+
+
+_OVER_LIMIT_RESPONSE = sandbox_mod._error_response(503, "Service Unavailable", "too many open connections")
+
+
+@pytest.mark.parametrize(
+    "request_bytes",
+    [
+        pytest.param(b"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n", id="get"),
+        # More than a head's worth, so the drain must read past the head limit.
+        pytest.param(
+            b"POST /upload HTTP/1.1\r\nHost: {host}\r\nContent-Length: 1048576\r\n\r\n" + b"x" * 1048576,
+            id="large-upload",
+        ),
+    ],
+)
+def test_answers_503_beyond_the_connection_limit(monkeypatch, workspace, request_bytes):
+    monkeypatch.setattr(sandbox_mod, "_MAX_CONNECTIONS", 1)
+
+    with Forward(
+        host=workspace.url,
+        authenticate=lambda: {"Authorization": "Bearer t"},
+        name=_SANDBOX_ID,
+        remote_port=10080,
+    ) as forward:
+        with _connect(forward.local_port) as held:
+            # An upgraded connection keeps its slot until it closes.
+            held.sendall(_websocket_upgrade(forward))
+            assert held.makefile("rb").readline().startswith(b"HTTP/1.1 101")
+
+            with _connect(forward.local_port) as extra:
+                # Like a browser, sends its request right away and reads the answer after the relay
+                # has finished with the connection.
+                extra.sendall(request_bytes.replace(b"{host}", f"127.0.0.1:{forward.local_port}".encode()))
+                time.sleep(0.5)
+                assert extra.makefile("rb").read() == _OVER_LIMIT_RESPONSE
+                # Closing with request bytes unread would have reset the connection, which some
+                # clients see before the response and report instead of it.
+                assert extra.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0
+
+
+def test_answers_a_burst_of_connections_promptly(forward):
+    connections = []
+    try:
+        # Opened before any is read, like a page load; without a deep enough listen backlog the
+        # kernel drops the surplus and they wait on SYN retransmits.
+        for _ in range(100):
+            client = socket.socket()
+            client.setblocking(False)
+            client.connect_ex(("127.0.0.1", forward.local_port))
+            connections.append(client)
+        started = time.monotonic()
+        for client in connections:
+            client.setblocking(True)
+            client.settimeout(_WAIT_SECONDS)
+            client.sendall(b"GET /page HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n")
+        for client in connections:
+            assert client.makefile("rb").readline().startswith(b"HTTP/1.1 ")
+        assert time.monotonic() - started < _WAIT_SECONDS
+    finally:
+        for client in connections:
+            client.close()
+
+
+def test_another_os_users_connection_does_not_take_a_slot(monkeypatch, workspace):
+    monkeypatch.setattr(sandbox_mod, "_MAX_CONNECTIONS", 1)
+    checks = itertools.count()
+    # The first connection is another OS user's; it never sends a request.
+    monkeypatch.setattr(sandbox_mod, "_is_same_user", lambda client: next(checks) > 0)
+
+    with Forward(
+        host=workspace.url,
+        authenticate=lambda: {"Authorization": "Bearer t"},
+        name=_SANDBOX_ID,
+        remote_port=10080,
+    ) as forward:
+        with _connect(forward.local_port) as other:
+            assert other.makefile("rb").read() == _OTHER_USER_REFUSAL
+            with _connect(forward.local_port) as owner:
+                owner.sendall(b"GET /page HTTP/1.1\r\n" + _host(forward) + b"\r\n\r\n")
+                assert owner.makefile("rb").read() == _WORKSPACE_RESPONSE
+
+
+def test_closes_a_client_that_trickles_its_head_past_the_head_timeout(monkeypatch, forward, workspace):
+    # Between sends, so the relay never closes just as a byte arrives and resets the socket.
+    monkeypatch.setattr(sandbox_mod, "_HEAD_TIMEOUT_SECONDS", 0.45)
+
+    with _connect(forward.local_port) as client:
+
+        def trickle() -> None:
+            # One byte well inside the timeout each time, for longer than the timeout in total.
+            try:
+                for byte in b"GET /page HTTP/1.1\r\nX-Slow: yes":
+                    client.sendall(bytes([byte]))
+                    time.sleep(0.1)
+            except OSError:
+                pass
+
+        sender = threading.Thread(target=trickle, daemon=True)
+        started = time.monotonic()
+        sender.start()
+        assert client.makefile("rb").read() == b""
+        assert time.monotonic() - started < 2
+        sender.join()
+    assert workspace.received.empty()
+
+
+def test_aborts_an_upload_that_stalls(monkeypatch, forward, workspace):
+    monkeypatch.setattr(sandbox_mod, "_BODY_IDLE_TIMEOUT_SECONDS", 0.2)
+
+    with _connect(forward.local_port) as client:
+        client.sendall(b"POST /upload HTTP/1.1\r\n" + _host(forward) + b"\r\nContent-Length: 10\r\n\r\nabc")
+
+        _, _, body = workspace.received.get(timeout=_WAIT_SECONDS)
+        assert body == b"abc"
+        assert client.makefile("rb").read() == b""
 
 
 def test_answers_502_when_the_workspace_is_unreachable():
@@ -1672,3 +2182,239 @@ def test_rewrite_keeps_percent_escapes_of_plain_text():
     rewritten = _rewrite_head(request, _TARGET, {})
 
     assert rewritten.startswith(f"GET {_PROXY_PREFIX}/files/a%20b/%E2%9C%93 HTTP/1.1\r\n".encode())
+
+
+class _CodecChannel:
+    """Replace network I/O while retaining generated RPC bindings and codecs."""
+
+    def __init__(self, responses):
+        self.responses = responses
+        self.calls = []
+        self.closed = 0
+
+    def unary_stream(self, path, *, request_serializer, response_deserializer, **kwargs):
+        def call(request, *, metadata):
+            self.calls.append((path, request_serializer(request), metadata))
+            for item in self.responses:
+                if callable(item):
+                    item()
+                elif isinstance(item, Exception):
+                    raise item
+                else:
+                    yield response_deserializer(item)
+
+        return call
+
+    def _unexpected(self, path, **kwargs):
+        def call(*args, **kwargs):
+            self.calls.append((path, None, None))
+            raise AssertionError(f"unexpected RPC: {path}")
+
+        return call
+
+    stream_unary = _unexpected
+    unary_unary = _unexpected
+
+    def close(self):
+        self.closed += 1
+
+
+def _codec_sandbox(monkeypatch, responses):
+    channel = _CodecChannel(responses)
+    monkeypatch.setattr(sandbox_mod, "open_channel", lambda cfg: channel)
+    return SandboxExt(_FakeApiClient()), channel
+
+
+def _encoded_event(seq, **event):
+    return _response(seq, **event).SerializeToString()
+
+
+def test_connect_command_rejects_invalid_stdout_before_opening_a_channel(monkeypatch):
+    api, channel = _codec_sandbox(monkeypatch, [])
+
+    with pytest.raises(ValueError, match="only valid for stderr"):
+        api.connect_command("sandboxes/s1", "cmd-1", stdout=StreamMode.STDOUT)
+
+    assert channel.calls == []
+    assert channel.closed == 0
+
+
+@pytest.mark.parametrize(
+    "responses,expected,match",
+    [
+        ([], RuntimeError, "no output stream"),
+        ([_RpcError(grpc.StatusCode.PERMISSION_DENIED)], _RpcError, None),
+    ],
+)
+def test_connect_command_closes_a_failed_attachment(monkeypatch, responses, expected, match):
+    api, channel = _codec_sandbox(monkeypatch, responses)
+
+    with pytest.raises(expected, match=match) as caught:
+        api.connect_command("sandboxes/s1", "cmd-1")
+
+    if responses:
+        assert caught.value is responses[0]
+    assert (len(channel.calls), channel.closed) == (1, 1)
+
+
+@pytest.mark.parametrize("attach", [False, True], ids=["execute", "attach"])
+def test_command_closes_stream_when_reader_thread_cannot_start(monkeypatch, attach):
+    api, channel = _codec_sandbox(
+        monkeypatch,
+        [_encoded_event(1, start=pb.StartEvent(command_id="cmd-1", pid=9))],
+    )
+    failure = RuntimeError("cannot start reader thread")
+
+    def fail_thread_start(self):
+        raise failure
+
+    # Model the OS refusing a thread while running the real command setup.
+    monkeypatch.setattr(threading.Thread, "start", fail_thread_start)
+
+    with pytest.raises(RuntimeError, match="cannot start reader thread") as caught:
+        if attach:
+            api.connect_command("sandboxes/s1", "cmd-1")
+        else:
+            api.execute_command("sandboxes/s1", "/bin/bash")
+
+    assert (caught.value is failure, channel.closed, len(channel.calls)) == (True, 1, 1)
+
+
+def test_connect_command_appends_each_replayed_event_only_once(monkeypatch):
+    api, channel = _codec_sandbox(
+        monkeypatch,
+        [
+            _encoded_event(1, start=pb.StartEvent(command_id="cmd-1", pid=9)),
+            _encoded_event(2, data=pb.DataEvent(stdout=b"first")),
+            _encoded_event(2, data=pb.DataEvent(stdout=b"first")),
+            _encoded_event(1, data=pb.DataEvent(stdout=b"stale")),
+            _encoded_event(3, data=pb.DataEvent(stdout=b"second")),
+            _encoded_event(4, end=pb.EndEvent(exit_code=0)),
+        ],
+    )
+
+    process = api.connect_command("sandboxes/s1", "cmd-1")
+
+    assert process.wait(timeout=5) == 0
+    assert process.stdout.read() == "firstsecond"
+    assert channel.closed == 1
+
+
+@pytest.mark.parametrize("attach", [False, True], ids=["execute", "attach"])
+@pytest.mark.parametrize("replay_count", [1, 2])
+def test_command_reconnects_after_duplicate_only_streams(monkeypatch, attach, replay_count):
+    initial = [
+        _encoded_event(1, start=pb.StartEvent(command_id="cmd-1", pid=9)),
+        _encoded_event(2, data=pb.DataEvent(stdout=b"first")),
+        _encoded_event(3, data=pb.DataEvent(stderr=b"warning")),
+        _RpcError(grpc.StatusCode.UNAVAILABLE),
+    ]
+    replay = [
+        _encoded_event(2, data=pb.DataEvent(stdout=b"first")),
+        _encoded_event(3, data=pb.DataEvent(stderr=b"warning")),
+        _RpcError(grpc.StatusCode.UNAVAILABLE),
+    ]
+    final = [
+        _encoded_event(4, data=pb.DataEvent(stdout=b"second")),
+        _encoded_event(5, end=pb.EndEvent(exit_code=0)),
+    ]
+    channels = [_CodecChannel(initial), *[_CodecChannel(replay) for _ in range(replay_count)], _CodecChannel(final)]
+    pending = iter(channels)
+    monkeypatch.setattr(sandbox_mod, "open_channel", lambda cfg: next(pending))
+    api = SandboxExt(_FakeApiClient())
+
+    process = (
+        api.connect_command("sandboxes/s1", "cmd-1") if attach else api.execute_command("sandboxes/s1", "/bin/bash")
+    )
+
+    assert (
+        process.wait(timeout=5),
+        process.pid,
+        process.stdout.read(),
+        process.stderr.read(),
+        [channel.closed for channel in channels],
+        [
+            (
+                pb.AttachCommandRequest.FromString(request).command_id,
+                pb.AttachCommandRequest.FromString(request).last_sequence_number,
+            )
+            for channel in channels[1:]
+            for _, request, _ in channel.calls
+        ],
+    ) == (0, 9, "firstsecond", "warning", [1] * len(channels), [("cmd-1", 3)] * (replay_count + 1))
+
+
+@pytest.mark.parametrize("attach", [False, True], ids=["execute", "attach"])
+def test_bash_wait_reports_a_terminal_event_without_an_exit_code(monkeypatch, attach):
+    api, channel = _codec_sandbox(
+        monkeypatch,
+        [
+            _encoded_event(1, start=pb.StartEvent(command_id="cmd-1", pid=9)),
+            _encoded_event(2, data=pb.DataEvent(stdout=b"partial output")),
+            _encoded_event(3, end=pb.EndEvent()),
+        ],
+    )
+    process = (
+        api.connect_command("sandboxes/s1", "cmd-1") if attach else api.execute_command("sandboxes/s1", "/bin/bash")
+    )
+
+    assert (process.wait(timeout=5), process.exit_code, process.stdout.read(), channel.closed) == (
+        None,
+        None,
+        "partial output",
+        1,
+    )
+
+
+@pytest.mark.parametrize(
+    "terminal_payload",
+    [b"\x18\x01", b"\x18\x02", b"\x18\x03"],
+    ids=["completed", "timed-out", "failed"],
+)
+def test_connect_command_wait_preserves_absent_python_exit_code(monkeypatch, terminal_payload):
+    # The daemon's terminal status is field 3; this SDK schema does not yet define it.
+    # Decode its actual wire representation without adding new protocol fields.
+    terminal = pb.EndEvent.FromString(terminal_payload)
+    api, channel = _codec_sandbox(
+        monkeypatch,
+        [
+            _encoded_event(1, start=pb.StartEvent(command_id="cmd-1")),
+            _encoded_event(2, data=pb.DataEvent(stdout=b"python output")),
+            _encoded_event(3, end=terminal),
+        ],
+    )
+
+    process = api.connect_command("sandboxes/s1", "cmd-1")
+
+    assert (process.wait(timeout=5), process.pid, process.exit_code, process.stdout.read(), channel.closed) == (
+        None,
+        None,
+        None,
+        "python output",
+        1,
+    )
+
+
+@pytest.mark.parametrize("attach", [False, True], ids=["execute", "attach"])
+@pytest.mark.parametrize("pid", [None, 0, 9], ids=["absent", "zero", "positive"])
+def test_connect_command_does_not_invent_an_absent_pid(monkeypatch, attach, pid):
+    api, channel = _codec_sandbox(
+        monkeypatch,
+        [
+            _encoded_event(1, start=pb.StartEvent(command_id="cmd-1", pid=pid)),
+            _encoded_event(2, end=pb.EndEvent(exit_code=0)),
+        ],
+    )
+
+    process = (
+        api.connect_command("sandboxes/s1", "cmd-1") if attach else api.execute_command("sandboxes/s1", "/bin/bash")
+    )
+
+    assert (
+        process.wait(timeout=5),
+        process.pid,
+        process.exit_code,
+        process.stdout.read(),
+        process.stderr.read(),
+        channel.closed,
+    ) == (0, pid, 0, "", "", 1)

@@ -2,6 +2,7 @@ import io
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from google.protobuf.duration_pb2 import Duration
 
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.errors import NotFound, PermissionDenied
@@ -198,3 +199,39 @@ def test_download_file_sends_conditional_query_parameters(requests_mock, argumen
     with response.contents as stream:
         assert stream.read() == b"contents"
     assert _query_parameters(requests_mock.last_request) == {"path": ["/tmp/report.bin"], argument: [value]}
+
+
+def test_execute_command_sync_preserves_generated_flattened_response(requests_mock):
+    endpoint = f"{_HOST}/api/2.0/sandbox-exec/sandboxes/box/exec-sync"
+    requests_mock.post(
+        endpoint,
+        json={
+            "command_id": "bash-1",
+            "exit_code": 7,
+            "status": "EXECUTE_COMMAND_STATUS_COMPLETED",
+            "stdout": "out",
+            "stderr": "err",
+            "truncated": True,
+        },
+    )
+
+    response = _sandbox().execute_command_sync(
+        "sandboxes/box",
+        "/bin/bash",
+        args=["-c", "echo out"],
+        envs={"X": "y"},
+        execution_timeout=Duration(seconds=2),
+    )
+
+    assert requests_mock.last_request.json() == {
+        "cmd": "/bin/bash",
+        "args": ["-c", "echo out"],
+        "envs": {"X": "y"},
+        "execution_timeout": "2s",
+    }
+    assert response.command_id == "bash-1"
+    assert response.status.value == "EXECUTE_COMMAND_STATUS_COMPLETED"
+    assert response.exit_code == 7
+    assert response.stdout == "out"
+    assert response.stderr == "err"
+    assert response.truncated is True
