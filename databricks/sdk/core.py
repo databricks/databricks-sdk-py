@@ -38,6 +38,10 @@ class ApiClient:
             extra_error_customizers=[_AddDebugErrorCustomizer(cfg)],
             clock=cfg.clock,
             http_adapter=cfg.http_adapter,
+            proxy_url=cfg.proxy_url,
+            proxy_username=cfg.proxy_username,
+            proxy_password=cfg.proxy_password,
+            proxy_auth_type=cfg.proxy_auth_type,
         )
 
     @property
