@@ -92,9 +92,6 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: FAILED
       :value: "FAILED"
 
-   .. py:attribute:: FINALIZING
-      :value: "FINALIZING"
-
    .. py:attribute:: IN_PROGRESS
       :value: "IN_PROGRESS"
 

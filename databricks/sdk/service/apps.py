@@ -76,6 +76,13 @@ class App:
     compute_status: Optional[ComputeStatus] = None
     """Status of the compute that runs the app."""
 
+    compute_type: Optional[AppComputeType] = None
+    """The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available outside
+    a space and is the default there. Omitting this field in a space creates a micro app. The kind
+    of compute can't change after the app is created. This field returns the last value the client
+    set and is omitted if the client never set it; effective_compute_type has the kind of compute
+    the app runs on."""
+
     create_time: Optional[str] = None
     """The creation time of the app. Formatted timestamp in ISO 8601."""
 
@@ -96,6 +103,9 @@ class App:
 
     effective_budget_policy_id: Optional[str] = None
     """ID of the budget policy in effect for the app, after Databricks applies any defaults."""
+
+    effective_compute_type: Optional[AppComputeType] = None
+    """The kind of compute the app runs on. Omitted for a micro app created without compute_type."""
 
     effective_resources: Optional[List[AppResource]] = None
     """Resources added to the app, plus the resources it inherits from its space. Empty for apps that
@@ -200,6 +210,8 @@ class App:
             body["compute_size"] = self.compute_size.value
         if self.compute_status:
             body["compute_status"] = self.compute_status.as_dict()
+        if self.compute_type is not None:
+            body["compute_type"] = self.compute_type.value
         if self.create_time is not None:
             body["create_time"] = self.create_time
         if self.creator is not None:
@@ -212,6 +224,8 @@ class App:
             body["description"] = self.description
         if self.effective_budget_policy_id is not None:
             body["effective_budget_policy_id"] = self.effective_budget_policy_id
+        if self.effective_compute_type is not None:
+            body["effective_compute_type"] = self.effective_compute_type.value
         if self.effective_resources:
             body["effective_resources"] = [v.as_dict() for v in self.effective_resources]
         if self.effective_usage_policy_id is not None:
@@ -279,6 +293,8 @@ class App:
             body["compute_size"] = self.compute_size
         if self.compute_status:
             body["compute_status"] = self.compute_status
+        if self.compute_type is not None:
+            body["compute_type"] = self.compute_type
         if self.create_time is not None:
             body["create_time"] = self.create_time
         if self.creator is not None:
@@ -291,6 +307,8 @@ class App:
             body["description"] = self.description
         if self.effective_budget_policy_id is not None:
             body["effective_budget_policy_id"] = self.effective_budget_policy_id
+        if self.effective_compute_type is not None:
+            body["effective_compute_type"] = self.effective_compute_type
         if self.effective_resources:
             body["effective_resources"] = self.effective_resources
         if self.effective_usage_policy_id is not None:
@@ -352,12 +370,14 @@ class App:
             compute_min_instances=d.get("compute_min_instances", None),
             compute_size=_enum(d, "compute_size", ComputeSize),
             compute_status=_from_dict(d, "compute_status", ComputeStatus),
+            compute_type=_enum(d, "compute_type", AppComputeType),
             create_time=d.get("create_time", None),
             creator=d.get("creator", None),
             default_git_source=_from_dict(d, "default_git_source", GitSource),
             default_source_code_path=d.get("default_source_code_path", None),
             description=d.get("description", None),
             effective_budget_policy_id=d.get("effective_budget_policy_id", None),
+            effective_compute_type=_enum(d, "effective_compute_type", AppComputeType),
             effective_resources=_repeated_dict(d, "effective_resources", AppResource),
             effective_usage_policy_id=d.get("effective_usage_policy_id", None),
             effective_user_api_scopes=d.get("effective_user_api_scopes", None),
@@ -494,6 +514,13 @@ class AppAccessControlResponse:
             service_principal_name=d.get("service_principal_name", None),
             user_name=d.get("user_name", None),
         )
+
+
+class AppComputeType(Enum):
+    """The kind of compute an app runs on."""
+
+    LIQUID = "LIQUID"
+    PROVISIONED = "PROVISIONED"
 
 
 @dataclass

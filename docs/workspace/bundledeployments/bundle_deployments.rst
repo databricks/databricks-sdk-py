@@ -245,7 +245,8 @@
           carry the new values. All other fields are ignored.
         :param update_mask: FieldMask
           The fields to update; supported paths are ``display_name``, ``deployment_mode``, ``target_name``,
-          and ``workspace_info``. An empty mask or any other path returns INVALID_PARAMETER_VALUE.
+          ``workspace_info``, and ``sibling_targets``. An empty mask or any other path returns
+          INVALID_PARAMETER_VALUE.
 
         :returns: :class:`Deployment`
         
