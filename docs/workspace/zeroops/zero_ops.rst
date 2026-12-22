@@ -12,7 +12,9 @@
         Creates a ZeroOps Agent with the specified monitoring configuration. The creator receives the
         ``CAN_MANAGE`` permission. New agents have no notifications configured.
 
-        Requests are not idempotent: retrying a successful request creates duplicate agents.
+        To make creation idempotent, specify ``zero_ops_agent_id`` and reuse it on retries. If an agent with
+        that ID already exists, the request fails and leaves the agent unchanged. If you omit the ID, a retry
+        can create another agent.
 
         The agent must run as the caller or as a service principal on which the caller has the ``CAN_USE``
         permission.
@@ -21,20 +23,21 @@
           The configuration for the new agent. Its ``name`` and output-only fields are ignored.
         :param zero_ops_agent_id: str (optional)
           Optional client-chosen ID: 1-63 lowercase ASCII letters, digits, or hyphens; for example,
-          ``daily-monitor`` produces ``agents/daily-monitor``. If omitted, the server generates an ID. An ID
-          that would produce an existing resource name returns ``ALREADY_EXISTS``.
+          ``daily-monitor`` produces ``agents/daily-monitor``. If you omit the ID, the server generates one.
+          If the ID is already in use, the API returns either ``ALREADY_EXISTS`` or
+          ``RESOURCE_ALREADY_EXISTS``.
 
         :returns: :class:`ZeroOpsAgent`
         
 
     .. py:method:: delete_zero_ops_agent(name: str)
 
-        Permanently deletes a ZeroOps Agent and all insights it created. Monitored assets are unaffected.
+        Removes a ZeroOps Agent. Its insights will no longer be available. Monitored assets are unaffected.
 
         The caller must have the ``CAN_MANAGE`` permission on the agent to call this API.
 
         :param name: str
-          The agent to delete, identified by its resource name: ``agents/{zero_ops_agent_id}``.
+          The agent to remove, identified by its resource name: ``agents/{zero_ops_agent_id}``.
 
 
         

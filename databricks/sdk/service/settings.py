@@ -6491,6 +6491,10 @@ class RestrictWorkspaceAdminsMessage:
     Service Principal User role on, change a job owner to themselves, and set run_as to themselves
     or to a service principal they have that role on."""
 
+    disable_domain_creation: Optional[bool] = None
+    """When true, workspace admins cannot create discovery domains. ALLOW_ALL status does not override
+    this; they are independent."""
+
     disable_gov_tag_creation: Optional[bool] = None
     """When true, workspace admins cannot create governance tags. ALLOW_ALL status does not override
     this; they are independent."""
@@ -6498,6 +6502,8 @@ class RestrictWorkspaceAdminsMessage:
     def as_dict(self) -> dict:
         """Serializes the RestrictWorkspaceAdminsMessage into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.disable_domain_creation is not None:
+            body["disable_domain_creation"] = self.disable_domain_creation
         if self.disable_gov_tag_creation is not None:
             body["disable_gov_tag_creation"] = self.disable_gov_tag_creation
         if self.status is not None:
@@ -6507,6 +6513,8 @@ class RestrictWorkspaceAdminsMessage:
     def as_shallow_dict(self) -> dict:
         """Serializes the RestrictWorkspaceAdminsMessage into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.disable_domain_creation is not None:
+            body["disable_domain_creation"] = self.disable_domain_creation
         if self.disable_gov_tag_creation is not None:
             body["disable_gov_tag_creation"] = self.disable_gov_tag_creation
         if self.status is not None:
@@ -6517,6 +6525,7 @@ class RestrictWorkspaceAdminsMessage:
     def from_dict(cls, d: Dict[str, Any]) -> RestrictWorkspaceAdminsMessage:
         """Deserializes the RestrictWorkspaceAdminsMessage from a dictionary."""
         return cls(
+            disable_domain_creation=d.get("disable_domain_creation", None),
             disable_gov_tag_creation=d.get("disable_gov_tag_creation", None),
             status=_enum(d, "status", RestrictWorkspaceAdminsMessageStatus),
         )

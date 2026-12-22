@@ -494,6 +494,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: IncrementalRefreshConfig
+   :members:
+   :undoc-members:
+
 .. autoclass:: Job
    :members:
    :undoc-members:
@@ -845,6 +849,32 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: QueueSettings
    :members:
    :undoc-members:
+
+.. py:class:: RefreshGranularity
+
+   Granularity for incremental refresh windows.
+
+   .. py:attribute:: REFRESH_GRANULARITY_DAY
+      :value: "REFRESH_GRANULARITY_DAY"
+
+   .. py:attribute:: REFRESH_GRANULARITY_MONTH
+      :value: "REFRESH_GRANULARITY_MONTH"
+
+   .. py:attribute:: REFRESH_GRANULARITY_QUARTER
+      :value: "REFRESH_GRANULARITY_QUARTER"
+
+   .. py:attribute:: REFRESH_GRANULARITY_YEAR
+      :value: "REFRESH_GRANULARITY_YEAR"
+
+.. py:class:: RefreshPolicyMode
+
+   The refresh policy mode for incremental refresh.
+
+   .. py:attribute:: REFRESH_POLICY_MODE_HYBRID
+      :value: "REFRESH_POLICY_MODE_HYBRID"
+
+   .. py:attribute:: REFRESH_POLICY_MODE_IMPORT_ONLY
+      :value: "REFRESH_POLICY_MODE_IMPORT_ONLY"
 
 .. autoclass:: RepairHistoryItem
    :members:

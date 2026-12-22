@@ -204,7 +204,7 @@ class IncludeAssetSelector:
     """Selects assets owned by the specified identity. Supports one owner selector per scope list."""
 
     run_as: Optional[RunAsSelector] = None
-    """Selects assets running as this identity. Supports up to 3 run-as selectors per scope list."""
+    """Selects assets running as this identity. Supports up to 10 run-as selectors per scope list."""
 
     schema: Optional[str] = None
     """Fully qualified name of a Unity Catalog schema whose tables the agent monitors, in the format
@@ -511,7 +511,9 @@ class ZeroOpsAgent:
     blank. Does not need to be unique. May be unset on existing agents."""
 
     automatic_maintenance: Optional[ZeroOpsAgentAutomaticMaintenance] = None
-    """Configures automatic maintenance. This field must be explicitly set."""
+    """Configures automatic maintenance. This field must be explicitly set.
+    
+    Automatic maintenance is coming soon. ``BASIC_RETRY_ONLY`` will not trigger retries yet."""
 
     create_time: Optional[Timestamp] = None
     """Time the agent was created, in UTC."""
@@ -735,7 +737,9 @@ class ZeroOpsAgentAutomaticMaintenance:
 
     mode: Optional[ZeroOpsAgentAutomaticMaintenanceMode] = None
     """Controls which maintenance actions the agent may take automatically. This field must be
-    explicitly set."""
+    explicitly set.
+    
+    Automatic maintenance is coming soon. ``BASIC_RETRY_ONLY`` will not trigger retries yet."""
 
     def as_dict(self) -> dict:
         """Serializes the ZeroOpsAgentAutomaticMaintenance into a dictionary suitable for use as a JSON request body."""
@@ -988,7 +992,9 @@ class ZeroOpsAPI:
         """Creates a ZeroOps Agent with the specified monitoring configuration. The creator receives the
         ``CAN_MANAGE`` permission. New agents have no notifications configured.
 
-        Requests are not idempotent: retrying a successful request creates duplicate agents.
+        To make creation idempotent, specify ``zero_ops_agent_id`` and reuse it on retries. If an agent with
+        that ID already exists, the request fails and leaves the agent unchanged. If you omit the ID, a retry
+        can create another agent.
 
         The agent must run as the caller or as a service principal on which the caller has the ``CAN_USE``
         permission.
@@ -997,8 +1003,9 @@ class ZeroOpsAPI:
           The configuration for the new agent. Its ``name`` and output-only fields are ignored.
         :param zero_ops_agent_id: str (optional)
           Optional client-chosen ID: 1-63 lowercase ASCII letters, digits, or hyphens; for example,
-          ``daily-monitor`` produces ``agents/daily-monitor``. If omitted, the server generates an ID. An ID
-          that would produce an existing resource name returns ``ALREADY_EXISTS``.
+          ``daily-monitor`` produces ``agents/daily-monitor``. If you omit the ID, the server generates one.
+          If the ID is already in use, the API returns either ``ALREADY_EXISTS`` or
+          ``RESOURCE_ALREADY_EXISTS``.
 
         :returns: :class:`ZeroOpsAgent`
         """
@@ -1020,12 +1027,12 @@ class ZeroOpsAPI:
         return ZeroOpsAgent.from_dict(res)
 
     def delete_zero_ops_agent(self, name: str):
-        """Permanently deletes a ZeroOps Agent and all insights it created. Monitored assets are unaffected.
+        """Removes a ZeroOps Agent. Its insights will no longer be available. Monitored assets are unaffected.
 
         The caller must have the ``CAN_MANAGE`` permission on the agent to call this API.
 
         :param name: str
-          The agent to delete, identified by its resource name: ``agents/{zero_ops_agent_id}``.
+          The agent to remove, identified by its resource name: ``agents/{zero_ops_agent_id}``.
 
 
         """

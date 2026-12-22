@@ -16,6 +16,16 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: AppComputeType
+
+   The kind of compute an app runs on.
+
+   .. py:attribute:: LIQUID
+      :value: "LIQUID"
+
+   .. py:attribute:: PROVISIONED
+      :value: "PROVISIONED"
+
 .. autoclass:: AppDeployment
    :members:
    :undoc-members:

@@ -3424,6 +3424,91 @@ class GitSource:
 
 
 @dataclass
+class IncrementalRefreshConfig:
+    """Configuration for Power BI incremental refresh applied to all IMPORT mode tables. When set,
+    IMPORT tables with incremental_refresh_datetime_column will use date-based partitioning for
+    incremental imports instead of full refreshes. The refresh windows and mode are shared across
+    all tables; the partition column is specified per-table on PowerBiTable."""
+
+    archive_window_granularity: Optional[RefreshGranularity] = None
+    """Granularity for the archive window. Default: MONTH"""
+
+    archive_window_periods: Optional[int] = None
+    """Number of periods in the archive window (total data retained). Must be greater than the refresh
+    window when using the same granularity. Default: 3 (with YEAR granularity = 3 years)"""
+
+    detect_data_changes: Optional[bool] = None
+    """If true, Power BI will check whether data has changed in each partition before reimporting.
+    Partitions with unchanged data are skipped, reducing refresh cost further. Uses
+    MAX(datetime_column) as the change detector."""
+
+    mode: Optional[RefreshPolicyMode] = None
+    """The refresh policy mode. Hybrid adds a real-time DirectQuery partition for the most recent data;
+    Import uses only batch-imported partitions. Default: HYBRID"""
+
+    only_refresh_complete_periods: Optional[bool] = None
+    """If true, only refresh complete periods (e.g., skip today's partial data)."""
+
+    refresh_window_granularity: Optional[RefreshGranularity] = None
+    """Granularity for the refresh window. Default: DAY"""
+
+    refresh_window_periods: Optional[int] = None
+    """Number of periods in the rolling refresh window. Partitions within this window are re-imported
+    on each refresh. Default: 1"""
+
+    def as_dict(self) -> dict:
+        """Serializes the IncrementalRefreshConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.archive_window_granularity is not None:
+            body["archive_window_granularity"] = self.archive_window_granularity.value
+        if self.archive_window_periods is not None:
+            body["archive_window_periods"] = self.archive_window_periods
+        if self.detect_data_changes is not None:
+            body["detect_data_changes"] = self.detect_data_changes
+        if self.mode is not None:
+            body["mode"] = self.mode.value
+        if self.only_refresh_complete_periods is not None:
+            body["only_refresh_complete_periods"] = self.only_refresh_complete_periods
+        if self.refresh_window_granularity is not None:
+            body["refresh_window_granularity"] = self.refresh_window_granularity.value
+        if self.refresh_window_periods is not None:
+            body["refresh_window_periods"] = self.refresh_window_periods
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the IncrementalRefreshConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.archive_window_granularity is not None:
+            body["archive_window_granularity"] = self.archive_window_granularity
+        if self.archive_window_periods is not None:
+            body["archive_window_periods"] = self.archive_window_periods
+        if self.detect_data_changes is not None:
+            body["detect_data_changes"] = self.detect_data_changes
+        if self.mode is not None:
+            body["mode"] = self.mode
+        if self.only_refresh_complete_periods is not None:
+            body["only_refresh_complete_periods"] = self.only_refresh_complete_periods
+        if self.refresh_window_granularity is not None:
+            body["refresh_window_granularity"] = self.refresh_window_granularity
+        if self.refresh_window_periods is not None:
+            body["refresh_window_periods"] = self.refresh_window_periods
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> IncrementalRefreshConfig:
+        """Deserializes the IncrementalRefreshConfig from a dictionary."""
+        return cls(
+            archive_window_granularity=_enum(d, "archive_window_granularity", RefreshGranularity),
+            archive_window_periods=d.get("archive_window_periods", None),
+            detect_data_changes=d.get("detect_data_changes", None),
+            mode=_enum(d, "mode", RefreshPolicyMode),
+            only_refresh_complete_periods=d.get("only_refresh_complete_periods", None),
+            refresh_window_granularity=_enum(d, "refresh_window_granularity", RefreshGranularity),
+            refresh_window_periods=d.get("refresh_window_periods", None),
+        )
+
+
+@dataclass
 class Job:
     """Job was retrieved successfully."""
 
@@ -5921,6 +6006,20 @@ class PowerBiTable:
     catalog: Optional[str] = None
     """The catalog name in Databricks"""
 
+    detect_data_changes_column: Optional[str] = None
+    """The column used for Power BI's "detect data changes" polling expression on this table. When the
+    task's IncrementalRefreshConfig.detect_data_changes is true, Power BI evaluates MAX(this_column)
+    per partition and skips partitions whose value hasn't changed since the previous refresh. Falls
+    back to incremental_refresh_datetime_column when unset, which is fine for the common case where
+    the partition column is also a good change-detection signal. Set this explicitly when you want
+    to partition on one column (e.g., event_date) but detect changes on another (e.g.,
+    last_modified_at)."""
+
+    incremental_refresh_datetime_column: Optional[str] = None
+    """The datetime column used for incremental refresh partitioning on this table. e.g., "order_date",
+    "updated_at" Only applicable when the task has incremental_refresh_config set and this table
+    uses IMPORT storage mode."""
+
     name: Optional[str] = None
     """The table name in Databricks"""
 
@@ -5935,6 +6034,10 @@ class PowerBiTable:
         body = {}
         if self.catalog is not None:
             body["catalog"] = self.catalog
+        if self.detect_data_changes_column is not None:
+            body["detect_data_changes_column"] = self.detect_data_changes_column
+        if self.incremental_refresh_datetime_column is not None:
+            body["incremental_refresh_datetime_column"] = self.incremental_refresh_datetime_column
         if self.name is not None:
             body["name"] = self.name
         if self.schema is not None:
@@ -5948,6 +6051,10 @@ class PowerBiTable:
         body = {}
         if self.catalog is not None:
             body["catalog"] = self.catalog
+        if self.detect_data_changes_column is not None:
+            body["detect_data_changes_column"] = self.detect_data_changes_column
+        if self.incremental_refresh_datetime_column is not None:
+            body["incremental_refresh_datetime_column"] = self.incremental_refresh_datetime_column
         if self.name is not None:
             body["name"] = self.name
         if self.schema is not None:
@@ -5961,6 +6068,8 @@ class PowerBiTable:
         """Deserializes the PowerBiTable from a dictionary."""
         return cls(
             catalog=d.get("catalog", None),
+            detect_data_changes_column=d.get("detect_data_changes_column", None),
+            incremental_refresh_datetime_column=d.get("incremental_refresh_datetime_column", None),
             name=d.get("name", None),
             schema=d.get("schema", None),
             storage_mode=_enum(d, "storage_mode", StorageMode),
@@ -5971,6 +6080,10 @@ class PowerBiTable:
 class PowerBiTask:
     connection_resource_name: Optional[str] = None
     """The resource name of the UC connection to authenticate from Databricks to Power BI"""
+
+    incremental_refresh_config: Optional[IncrementalRefreshConfig] = None
+    """Incremental refresh policy applied to all IMPORT mode tables in the model. Windows and mode are
+    shared; partition columns are set per-table on PowerBiTable."""
 
     power_bi_model: Optional[PowerBiModel] = None
     """The semantic model to update"""
@@ -5989,6 +6102,8 @@ class PowerBiTask:
         body = {}
         if self.connection_resource_name is not None:
             body["connection_resource_name"] = self.connection_resource_name
+        if self.incremental_refresh_config:
+            body["incremental_refresh_config"] = self.incremental_refresh_config.as_dict()
         if self.power_bi_model:
             body["power_bi_model"] = self.power_bi_model.as_dict()
         if self.refresh_after_update is not None:
@@ -6004,6 +6119,8 @@ class PowerBiTask:
         body = {}
         if self.connection_resource_name is not None:
             body["connection_resource_name"] = self.connection_resource_name
+        if self.incremental_refresh_config:
+            body["incremental_refresh_config"] = self.incremental_refresh_config
         if self.power_bi_model:
             body["power_bi_model"] = self.power_bi_model
         if self.refresh_after_update is not None:
@@ -6019,6 +6136,7 @@ class PowerBiTask:
         """Deserializes the PowerBiTask from a dictionary."""
         return cls(
             connection_resource_name=d.get("connection_resource_name", None),
+            incremental_refresh_config=_from_dict(d, "incremental_refresh_config", IncrementalRefreshConfig),
             power_bi_model=_from_dict(d, "power_bi_model", PowerBiModel),
             refresh_after_update=d.get("refresh_after_update", None),
             tables=_repeated_dict(d, "tables", PowerBiTable),
@@ -6254,6 +6372,22 @@ class QueueSettings:
     def from_dict(cls, d: Dict[str, Any]) -> QueueSettings:
         """Deserializes the QueueSettings from a dictionary."""
         return cls(enabled=d.get("enabled", None))
+
+
+class RefreshGranularity(Enum):
+    """Granularity for incremental refresh windows."""
+
+    REFRESH_GRANULARITY_DAY = "REFRESH_GRANULARITY_DAY"
+    REFRESH_GRANULARITY_MONTH = "REFRESH_GRANULARITY_MONTH"
+    REFRESH_GRANULARITY_QUARTER = "REFRESH_GRANULARITY_QUARTER"
+    REFRESH_GRANULARITY_YEAR = "REFRESH_GRANULARITY_YEAR"
+
+
+class RefreshPolicyMode(Enum):
+    """The refresh policy mode for incremental refresh."""
+
+    REFRESH_POLICY_MODE_HYBRID = "REFRESH_POLICY_MODE_HYBRID"
+    REFRESH_POLICY_MODE_IMPORT_ONLY = "REFRESH_POLICY_MODE_IMPORT_ONLY"
 
 
 @dataclass

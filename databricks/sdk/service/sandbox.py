@@ -108,8 +108,8 @@ class ComputeSpec:
 
     inactivity_timeout: Optional[Duration] = None
     """Idle time after which the sandbox is automatically stopped. Unset or 0 disables inactivity
-    auto-stop. Negative values are rejected. Can be changed on an existing sandbox with
-    UpdateSandbox."""
+    auto-stop. Otherwise the minimum is 30s; shorter and negative values are rejected. Can be
+    changed on an existing sandbox with UpdateSandbox."""
 
     memory_mib: Optional[int] = None
     """Memory in MiB, set at creation. See `compute sizes
@@ -1130,8 +1130,9 @@ class SandboxAPI:
         exit code in a single response.
 
         Captures the first 512 KiB of stdout and stderr independently, measured as raw bytes before UTF-8
-        conversion. Excess output is discarded and truncated is set without stopping the command. See
-        execution_timeout for time limits.
+        conversion. Excess output is discarded and truncated is set without stopping the command.
+
+        Requests are limited to 55 seconds. Use streaming command execution for longer-running commands.
 
         :param name: str
           Resource name of the sandbox to run the command in, in the form ``sandboxes/{sandbox_id}``. Bound
@@ -1144,11 +1145,11 @@ class SandboxAPI:
           Extra environment variables for the command's process, merged over the sandbox's default
           environment.
         :param execution_timeout: Duration (optional)
-          Maximum execution duration. If omitted, the service default applies. The effective limit is bounded
-          by the service maximum and the remaining API request budget minus response-processing headroom.
-          Expiration returns TIMED_OUT and terminates the command. The execution limit is separate from
-          transport deadlines and cleanup. Zero, negative or invalid durations are rejected with
-          INVALID_ARGUMENT.
+          Maximum execution duration. If omitted, the service default applies. The whole request, including
+          sandbox startup, is limited to 55 seconds. Larger values are not rejected. They are lowered
+          automatically to fit the time left in that limit. Expiration returns TIMED_OUT and terminates the
+          command. The execution limit is separate from transport deadlines and cleanup. Zero, negative or
+          invalid durations are rejected with INVALID_ARGUMENT.
 
         :returns: :class:`ExecuteCommandSyncResponse`
         """
