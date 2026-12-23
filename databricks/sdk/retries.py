@@ -58,12 +58,18 @@ def retried(
                         # raise if exception is not retryable
                         raise err
 
+                    attempt += 1
+                    # Do not sleep (or run before_retry) when no further attempt will be made.
+                    if max_attempts is not None and attempt > max_attempts:
+                        break
+                    if clock.time() + sleep >= deadline:
+                        break
+
                     logger.debug(f"Retrying: {retry_reason} (sleeping ~{sleep}s)")
                     if before_retry:
                         before_retry()
 
                     clock.sleep(sleep + random())
-                    attempt += 1
 
             # Determine which limit was hit
             if max_attempts is not None and attempt > max_attempts:
