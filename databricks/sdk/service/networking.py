@@ -599,8 +599,12 @@ class PrivateNetworkGateway:
     """The Azure connection used by the gateway."""
 
     bandwidth_tier_gigabits_per_second: Optional[int] = None
-    """The provisioned bandwidth tier for an Azure gateway, in gigabits per second. Required when
-    creating an Azure gateway."""
+    """Provisioned bandwidth tier in gigabits per second for AWS and Azure gateways. Required when
+    creating an Azure gateway. Azure tiers are 10, 30, 50, and 100, plus any additional tiers above
+    100 enabled for the account (multiples of 10, up to 1800). On AWS, a tier can be set only when
+    the account is enabled for tier selection, and must be one of the tiers enabled for it; an AWS
+    gateway without a tier runs at the 30 Gbps default. To update the tier, include this field in
+    the update mask. Clearing it with the mask restores the 30 Gbps default."""
 
     create_time: Optional[Timestamp] = None
     """The time when the gateway was created."""

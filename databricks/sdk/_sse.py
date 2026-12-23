@@ -11,6 +11,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
+from http.client import HTTPException
 from typing import Any, Callable, Generic, Iterator, List, Optional, TypeVar
 from urllib.parse import quote
 
@@ -347,6 +348,8 @@ class EventStream(Generic[T]):
     :param convert: maps a decoded frame to the yielded event; return None to skip a
         frame (for example a control frame such as ``[DONE]``).
     :param is_terminal: returns True for the event that ends the stream.
+
+    Transport errors and oversized frames raise :class:`StreamInterruptedError`, with the original as its cause.
     """
 
     def __init__(
@@ -382,6 +385,10 @@ class EventStream(Generic[T]):
             # read1 reports urllib3 errors that requests' own iteration would have wrapped.
             except (requests.RequestException, HTTPError) as e:
                 raise self._interrupted(f"connection failed mid-stream: {e}") from e
+            except (OSError, HTTPException) as e:  # the urllib3 1.x fallback reads http.client directly
+                raise self._interrupted(f"connection failed mid-stream: {e}") from e
+            except SSEFrameTooLargeError as e:
+                raise self._interrupted(str(e)) from e
             raise self._interrupted("stream ended before a terminal event")
         finally:
             self.close()

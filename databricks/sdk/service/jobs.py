@@ -1596,12 +1596,21 @@ class CompletedJob:
 
 @dataclass
 class Compute:
+    accelerator_pool_id: Optional[str] = None
+    """ID of the GPU Pool to run on, ``AUTO`` to let AI Runtime pick an accessible pool for the
+    accelerator type, or ``ON_DEMAND`` for on-demand capacity. Requires ``hardware_accelerator``; a
+    named pool must be accessible in the workspace and support that accelerator type. An invalid or
+    inaccessible pool, or ``AUTO`` with no usable pool, fails the run rather than falling back to
+    on-demand capacity. When omitted, the notebook's or workspace's GPU pool setting applies."""
+
     hardware_accelerator: Optional[compute.HardwareAcceleratorType] = None
     """Hardware accelerator configuration for Serverless GPU workloads."""
 
     def as_dict(self) -> dict:
         """Serializes the Compute into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.accelerator_pool_id is not None:
+            body["accelerator_pool_id"] = self.accelerator_pool_id
         if self.hardware_accelerator is not None:
             body["hardware_accelerator"] = self.hardware_accelerator.value
         return body
@@ -1609,6 +1618,8 @@ class Compute:
     def as_shallow_dict(self) -> dict:
         """Serializes the Compute into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.accelerator_pool_id is not None:
+            body["accelerator_pool_id"] = self.accelerator_pool_id
         if self.hardware_accelerator is not None:
             body["hardware_accelerator"] = self.hardware_accelerator
         return body
@@ -1616,7 +1627,10 @@ class Compute:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> Compute:
         """Deserializes the Compute from a dictionary."""
-        return cls(hardware_accelerator=_enum(d, "hardware_accelerator", compute.HardwareAcceleratorType))
+        return cls(
+            accelerator_pool_id=d.get("accelerator_pool_id", None),
+            hardware_accelerator=_enum(d, "hardware_accelerator", compute.HardwareAcceleratorType),
+        )
 
 
 @dataclass

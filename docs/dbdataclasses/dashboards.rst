@@ -82,6 +82,19 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: NEEDS_REVIEW
       :value: "NEEDS_REVIEW"
 
+.. py:class:: GenieEvalExecutionMode
+
+   The mode Genie uses to answer the benchmark questions in an evaluation run.
+
+   .. py:attribute:: GENIE_EVAL_EXECUTION_MODE_AGENT
+      :value: "GENIE_EVAL_EXECUTION_MODE_AGENT"
+
+   .. py:attribute:: GENIE_EVAL_EXECUTION_MODE_CHAT
+      :value: "GENIE_EVAL_EXECUTION_MODE_CHAT"
+
+   .. py:attribute:: GENIE_EVAL_EXECUTION_MODE_FLASH
+      :value: "GENIE_EVAL_EXECUTION_MODE_FLASH"
+
 .. autoclass:: GenieEvalResponse
    :members:
    :undoc-members:
