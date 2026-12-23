@@ -215,6 +215,13 @@ class DataclassesDoc:
             result.append(' '.join(current))
         return '\n   '.join(result)
 
+# Pages listed with the dataclasses for the classes of a handwritten mixin module, which no service module holds:
+# page name -> (title, module, the module's client class, which has its own page).
+MIXIN_TYPE_PAGES = {
+    'genieagents_streaming': ('Genie Agents Streaming Types', 'databricks.sdk.mixins.genie_agents', 'GenieAgentsExt'),
+}
+
+
 class Generator:
 
     packages = PACKAGES
@@ -380,6 +387,12 @@ class Generator:
             doc = DataclassesDoc(package=pkg, dataclasses=sorted(all_members))
             with open(f'{__out__}/dbdataclasses/{pkg.name}.rst', 'w') as f:
                 f.write(doc.as_rst())
+        for name, (title, module, client) in MIXIN_TYPE_PAGES.items():
+            all_packages.append(name)
+            with open(f'{__out__}/dbdataclasses/{name}.rst', 'w') as f:
+                f.write(f'{title}\n{"=" * len(title)}\n\nThese classes are in the ``{module}`` module.\n\n'
+                        f'.. automodule:: {module}\n   :members:\n   :undoc-members:\n'
+                        f'   :inherited-members: BaseException, dict\n   :exclude-members: {client}\n')
         all = "\n   ".join(sorted(all_packages))
         with open(f'{__out__}/dbdataclasses/index.rst', 'w') as f:
             f.write(f'''

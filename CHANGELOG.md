@@ -1,5 +1,18 @@
 # Version changelog
 
+## Release v0.181.0 (2026-12-23)
+
+### New Features and Improvements
+* Add `WorkspaceClient.genie_agents.create_response()` (Beta) to stream a Genie agent's Agent Mode response as typed events. Set `execution_mode` with `GenieAgentExecutionMode.STANDARD` or `GenieAgentExecutionMode.FLASH`, and set `enable_viz` to request visualizations.
+* A Genie Agents response stream raises `GenieAgentStreamInterruptedError`, from `databricks.sdk.mixins.genie_agents`, when the connection fails while the response is streaming or the server sends a Server-Sent Events frame over the size limit. The error carries the conversation and response IDs when they are known, and the original error as its cause.
+* Add `GenieAgentResponseInputParam` and its item types `GenieAgentInputMessageParam` and `GenieAgentElicitationResponseParam` as type hints for the `input` of `WorkspaceClient.genie_agents.create_response()` (Beta). Plain dictionaries are still accepted.
+
+### API Changes
+* Add `execution_mode` field for `databricks.sdk.service.dashboards.GenieCreateEvalRunRequest`.
+* Add `conversation_id`, `evaluation_note` and `llm_judge_reasoning` fields for `databricks.sdk.service.dashboards.GenieEvalResultDetails`.
+* Add `execution_mode` field for `databricks.sdk.service.dashboards.GenieEvalRunResponse`.
+* Add `accelerator_pool_id` field for `databricks.sdk.service.jobs.Compute`.
+
 ## Release v0.180.0 (2026-12-22)
 
 ### API Changes
