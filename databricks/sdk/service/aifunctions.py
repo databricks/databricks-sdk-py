@@ -154,8 +154,8 @@ class AiDecideOptions:
     """ai_decide"""
 
     version: Optional[str] = None
-    """The function API version to invoke. If unset, the version is inferred per row. Supported
-    versions: ["1.0"]."""
+    """Set to ``"2.0"``. If unset, the deprecated version 1.0 is used during the [migration
+    period](/api/ai-functions/v1#aidecide)."""
 
     def as_dict(self) -> dict:
         """Serializes the AiDecideOptions into a dictionary suitable for use as a JSON request body."""
@@ -222,12 +222,14 @@ class AiDecideResponse:
        }
        }
     
-    - ``score``: score is the probability-weighted mean of the zero-based level indices. It can fall
-      between levels, from 0 to the number of levels minus 1. ``probabilities`` maps each level
+    - ``score``: score is a numeric rating on the zero-based scale defined by ``criteria``. It can
+      fall between levels, from 0 to the number of levels minus 1. ``probabilities`` maps each level
       index to its probability, and ``legend`` maps each index to its original description. Both
       maps use string keys such as "0", "1", and "2". ``confidence`` is a number from 0 to 1
       indicating how well the state supports the assessment. The ``probabilities`` values sum to 1.
-      For example:
+      Depending on the model, ``score`` may be truncated and ``probabilities`` rounded to 2 decimal
+      places while preserving a sum of 1, so the score can differ slightly from the
+      probability-weighted mean computed from the returned probabilities. For example:
     
     .. code-block:: json
     
@@ -781,33 +783,62 @@ class AiParseDocumentResponseMetadata:
 @dataclass
 class Batch:
     """The AI Functions Asynchronous API lets you process large volumes of requests as a batch in a
-    single call. It is in Beta: a workspace admin must turn on the **AI Functions Asynchronous API**
-    preview on the workspace Previews page before you can call it."""
+    single call.
+
+    For examples, see
+    [``ai_parse_document``](/agents/agent-bricks/document-parsing#asynchronous-api),
+    [``ai_extract``](/agents/agent-bricks/info-extraction#asynchronous-api), and
+    [``ai_classify``](/agents/agent-bricks/classification#asynchronous-api)."""
 
     endpoint: str
-    """The AI function, for example ``ai_parse_document``."""
+    """The AI function: ``ai_classify``, ``ai_decide``, ``ai_extract``, or ``ai_parse_document``."""
 
     input_ref: str
-    """Unity Catalog volume path of the JSONL input file. Each line is one request, in the form
-    ``{"custom_id": ..., "body": ...}``. The file can hold up to 50,000 requests and be up to 200
-    MiB."""
+    """Unity Catalog volume path of the JSONL input file (or a volume directory for
+    ``ai_parse_document``). Each line is one request in the form ``{"custom_id": ..., "body":
+    ...}``, up to 50,000 requests and 200 MiB.
+    
+    ``body`` holds per-request arguments under their SQL parameter names (see ``params``). Inline
+    binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal
+    media (for example, documents for ``ai_parse_document`` and image files for ``ai_decide``).
+    
+    For example, a line for ``ai_classify`` with per-row ``labels``:
+    
+    .. code-block:: json
+    
+       {"custom_id": "ticket-1", "body": {"content": "The mug arrived damaged.", "labels": ["refund", "support"]}}
+    
+    For example, a line for ``ai_decide`` with an image in a volume:
+    
+    .. code-block:: json
+    
+       {"custom_id": "ticket-1", "body": {"state": [{"type": "text", "text": "The mug arrived damaged."}, {"type": "image", "file": "/Volumes/main/default/batch/ticket-1.png"}]}}"""
 
     output_ref: str
     """Unity Catalog volume path to write the JSONL output file to. If the path is a directory, the
     file is ``<path>/<name>_output.jsonl``. Each line is the result of one request, in the form
     ``{"custom_id": ..., "response": ...}``, or ``{"custom_id": ..., "error": {"type": ...,
-    "message": ...}}`` for a request that failed."""
+    "message": ...}}`` for a request that failed or did not finish."""
 
     create_time: Optional[Timestamp] = None
     """Output only. The time when the batch was created."""
 
     name: Optional[str] = None
-    """Output only. Identifier. Resource name of the batch, returned by create. Format: ``batch_<id>``."""
+    """Output only. Unique identifier of the batch, returned by create. Format: ``batch_<id>``."""
 
     params: Optional[Dict[str, any]] = None
-    """Parameters of the function other than its input, applied to every request in the batch, for
-    example ``schema`` for ``ai_extract``. Put function options, such as ``version``, in a nested
-    ``options`` object. For the parameters of each function, see [AI
+    """Parameters applied to every request in the batch, using each function's SQL parameter names. Put
+    function options, such as ``version``, in a nested ``options`` object.
+    
+    Argument placement follows each function's SQL signature:
+    
+    - **Constant literal parameters in SQL** (for example, ``schema``, ``questions``, or
+      ``options``): go in ``params`` only.
+    - **SQL expression parameters** (for example, ``content``, ``state``, or ``labels``): go in
+      every request's ``body``. Non-input expression parameters (such as ``labels``) can
+      alternatively go in ``params`` to share one value across the batch, never in both.
+    
+    For each function's parameters, see the SQL docs at [AI
     Functions](/large-language-models/ai-functions)."""
 
     percent_complete: Optional[float] = None
@@ -819,7 +850,10 @@ class Batch:
     when you list batches."""
 
     status: Optional[BatchStatus] = None
-    """Output only. The status of the batch."""
+    """Output only. The status of the batch. A batch starts as ``PENDING``, runs as ``IN_PROGRESS``
+    until the output file is written, and ends as ``COMPLETED``. A running batch that is cancelled
+    is ``CANCELLING``, then ``CANCELLED``. A ``COMPLETED`` batch can include requests that failed,
+    and a ``FAILED`` batch has no ``output_ref``."""
 
     def as_dict(self) -> dict:
         """Serializes the Batch into a dictionary suitable for use as a JSON request body."""
@@ -931,7 +965,6 @@ class BatchStatus(Enum):
     CANCELLING = "CANCELLING"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
-    FINALIZING = "FINALIZING"
     IN_PROGRESS = "IN_PROGRESS"
     PENDING = "PENDING"
 
@@ -987,7 +1020,7 @@ class ListBatchesResponse:
 
 
 class AiFunctionsAPI:
-    """Transform and enrich data with AI on Databricks."""
+    """Transform and enrich data with AI."""
 
     def __init__(self, api_client):
         self._api = api_client
@@ -995,9 +1028,8 @@ class AiFunctionsAPI:
     def ai_classify(
         self, content: any, labels: any, *, options: Optional[AiClassifyOptions] = None
     ) -> AiClassifyResponse:
-        """Classifies content according to a set of provided labels. For REST API requests, the default rate
-        limit is 1,200 requests per minute per workspace. Contact your Databricks account team to request a
-        higher limit.
+        """Classifies content according to a set of provided labels. The AI Classify REST API has a default rate
+        limit of 1,200 requests per minute per workspace. Contact your account team to request a higher limit.
 
         :param content: any
           The content to classify. It accepts a plain string or the response object of
@@ -1005,7 +1037,7 @@ class AiFunctionsAPI:
         :param labels: any
           The label set to classify as. Either a JSON array of label strings (e.g. ["spam", "not_spam"]), or a
           JSON object mapping each label to a description (e.g. {"spam": "unsolicited bulk message",
-          "not_spam": "a legitimate message"}). Accepts 2 to 500 labels, each 1 to 100 characters. When
+          "not_spam": "a legitimate message"}). Accepts 2 to 5000 labels, each 1 to 100 characters. When
           multilabel is true, a single label is also accepted.
         :param options: :class:`AiClassifyOptions` (optional)
           Function options. Omitted fields fall back to their documented defaults.
@@ -1034,30 +1066,46 @@ class AiFunctionsAPI:
 
     def ai_decide(self, state: any, questions: any, *, options: Optional[AiDecideOptions] = None) -> AiDecideResponse:
         """Turn text and structured data into decisions your application can use. Define questions and criteria
-        to choose an option, estimate a probability, or assign a score given a provided state. For REST API
-        requests, the default rate limit is 1,200 requests per minute per workspace. Contact your Databricks
-        account team to request a higher limit.
+        to choose an option, estimate a probability, or assign a score given a provided state. The AI Decide
+        REST API has a default rate limit of 1,200 requests per minute per workspace. Contact your account
+        team to request a higher limit.
+
+        .. note::
+
+           **Note:** The v1 AI Decide syntax supporting strings and objects in ``state`` and objects and
+           arrays in ``instructions`` will no longer be supported starting February 1, 2027. To use AI Decide,
+           you must set ``options.version`` to ``"2.0"``, pass an array of typed content objects to ``state``,
+           and a nonblank string to ``instructions``.
 
         :param state: any
-          A string, JSON object, or array containing the content, related context, and examples needed to
-          answer the provided questions. For example, provide a support message, a conversation, or records
-          describing the current state of an application. All questions receive this same state.
+          A nonempty array of typed content objects shared by all questions. Set ``options.version`` to
+          ``"2.0"`` to use this format. Each content object accepts only ``type`` and the content field listed
+          below; other fields are rejected. Text and JSON content plus questions must fit within 32 KiB as
+          compact UTF-8 JSON, excluding image parts.
+
+          | type | Content field | Value | | --- | --- | --- | | ``text`` | ``text`` | A nonblank string. | |
+          ``json`` | ``data`` | A JSON object or array. | | ``image`` | ``image_url`` | An inline base64 PNG
+          or JPEG data URL: ``data:image/png;base64,<base64-encoded image bytes>`` or
+          ``data:image/jpeg;base64,<base64-encoded image bytes>``. HTTP URLs and file paths are not supported.
+          Each image must be at most 4 MiB after base64 decoding, with a resolution up to 1,568 × 1,568
+          pixels (or an equivalent pixel count). A request supports up to five images. Images are only
+          supported in `select regions
+          <https://docs.databricks.com/aws/en/resources/feature-region-support#ai-function-availability>`__. |
         :param questions: any
-          A JSON object mapping question IDs to their definitions. Each ID must contain non-whitespace text;
-          its answer is returned with the same ID in ``response.answers``.
+          A JSON object mapping up to 256 question IDs to their definitions. Each ID must be nonblank; its
+          answer is returned with the same ID in ``response.answers``.
 
           Each definition is an object with the required fields ``type`` and ``instructions``. The
           ``criteria`` field is optional for the type ``noul`` but is required for the types ``choice`` and
           ``score``.
 
-          The ``instructions`` field describes the judgment to make and can be a string, object, or array. Use
-          an object or array to include supporting context alongside the instructions.
+          In AI Decide v2, ``instructions`` and each criteria description must be nonblank strings. Each
+          question may contain at most 20,000 characters across its ID, instructions, and criteria.
 
           The ``type`` can be one of:
 
           - ``choice``: Selects one option from a defined set. Requires ``criteria`` to be an object mapping 1
-            to 255 nonempty option names to descriptions. The criteria description can be a string, object,
-            array, or null when the name needs no additional detail. For example:
+            to 255 nonblank option names to nonblank string descriptions. For example:
 
           .. code-block:: json
 
@@ -1067,16 +1115,15 @@ class AiFunctionsAPI:
              "instructions": "Which team should handle this ticket?",
              "criteria": {
              "billing": "Payments, charges, and refunds",
-             "technical_support": null
+             "technical_support": "Product errors and troubleshooting"
              }
              }
              }
 
           - ``noul``: Estimates the probability that the answer to a true-or-false question is true.
-            ``criteria`` can take the fields ``true`` or ``false``, or both, with descriptions that are
-            strings, objects, or arrays. Omit ``criteria`` to use the question alone. The instructions or at
-            least one criteria description must contain non-whitespace text, a nonempty object, or a nonempty
-            array. For example, both of the following are valid:
+            ``criteria`` can take the fields ``true`` or ``false``, or both, with nonblank string
+            descriptions. Omit ``criteria`` to use the question alone. For example, both of the following are
+            valid:
 
           .. code-block:: json
 
@@ -1103,8 +1150,8 @@ class AiFunctionsAPI:
              }
 
           - ``score``: Rates the state on an ordered scale. Requires ``criteria`` to be an array of 2 to 10
-            level descriptions, ordered from low to high. Descriptions must contain non-whitespace text, a
-            nonempty object, or a nonempty array. Array positions define levels starting at 0. For example:
+            unique, nonblank string descriptions, ordered from low to high. Array positions define levels
+            starting at 0. For example:
 
           .. code-block:: json
 
@@ -1145,9 +1192,9 @@ class AiFunctionsAPI:
         return AiDecideResponse.from_dict(res)
 
     def ai_extract(self, content: any, schema: any, *, options: Optional[AiExtractOptions] = None) -> AiExtractResponse:
-        """Extracts structured data from text and documents according to a provided schema. For REST API
-        requests, the default rate limit is 120 requests per minute per workspace. Contact your Databricks
-        account team to request a higher limit.
+        """Extracts structured data from text and documents according to a provided schema. The AI Extract REST
+        API has a default rate limit of 120 requests per minute per workspace. Contact your account team to
+        request a higher limit.
 
         :param content: any
           The text to extract from. It accepts a plain string or the response object of
@@ -1158,7 +1205,8 @@ class AiFunctionsAPI:
           type/description (e.g. {"company": {"type": "string", "description": "the company name"}}). Enum
           fields list their values in "labels" (e.g. {"currency": {"type": "enum", "labels": ["USD",
           "EUR"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of
-          nesting, and 500 enum values. Supported field types are string, integer, number, boolean, and enum.
+          nesting, and 500 enum values. Supported field types are string, integer, number, boolean, enum,
+          object (fields in "properties"), and array (element schema in "items").
         :param options: :class:`AiExtractOptions` (optional)
           Function options. Omitted fields fall back to their documented defaults.
 
@@ -1219,11 +1267,11 @@ class AiFunctionsAPI:
         return AiParseDocumentResponse.from_dict(res)
 
     def cancel_batch(self, name: str) -> CancelBatchResponse:
-        """Starts the asynchronous cancellation of a batch. Requests in progress are drained first. Cancellation
-        is best effort, so the batch can still complete.
+        """Starts the asynchronous cancellation of a batch. Requests in progress are stopped, and the results of
+        the requests that finished are kept. Cancellation is best effort, so the batch can still complete.
 
         :param name: str
-          Resource name of the batch. Format: ``batch_<id>``.
+          Unique identifier of the batch. Format: ``batch_<id>``.
 
         :returns: :class:`CancelBatchResponse`
         """
@@ -1269,7 +1317,7 @@ class AiFunctionsAPI:
         """Gets the latest status and progress of a batch.
 
         :param name: str
-          Resource name of the batch. Format: ``batch_<id>``.
+          Unique identifier of the batch. Format: ``batch_<id>``.
 
         :returns: :class:`Batch`
         """

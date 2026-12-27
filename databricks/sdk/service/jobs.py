@@ -634,6 +634,7 @@ class AiRuntimeTaskPriorityClass(Enum):
 
     HIGH = "HIGH"
     NORMAL = "NORMAL"
+    PREEMPTABLE = "PREEMPTABLE"
 
 
 class AlertEvaluationState(Enum):
@@ -899,7 +900,8 @@ class BaseRun:
 
     cluster_instance: Optional[ClusterInstance] = None
     """The cluster used for this run. If the run is specified to use a new cluster, this field is set
-    once the Jobs service has requested a cluster for the run."""
+    once the Jobs service has requested a cluster for the run. For serverless runs, cluster and
+    Spark context identifiers are not returned; ``cluster_instance`` may be absent or empty."""
 
     cluster_spec: Optional[ClusterSpec] = None
     """A snapshot of the job’s cluster specification when this run was created."""
@@ -917,21 +919,20 @@ class BaseRun:
     """Description of the run"""
 
     duration_target: Optional[str] = None
-    """The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-    Required only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported
-    values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run
-    uses the default cost-optimized performance level without additional cost-saving optimizations."""
+    """The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be
+    one of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``.
+    ``NO_FLEXIBILITY`` means the run uses the default cost-optimized performance level without
+    additional cost-saving optimizations."""
 
     effective_performance_target: Optional[PerformanceTarget] = None
     """The actual performance target used by the serverless run during execution. This can differ from
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance.
-    - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-    - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-      duration time. Must provide a duration target."""
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
+    - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
+      can vary."""
 
     effective_usage_policy_id: Optional[str] = None
     """The id of the usage policy used by this run for cost attribution purposes."""
@@ -977,7 +978,8 @@ class BaseRun:
     """The canonical identifier of the job that contains this run."""
 
     job_parameters: Optional[List[JobParameter]] = None
-    """Job-level parameters used in the run"""
+    """Job-level parameters used in the run. Each entry carries the parameter's name, its default, and
+    the value used in this run."""
 
     job_run_id: Optional[int] = None
     """ID of the job run that this run belongs to. For legacy and single-task job runs the field is
@@ -1033,6 +1035,7 @@ class BaseRun:
     """Deprecated. Please use the ``status`` field instead."""
 
     status: Optional[RunStatus] = None
+    """The current status of the run. Use this field instead of the deprecated ``state`` field."""
 
     tasks: Optional[List[RunTask]] = None
     """The list of tasks performed by the run. Each task has its own ``run_id`` which you can use to
@@ -1043,6 +1046,8 @@ class BaseRun:
     trigger: Optional[TriggerType] = None
 
     trigger_info: Optional[TriggerInfo] = None
+    """Additional details about the trigger that fired the run. The fields that are populated depend on
+    the value of ``trigger``."""
 
     version_id: Optional[str] = None
     """ID of the deployment version that produced the job when this run was created. Identifies a
@@ -1437,7 +1442,8 @@ class ClusterInstance:
     ``/#setting/sparkui/$cluster_id/driver-logs``. The logs continue to be available after the run
     completes.
     
-    The response won’t include this field if the identifier is not available yet."""
+    The response won’t include this field if the identifier is not available yet. For serverless
+    runs, the cluster identifier is not returned."""
 
     spark_context_id: Optional[str] = None
     """The canonical identifier for the Spark context used by a run. This field is filled in once the
@@ -1445,7 +1451,8 @@ class ClusterInstance:
     ``/#setting/sparkui/$cluster_id/$spark_context_id``. The Spark UI continues to be available
     after the run has completed.
     
-    The response won’t include this field if the identifier is not available yet."""
+    The response won’t include this field if the identifier is not available yet. For serverless
+    runs, the Spark context identifier is not returned."""
 
     def as_dict(self) -> dict:
         """Serializes the ClusterInstance into a dictionary suitable for use as a JSON request body."""
@@ -1670,6 +1677,12 @@ class ComputeSpec:
     accelerator count encoded in ``accelerator_type``. For example, ``GPU_8xH100`` with
     ``accelerator_count: 16`` allocates 2 nodes (8 GPUs per node)."""
 
+    accelerator_pool_id: Optional[str] = None
+    """ID of the GPU Pool to use for this deployment. The pool must be accessible in the workspace and
+    support the requested accelerator type. An invalid or inaccessible pool is rejected and the
+    workload will not fall back to on-demand capacity. When omitted, the workspace's default
+    capacity selection applies."""
+
     provisioned_capacity_id: Optional[str] = None
     """Legacy alias for ``accelerator_pool_id``. Use ``accelerator_pool_id`` for new configurations. If
     both fields are set, they must contain the same ID."""
@@ -1679,6 +1692,8 @@ class ComputeSpec:
         body = {}
         if self.accelerator_count is not None:
             body["accelerator_count"] = self.accelerator_count
+        if self.accelerator_pool_id is not None:
+            body["accelerator_pool_id"] = self.accelerator_pool_id
         if self.accelerator_type is not None:
             body["accelerator_type"] = self.accelerator_type.value
         if self.provisioned_capacity_id is not None:
@@ -1690,6 +1705,8 @@ class ComputeSpec:
         body = {}
         if self.accelerator_count is not None:
             body["accelerator_count"] = self.accelerator_count
+        if self.accelerator_pool_id is not None:
+            body["accelerator_pool_id"] = self.accelerator_pool_id
         if self.accelerator_type is not None:
             body["accelerator_type"] = self.accelerator_type
         if self.provisioned_capacity_id is not None:
@@ -1701,6 +1718,7 @@ class ComputeSpec:
         """Deserializes the ComputeSpec from a dictionary."""
         return cls(
             accelerator_count=d.get("accelerator_count", None),
+            accelerator_pool_id=d.get("accelerator_pool_id", None),
             accelerator_type=_enum(d, "accelerator_type", ComputeSpecAcceleratorType),
             provisioned_capacity_id=d.get("provisioned_capacity_id", None),
         )
@@ -1712,6 +1730,7 @@ class ComputeSpecAcceleratorType(Enum):
 
     GPU_1X_A10 = "GPU_1xA10"
     GPU_1X_H100 = "GPU_1xH100"
+    GPU_1X_RTX6000 = "GPU_1xRTX6000"
     GPU_8X_B300 = "GPU_8xB300"
     GPU_8X_H100 = "GPU_8xH100"
 
@@ -3405,6 +3424,91 @@ class GitSource:
 
 
 @dataclass
+class IncrementalRefreshConfig:
+    """Configuration for Power BI incremental refresh applied to all IMPORT mode tables. When set,
+    IMPORT tables with incremental_refresh_datetime_column will use date-based partitioning for
+    incremental imports instead of full refreshes. The refresh windows and mode are shared across
+    all tables; the partition column is specified per-table on PowerBiTable."""
+
+    archive_window_granularity: Optional[RefreshGranularity] = None
+    """Granularity for the archive window. Default: MONTH"""
+
+    archive_window_periods: Optional[int] = None
+    """Number of periods in the archive window (total data retained). Must be greater than the refresh
+    window when using the same granularity. Default: 3 (with YEAR granularity = 3 years)"""
+
+    detect_data_changes: Optional[bool] = None
+    """If true, Power BI will check whether data has changed in each partition before reimporting.
+    Partitions with unchanged data are skipped, reducing refresh cost further. Uses
+    MAX(datetime_column) as the change detector."""
+
+    mode: Optional[RefreshPolicyMode] = None
+    """The refresh policy mode. Hybrid adds a real-time DirectQuery partition for the most recent data;
+    Import uses only batch-imported partitions. Default: HYBRID"""
+
+    only_refresh_complete_periods: Optional[bool] = None
+    """If true, only refresh complete periods (e.g., skip today's partial data)."""
+
+    refresh_window_granularity: Optional[RefreshGranularity] = None
+    """Granularity for the refresh window. Default: DAY"""
+
+    refresh_window_periods: Optional[int] = None
+    """Number of periods in the rolling refresh window. Partitions within this window are re-imported
+    on each refresh. Default: 1"""
+
+    def as_dict(self) -> dict:
+        """Serializes the IncrementalRefreshConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.archive_window_granularity is not None:
+            body["archive_window_granularity"] = self.archive_window_granularity.value
+        if self.archive_window_periods is not None:
+            body["archive_window_periods"] = self.archive_window_periods
+        if self.detect_data_changes is not None:
+            body["detect_data_changes"] = self.detect_data_changes
+        if self.mode is not None:
+            body["mode"] = self.mode.value
+        if self.only_refresh_complete_periods is not None:
+            body["only_refresh_complete_periods"] = self.only_refresh_complete_periods
+        if self.refresh_window_granularity is not None:
+            body["refresh_window_granularity"] = self.refresh_window_granularity.value
+        if self.refresh_window_periods is not None:
+            body["refresh_window_periods"] = self.refresh_window_periods
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the IncrementalRefreshConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.archive_window_granularity is not None:
+            body["archive_window_granularity"] = self.archive_window_granularity
+        if self.archive_window_periods is not None:
+            body["archive_window_periods"] = self.archive_window_periods
+        if self.detect_data_changes is not None:
+            body["detect_data_changes"] = self.detect_data_changes
+        if self.mode is not None:
+            body["mode"] = self.mode
+        if self.only_refresh_complete_periods is not None:
+            body["only_refresh_complete_periods"] = self.only_refresh_complete_periods
+        if self.refresh_window_granularity is not None:
+            body["refresh_window_granularity"] = self.refresh_window_granularity
+        if self.refresh_window_periods is not None:
+            body["refresh_window_periods"] = self.refresh_window_periods
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> IncrementalRefreshConfig:
+        """Deserializes the IncrementalRefreshConfig from a dictionary."""
+        return cls(
+            archive_window_granularity=_enum(d, "archive_window_granularity", RefreshGranularity),
+            archive_window_periods=d.get("archive_window_periods", None),
+            detect_data_changes=d.get("detect_data_changes", None),
+            mode=_enum(d, "mode", RefreshPolicyMode),
+            only_refresh_complete_periods=d.get("only_refresh_complete_periods", None),
+            refresh_window_granularity=_enum(d, "refresh_window_granularity", RefreshGranularity),
+            refresh_window_periods=d.get("refresh_window_periods", None),
+        )
+
+
+@dataclass
 class Job:
     """Job was retrieved successfully."""
 
@@ -3773,14 +3877,14 @@ class JobCompletionTriggerConfigurationIfStatus(Enum):
 
 @dataclass
 class JobCompletionTriggerConfigurationMonitoredJob:
-    """An upstream job to monitor."""
+    """An upstream job to monitor by ID."""
 
     workspace_id: str
     """The ID of the workspace containing the upstream job. This can differ from the caller's workspace
     and downstream services enforce correct entitlements and CAN_VIEW permissions for the user + job
     combination."""
 
-    job_id: str
+    job_id: Optional[str] = None
     """The ID of the upstream job."""
 
     def as_dict(self) -> dict:
@@ -3813,6 +3917,8 @@ class JobCompletionTriggerRunInfoDetails:
     order"""
 
     completed_jobs: Optional[List[CompletedJob]] = None
+    """The upstream job completions that fired the trigger, in the order in which the jobs are
+    configured on the trigger."""
 
     def as_dict(self) -> dict:
         """Serializes the JobCompletionTriggerRunInfoDetails into a dictionary suitable for use as a JSON request body."""
@@ -3874,7 +3980,8 @@ class JobCompletionTriggerStateMonitoredJobState:
     evaluation cannot access the upstream job."""
 
     job_id: Optional[str] = None
-    """The ID of the upstream job."""
+    """The ID of the upstream job. For a job monitored by name, the ID of the job that the name last
+    resolved to. Omitted until the name resolves to a job."""
 
     last_seen_completion_time: Optional[Timestamp] = None
     """The completion time of the latest matching upstream run observed by the trigger."""
@@ -4446,8 +4553,10 @@ class JobPermission:
 
 
 class JobPermissionLevel(Enum):
-    """Permission level"""
+    """Permission level. ``CAN_EDIT`` is supported only for jobs stored in folders. The Submit Run API
+    does not support ``CAN_EDIT``."""
 
+    CAN_EDIT = "CAN_EDIT"
     CAN_MANAGE = "CAN_MANAGE"
     CAN_MANAGE_RUN = "CAN_MANAGE_RUN"
     CAN_VIEW = "CAN_VIEW"
@@ -4600,10 +4709,10 @@ class JobSettings:
     """An optional description for the job. The maximum length is 27700 characters in UTF-8 encoding."""
 
     duration_target: Optional[str] = None
-    """The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-    Required only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported
-    values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run
-    uses the default cost-optimized performance level without additional cost-saving optimizations."""
+    """The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be
+    one of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``.
+    ``NO_FLEXIBILITY`` means the run uses the default cost-optimized performance level without
+    additional cost-saving optimizations."""
 
     edit_mode: Optional[JobEditMode] = None
     """Edit mode of the job.
@@ -4685,11 +4794,10 @@ class JobSettings:
     or cost-efficiency for the run. The performance target does not apply to tasks that run on
     Serverless GPU compute.
     
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance.
-    - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-    - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-      duration time. Must provide a duration target."""
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
+    - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
+      can vary."""
 
     queue: Optional[QueueSettings] = None
     """The queue settings of the job."""
@@ -4726,7 +4834,7 @@ class JobSettings:
     triggers: Optional[List[TriggerConfiguration]] = None
     """List of triggers attached to this job. A run starts when any active trigger evaluates to true.
     Cannot be set in the same request as the legacy ``schedule``, ``trigger``, or ``continuous``
-    fields. Gated behind the "Multiple Triggers" feature preview."""
+    fields."""
 
     usage_policy_id: Optional[str] = None
     """The id of the user specified usage policy to use for this job. If not specified, a default usage
@@ -5627,6 +5735,7 @@ class PerformanceTarget(Enum):
     on serverless compute should be. The performance mode on the job or pipeline should map to a
     performance setting that is passed to Cluster Manager (see cluster-common PerformanceTarget)."""
 
+    COST_OPTIMIZED = "COST_OPTIMIZED"
     PERFORMANCE_OPTIMIZED = "PERFORMANCE_OPTIMIZED"
     STANDARD = "STANDARD"
 
@@ -5897,6 +6006,20 @@ class PowerBiTable:
     catalog: Optional[str] = None
     """The catalog name in Databricks"""
 
+    detect_data_changes_column: Optional[str] = None
+    """The column used for Power BI's "detect data changes" polling expression on this table. When the
+    task's IncrementalRefreshConfig.detect_data_changes is true, Power BI evaluates MAX(this_column)
+    per partition and skips partitions whose value hasn't changed since the previous refresh. Falls
+    back to incremental_refresh_datetime_column when unset, which is fine for the common case where
+    the partition column is also a good change-detection signal. Set this explicitly when you want
+    to partition on one column (e.g., event_date) but detect changes on another (e.g.,
+    last_modified_at)."""
+
+    incremental_refresh_datetime_column: Optional[str] = None
+    """The datetime column used for incremental refresh partitioning on this table. e.g., "order_date",
+    "updated_at" Only applicable when the task has incremental_refresh_config set and this table
+    uses IMPORT storage mode."""
+
     name: Optional[str] = None
     """The table name in Databricks"""
 
@@ -5911,6 +6034,10 @@ class PowerBiTable:
         body = {}
         if self.catalog is not None:
             body["catalog"] = self.catalog
+        if self.detect_data_changes_column is not None:
+            body["detect_data_changes_column"] = self.detect_data_changes_column
+        if self.incremental_refresh_datetime_column is not None:
+            body["incremental_refresh_datetime_column"] = self.incremental_refresh_datetime_column
         if self.name is not None:
             body["name"] = self.name
         if self.schema is not None:
@@ -5924,6 +6051,10 @@ class PowerBiTable:
         body = {}
         if self.catalog is not None:
             body["catalog"] = self.catalog
+        if self.detect_data_changes_column is not None:
+            body["detect_data_changes_column"] = self.detect_data_changes_column
+        if self.incremental_refresh_datetime_column is not None:
+            body["incremental_refresh_datetime_column"] = self.incremental_refresh_datetime_column
         if self.name is not None:
             body["name"] = self.name
         if self.schema is not None:
@@ -5937,6 +6068,8 @@ class PowerBiTable:
         """Deserializes the PowerBiTable from a dictionary."""
         return cls(
             catalog=d.get("catalog", None),
+            detect_data_changes_column=d.get("detect_data_changes_column", None),
+            incremental_refresh_datetime_column=d.get("incremental_refresh_datetime_column", None),
             name=d.get("name", None),
             schema=d.get("schema", None),
             storage_mode=_enum(d, "storage_mode", StorageMode),
@@ -5948,6 +6081,10 @@ class PowerBiTask:
     connection_resource_name: Optional[str] = None
     """The resource name of the UC connection to authenticate from Databricks to Power BI"""
 
+    incremental_refresh_config: Optional[IncrementalRefreshConfig] = None
+    """Incremental refresh policy applied to all IMPORT mode tables in the model. Windows and mode are
+    shared; partition columns are set per-table on PowerBiTable."""
+
     power_bi_model: Optional[PowerBiModel] = None
     """The semantic model to update"""
 
@@ -5955,7 +6092,7 @@ class PowerBiTask:
     """Whether the model should be refreshed after the update"""
 
     tables: Optional[List[PowerBiTable]] = None
-    """The tables to be exported to Power BI"""
+    """The tables to publish to the semantic model, or, for a data refresh, the tables to refresh."""
 
     warehouse_id: Optional[str] = None
     """The SQL warehouse ID to use as the Power BI data source"""
@@ -5965,6 +6102,8 @@ class PowerBiTask:
         body = {}
         if self.connection_resource_name is not None:
             body["connection_resource_name"] = self.connection_resource_name
+        if self.incremental_refresh_config:
+            body["incremental_refresh_config"] = self.incremental_refresh_config.as_dict()
         if self.power_bi_model:
             body["power_bi_model"] = self.power_bi_model.as_dict()
         if self.refresh_after_update is not None:
@@ -5980,6 +6119,8 @@ class PowerBiTask:
         body = {}
         if self.connection_resource_name is not None:
             body["connection_resource_name"] = self.connection_resource_name
+        if self.incremental_refresh_config:
+            body["incremental_refresh_config"] = self.incremental_refresh_config
         if self.power_bi_model:
             body["power_bi_model"] = self.power_bi_model
         if self.refresh_after_update is not None:
@@ -5995,6 +6136,7 @@ class PowerBiTask:
         """Deserializes the PowerBiTask from a dictionary."""
         return cls(
             connection_resource_name=d.get("connection_resource_name", None),
+            incremental_refresh_config=_from_dict(d, "incremental_refresh_config", IncrementalRefreshConfig),
             power_bi_model=_from_dict(d, "power_bi_model", PowerBiModel),
             refresh_after_update=d.get("refresh_after_update", None),
             tables=_repeated_dict(d, "tables", PowerBiTable),
@@ -6009,7 +6151,7 @@ class PythonOperatorTask:
     ``my_project.MyOperator``."""
 
     parameters: Optional[List[PythonOperatorTaskParameter]] = None
-    """An ordered list of task parameters. TODO(JOBS-30885): Add limits for parameters."""
+    """An ordered list of task parameters."""
 
     def as_dict(self) -> dict:
         """Serializes the PythonOperatorTask into a dictionary suitable for use as a JSON request body."""
@@ -6232,6 +6374,22 @@ class QueueSettings:
         return cls(enabled=d.get("enabled", None))
 
 
+class RefreshGranularity(Enum):
+    """Granularity for incremental refresh windows."""
+
+    REFRESH_GRANULARITY_DAY = "REFRESH_GRANULARITY_DAY"
+    REFRESH_GRANULARITY_MONTH = "REFRESH_GRANULARITY_MONTH"
+    REFRESH_GRANULARITY_QUARTER = "REFRESH_GRANULARITY_QUARTER"
+    REFRESH_GRANULARITY_YEAR = "REFRESH_GRANULARITY_YEAR"
+
+
+class RefreshPolicyMode(Enum):
+    """The refresh policy mode for incremental refresh."""
+
+    REFRESH_POLICY_MODE_HYBRID = "REFRESH_POLICY_MODE_HYBRID"
+    REFRESH_POLICY_MODE_IMPORT_ONLY = "REFRESH_POLICY_MODE_IMPORT_ONLY"
+
+
 @dataclass
 class RepairHistoryItem:
     effective_performance_target: Optional[PerformanceTarget] = None
@@ -6239,25 +6397,28 @@ class RepairHistoryItem:
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance.
-    - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-    - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-      duration time. Must provide a duration target."""
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
+    - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
+      can vary."""
 
     end_time: Optional[int] = None
-    """The end time of the (repaired) run."""
+    """The end time of this repair history item in epoch milliseconds (milliseconds since 1/1/1970
+    UTC)."""
 
     id: Optional[int] = None
     """The ID of the repair. Only returned for the items that represent a repair in ``repair_history``."""
 
     start_time: Optional[int] = None
-    """The start time of the (repaired) run."""
+    """The start time of this repair history item in epoch milliseconds (milliseconds since 1/1/1970
+    UTC)."""
 
     state: Optional[RunState] = None
     """Deprecated. Please use the ``status`` field instead."""
 
     status: Optional[RunStatus] = None
+    """The status of the run at the end of this repair history item, or its current status for the
+    latest item. Use this field instead of the deprecated ``state`` field."""
 
     task_run_ids: Optional[List[int]] = None
     """The run IDs of the task runs that ran as part of this repair history item."""
@@ -6360,8 +6521,12 @@ class RepairRunResponse:
 @dataclass
 class ResolvedConditionTaskValues:
     left: Optional[str] = None
+    """The left operand of the condition with dynamic value references replaced by their concrete
+    values."""
 
     right: Optional[str] = None
+    """The right operand of the condition with dynamic value references replaced by their concrete
+    values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedConditionTaskValues into a dictionary suitable for use as a JSON request body."""
@@ -6390,6 +6555,7 @@ class ResolvedConditionTaskValues:
 @dataclass
 class ResolvedDbtTaskValues:
     commands: Optional[List[str]] = None
+    """The dbt commands with dynamic value references replaced by their concrete values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedDbtTaskValues into a dictionary suitable for use as a JSON request body."""
@@ -6414,6 +6580,7 @@ class ResolvedDbtTaskValues:
 @dataclass
 class ResolvedNotebookTaskValues:
     base_parameters: Optional[Dict[str, str]] = None
+    """The notebook parameters with dynamic value references replaced by their concrete values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedNotebookTaskValues into a dictionary suitable for use as a JSON request body."""
@@ -6438,6 +6605,7 @@ class ResolvedNotebookTaskValues:
 @dataclass
 class ResolvedParamPairValues:
     parameters: Optional[Dict[str, str]] = None
+    """The query parameters with dynamic value references replaced by their concrete values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedParamPairValues into a dictionary suitable for use as a JSON request body."""
@@ -6488,8 +6656,10 @@ class ResolvedPipelineTaskValues:
 @dataclass
 class ResolvedPythonWheelTaskValues:
     named_parameters: Optional[Dict[str, str]] = None
+    """The named parameters with dynamic value references replaced by their concrete values."""
 
     parameters: Optional[List[str]] = None
+    """The positional parameters with dynamic value references replaced by their concrete values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedPythonWheelTaskValues into a dictionary suitable for use as a JSON request body."""
@@ -6518,6 +6688,8 @@ class ResolvedPythonWheelTaskValues:
 @dataclass
 class ResolvedRunJobTaskValues:
     job_parameters: Optional[Dict[str, str]] = None
+    """The job-level parameters passed to the triggered job with dynamic value references replaced by
+    their concrete values."""
 
     parameters: Optional[Dict[str, str]] = None
 
@@ -6548,6 +6720,8 @@ class ResolvedRunJobTaskValues:
 @dataclass
 class ResolvedStringParamsValues:
     parameters: Optional[List[str]] = None
+    """The parameters passed to the main class with dynamic value references replaced by their concrete
+    values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedStringParamsValues into a dictionary suitable for use as a JSON request body."""
@@ -6580,26 +6754,36 @@ class ResolvedValues:
     references substituted to concrete values before submission to the training service."""
 
     condition_task: Optional[ResolvedConditionTaskValues] = None
+    """Resolved operands of a condition task."""
 
     dbt_task: Optional[ResolvedDbtTaskValues] = None
+    """Resolved commands of a dbt task."""
 
     notebook_task: Optional[ResolvedNotebookTaskValues] = None
+    """Resolved parameters of a notebook task."""
 
     pipeline_task: Optional[ResolvedPipelineTaskValues] = None
+    """Resolved parameters of a pipeline task."""
 
     python_wheel_task: Optional[ResolvedPythonWheelTaskValues] = None
+    """Resolved parameters of a Python wheel task."""
 
     run_job_task: Optional[ResolvedRunJobTaskValues] = None
+    """Resolved parameters of a Run Job task."""
 
     simulation_task: Optional[ResolvedParamPairValues] = None
 
     spark_jar_task: Optional[ResolvedStringParamsValues] = None
+    """Resolved parameters of a JAR task."""
 
     spark_python_task: Optional[ResolvedStringParamsValues] = None
+    """Resolved parameters of a Python script task."""
 
     spark_submit_task: Optional[ResolvedStringParamsValues] = None
+    """Resolved parameters of a spark-submit task."""
 
     sql_task: Optional[ResolvedParamPairValues] = None
+    """Resolved parameters of a SQL task."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedValues into a dictionary suitable for use as a JSON request body."""
@@ -6753,7 +6937,8 @@ class Run:
 
     cluster_instance: Optional[ClusterInstance] = None
     """The cluster used for this run. If the run is specified to use a new cluster, this field is set
-    once the Jobs service has requested a cluster for the run."""
+    once the Jobs service has requested a cluster for the run. For serverless runs, cluster and
+    Spark context identifiers are not returned; ``cluster_instance`` may be absent or empty."""
 
     cluster_spec: Optional[ClusterSpec] = None
     """A snapshot of the job’s cluster specification when this run was created."""
@@ -6771,21 +6956,20 @@ class Run:
     """Description of the run"""
 
     duration_target: Optional[str] = None
-    """The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-    Required only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported
-    values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run
-    uses the default cost-optimized performance level without additional cost-saving optimizations."""
+    """The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be
+    one of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``.
+    ``NO_FLEXIBILITY`` means the run uses the default cost-optimized performance level without
+    additional cost-saving optimizations."""
 
     effective_performance_target: Optional[PerformanceTarget] = None
     """The actual performance target used by the serverless run during execution. This can differ from
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance.
-    - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-    - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-      duration time. Must provide a duration target."""
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
+    - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
+      can vary."""
 
     effective_usage_policy_id: Optional[str] = None
     """The id of the usage policy used by this run for cost attribution purposes."""
@@ -6834,7 +7018,8 @@ class Run:
     """The canonical identifier of the job that contains this run."""
 
     job_parameters: Optional[List[JobParameter]] = None
-    """Job-level parameters used in the run"""
+    """Job-level parameters used in the run. Each entry carries the parameter's name, its default, and
+    the value used in this run."""
 
     job_run_id: Optional[int] = None
     """ID of the job run that this run belongs to. For legacy and single-task job runs the field is
@@ -6893,6 +7078,7 @@ class Run:
     """Deprecated. Please use the ``status`` field instead."""
 
     status: Optional[RunStatus] = None
+    """The current status of the run. Use this field instead of the deprecated ``state`` field."""
 
     tasks: Optional[List[RunTask]] = None
     """The list of tasks performed by the run. Each task has its own ``run_id`` which you can use to
@@ -6903,6 +7089,8 @@ class Run:
     trigger: Optional[TriggerType] = None
 
     trigger_info: Optional[TriggerInfo] = None
+    """Additional details about the trigger that fired the run. The fields that are populated depend on
+    the value of ``trigger``."""
 
     version_id: Optional[str] = None
     """ID of the deployment version that produced the job when this run was created. Identifies a
@@ -8008,7 +8196,8 @@ class RunTask:
 
     cluster_instance: Optional[ClusterInstance] = None
     """The cluster used for this run. If the run is specified to use a new cluster, this field is set
-    once the Jobs service has requested a cluster for the run."""
+    once the Jobs service has requested a cluster for the run. For serverless runs, cluster and
+    Spark context identifiers are not returned; ``cluster_instance`` may be absent or empty."""
 
     compute: Optional[Compute] = None
     """Task level compute configuration."""
@@ -8025,6 +8214,7 @@ class RunTask:
     """Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task"""
 
     dbt_platform_task: Optional[DbtPlatformTask] = None
+    """The task triggers a dbt platform job when the ``dbt_platform_task`` field is present."""
 
     dbt_task: Optional[DbtTask] = None
     """The task runs one or more dbt commands when the ``dbt_task`` field is present. The dbt task
@@ -8050,11 +8240,10 @@ class RunTask:
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance.
-    - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-    - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-      duration time. Must provide a duration target."""
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
+    - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
+      can vary."""
 
     email_notifications: Optional[JobEmailNotifications] = None
     """An optional set of email addresses notified when the task run begins or completes. The default
@@ -8168,6 +8357,7 @@ class RunTask:
     """The task triggers another job when the ``run_job_task`` field is present."""
 
     run_page_url: Optional[str] = None
+    """The URL to the detail page of the task run."""
 
     setup_duration: Optional[int] = None
     """The time in milliseconds it took to set up the cluster. For runs that run on new clusters this
@@ -8200,6 +8390,7 @@ class RunTask:
     """Deprecated. Please use the ``status`` field instead."""
 
     status: Optional[RunStatus] = None
+    """The current status of the task run. Use this field instead of the deprecated ``state`` field."""
 
     timeout_seconds: Optional[int] = None
     """An optional timeout applied to each run of this job task. A value of ``0`` means no timeout."""
@@ -8806,6 +8997,11 @@ class SqlConditionConfiguration:
     warehouse_id: str
     """The canonical identifier of the SQL warehouse to run the condition query against."""
 
+    file: Optional[SqlConditionFile] = None
+    """A SQL file to evaluate as the trigger condition. The file is read at every evaluation, as the
+    job's run-as identity, and must contain exactly one SQL statement. Exactly one of
+    ``sql_query_id`` or ``file`` must be set."""
+
     sql_query_id: Optional[str] = None
     """The ID of the SQL query to evaluate as the trigger condition. Exactly one of ``sql_query_id`` or
     ``file`` must be set."""
@@ -8820,6 +9016,8 @@ class SqlConditionConfiguration:
     def as_dict(self) -> dict:
         """Serializes the SqlConditionConfiguration into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.file:
+            body["file"] = self.file.as_dict()
         if self.sql_query_id is not None:
             body["sql_query_id"] = self.sql_query_id
         if self.trigger_mode is not None:
@@ -8831,6 +9029,8 @@ class SqlConditionConfiguration:
     def as_shallow_dict(self) -> dict:
         """Serializes the SqlConditionConfiguration into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.file:
+            body["file"] = self.file
         if self.sql_query_id is not None:
             body["sql_query_id"] = self.sql_query_id
         if self.trigger_mode is not None:
@@ -8843,10 +9043,51 @@ class SqlConditionConfiguration:
     def from_dict(cls, d: Dict[str, Any]) -> SqlConditionConfiguration:
         """Deserializes the SqlConditionConfiguration from a dictionary."""
         return cls(
+            file=_from_dict(d, "file", SqlConditionFile),
             sql_query_id=d.get("sql_query_id", None),
             trigger_mode=_enum(d, "trigger_mode", SqlConditionTriggerMode),
             warehouse_id=d.get("warehouse_id", None),
         )
+
+
+@dataclass
+class SqlConditionFile:
+    """A SQL file used as a trigger condition."""
+
+    path: str
+    """Absolute path of the SQL file in the workspace, for example
+    ``/Workspace/Users/someone@example.com/conditions/orders_ready.sql``. The path must start with
+    ``/Workspace/``."""
+
+    source: Optional[Source] = None
+    """Where the SQL file is stored. Only ``WORKSPACE`` is supported. When unset, ``WORKSPACE`` is
+    used.
+    
+    - ``WORKSPACE``: SQL file is located in the Databricks workspace.
+    - ``GIT``: Not supported for SQL conditions."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SqlConditionFile into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.path is not None:
+            body["path"] = self.path
+        if self.source is not None:
+            body["source"] = self.source.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SqlConditionFile into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.path is not None:
+            body["path"] = self.path
+        if self.source is not None:
+            body["source"] = self.source
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SqlConditionFile:
+        """Deserializes the SqlConditionFile from a dictionary."""
+        return cls(path=d.get("path", None), source=_enum(d, "source", Source))
 
 
 @dataclass
@@ -9737,6 +9978,7 @@ class SubmitTask:
     """Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task"""
 
     dbt_platform_task: Optional[DbtPlatformTask] = None
+    """The task triggers a dbt platform job when the ``dbt_platform_task`` field is present."""
 
     dbt_task: Optional[DbtTask] = None
     """The task runs one or more dbt commands when the ``dbt_task`` field is present. The dbt task
@@ -10517,6 +10759,7 @@ class Task:
     """Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task"""
 
     dbt_platform_task: Optional[DbtPlatformTask] = None
+    """The task triggers a dbt platform job when the ``dbt_platform_task`` field is present."""
 
     dbt_task: Optional[DbtTask] = None
     """The task runs one or more dbt commands when the ``dbt_task`` field is present. The dbt task
@@ -11229,6 +11472,9 @@ class TriggerConfiguration:
     model: Optional[ModelTriggerConfiguration] = None
     """Model trigger configuration."""
 
+    overrides: Optional[TriggerConfigurationOverrides] = None
+    """Overrides applied to runs started by this trigger."""
+
     pause_status: Optional[PauseStatus] = None
     """Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an
     explicit value on read."""
@@ -11257,6 +11503,8 @@ class TriggerConfiguration:
             body["job_completion"] = self.job_completion.as_dict()
         if self.model:
             body["model"] = self.model.as_dict()
+        if self.overrides:
+            body["overrides"] = self.overrides.as_dict()
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status.value
         if self.periodic:
@@ -11280,6 +11528,8 @@ class TriggerConfiguration:
             body["job_completion"] = self.job_completion
         if self.model:
             body["model"] = self.model
+        if self.overrides:
+            body["overrides"] = self.overrides
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status
         if self.periodic:
@@ -11300,12 +11550,41 @@ class TriggerConfiguration:
             file_arrival=_from_dict(d, "file_arrival", FileArrivalTriggerConfiguration),
             job_completion=_from_dict(d, "job_completion", JobCompletionTriggerConfiguration),
             model=_from_dict(d, "model", ModelTriggerConfiguration),
+            overrides=_from_dict(d, "overrides", TriggerConfigurationOverrides),
             pause_status=_enum(d, "pause_status", PauseStatus),
             periodic=_from_dict(d, "periodic", PeriodicTriggerConfiguration),
             schedule=_from_dict(d, "schedule", CronTriggerConfiguration),
             sql_condition=_from_dict(d, "sql_condition", SqlConditionConfiguration),
             table_update=_from_dict(d, "table_update", TableUpdateTriggerConfiguration),
         )
+
+
+@dataclass
+class TriggerConfigurationOverrides:
+    """Settings that override job defaults for runs started by this trigger."""
+
+    job_parameters: Optional[Dict[str, str]] = None
+    """Job parameter values keyed by name. Keys must be defined on the job. Omitted parameters inherit
+    their job defaults. Values support the dynamic value references available for this trigger type."""
+
+    def as_dict(self) -> dict:
+        """Serializes the TriggerConfigurationOverrides into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.job_parameters:
+            body["job_parameters"] = self.job_parameters
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the TriggerConfigurationOverrides into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.job_parameters:
+            body["job_parameters"] = self.job_parameters
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> TriggerConfigurationOverrides:
+        """Deserializes the TriggerConfigurationOverrides from a dictionary."""
+        return cls(job_parameters=d.get("job_parameters", None))
 
 
 @dataclass
@@ -11951,7 +12230,7 @@ class JobsAPI:
         this request completes.
 
         :param run_id: int
-          This field is required.
+          The canonical identifier of the run to cancel.
 
         :returns:
           Long-running operation waiter for :class:`Run`.
@@ -12028,10 +12307,10 @@ class JobsAPI:
         :param description: str (optional)
           An optional description for the job. The maximum length is 27700 characters in UTF-8 encoding.
         :param duration_target: str (optional)
-          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Required
-          only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported values:
-          ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run uses the
-          default cost-optimized performance level without additional cost-saving optimizations.
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param edit_mode: :class:`JobEditMode` (optional)
           Edit mode of the job.
 
@@ -12098,11 +12377,10 @@ class JobsAPI:
           cost-efficiency for the run. The performance target does not apply to tasks that run on Serverless
           GPU compute.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-            duration time. Must provide a duration target.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param queue: :class:`QueueSettings` (optional)
           The queue settings of the job.
         :param run_as: :class:`JobRunAs` (optional)
@@ -12131,7 +12409,6 @@ class JobsAPI:
         :param triggers: List[:class:`TriggerConfiguration`] (optional)
           List of triggers attached to this job. A run starts when any active trigger evaluates to true.
           Cannot be set in the same request as the legacy ``schedule``, ``trigger``, or ``continuous`` fields.
-          Gated behind the "Multiple Triggers" feature preview.
         :param usage_policy_id: str (optional)
           The id of the user specified usage policy to use for this job. If not specified, a default usage
           policy may be applied when creating or modifying the job. See ``effective_usage_policy_id`` for the
@@ -12260,7 +12537,8 @@ class JobsAPI:
         self._api.do("POST", "/api/2.2/jobs/runs/delete", body=body, headers=headers)
 
     def export_run(self, run_id: int, *, views_to_export: Optional[ViewsToExport] = None) -> ExportRunOutput:
-        """Export and retrieve the job run task.
+        """Export and retrieve the job run task. Only notebook task runs can be exported. For a multi-task job
+        run, pass the ``run_id`` of the individual notebook task run rather than the ID of the job run.
 
         :param run_id: int
           The canonical identifier for the run. This field is required.
@@ -12533,8 +12811,8 @@ class JobsAPI:
         :param job_id: int (optional)
           The job for which to list runs. If omitted, the Jobs service lists runs from all jobs.
         :param limit: int (optional)
-          The number of runs to return. This value must be greater than 0 and less than 25. The default value
-          is 20. If a request specifies a limit of 0, the service instead uses the maximum limit.
+          The number of runs to return. This value must be greater than 0 and at most 25. The default value is
+          20. If a request specifies a limit of 0, the service instead uses the maximum limit.
         :param offset: int (optional)
           The offset of the first run to return, relative to the most recent run. Deprecated since June 2023.
           Use ``page_token`` to iterate through the pages instead.
@@ -12615,7 +12893,8 @@ class JobsAPI:
         and task settings, and can be viewed in the history for the original job run.
 
         :param run_id: int
-          The job run ID of the run to repair. The run must not be in progress.
+          The job run ID of the run to repair. The run must be running or terminated; on a running run, only
+          finished tasks can be repaired.
         :param dbt_commands: List[str] (optional)
           An array of commands to execute for jobs with the dbt task, for example ``"dbt_commands": ["dbt
           deps", "dbt seed", "dbt deps", "dbt seed", "dbt run"]``
@@ -12624,10 +12903,10 @@ class JobsAPI:
           <https://docs.databricks.com/jobs/job-parameters.html#job-parameter-pushdown>`__ to pass information
           down to tasks.
         :param duration_target: str (optional)
-          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Required
-          only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported values:
-          ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run uses the
-          default cost-optimized performance level without additional cost-saving optimizations.
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param jar_params: List[str] (optional)
           A list of parameters for jobs with Spark JAR tasks, for example ``"jar_params": ["john doe",
           "35"]``. The parameters are used to invoke the main function of the main class specified in the
@@ -12639,7 +12918,7 @@ class JobsAPI:
           <https://docs.databricks.com/jobs/job-parameters.html#job-parameter-pushdown>`__ to pass information
           down to tasks.
         :param job_parameters: Dict[str,str] (optional)
-          Job-level parameters used in the run. for example ``"param": "overriding_val"``
+          Job-level parameters used in the run, for example ``"param": "overriding_val"``.
         :param latest_repair_id: int (optional)
           The ID of the latest repair. This parameter is not required when repairing a run for the first time,
           but must be provided on subsequent requests to repair the same run.
@@ -12663,11 +12942,10 @@ class JobsAPI:
           performance or cost-efficiency for the run. This field overrides the performance target defined on
           the job level.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-            duration time. Must provide a duration target.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param pipeline_params: :class:`PipelineParams` (optional)
           Controls whether the pipeline should perform a full refresh
         :param python_named_params: Dict[str,str] (optional)
@@ -12873,10 +13151,10 @@ class JobsAPI:
           <https://docs.databricks.com/jobs/job-parameters.html#job-parameter-pushdown>`__ to pass information
           down to tasks.
         :param duration_target: str (optional)
-          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Required
-          only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported values:
-          ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run uses the
-          default cost-optimized performance level without additional cost-saving optimizations.
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param idempotency_token: str (optional)
           An optional token to guarantee the idempotency of job run requests. If a run with the provided token
           already exists, the request does not create a new run but returns the ID of the existing run
@@ -12926,11 +13204,10 @@ class JobsAPI:
           performance or cost-efficiency for the run. This field overrides the performance target defined on
           the job level.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-            duration time. Must provide a duration target.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param pipeline_params: :class:`PipelineParams` (optional)
           Controls whether the pipeline should perform a full refresh
         :param python_named_params: Dict[str,str] (optional)
@@ -13131,10 +13408,10 @@ class JobsAPI:
           The user specified id of the budget policy to use for this one-time run. If not specified, the run
           will be not be attributed to any budget policy.
         :param duration_target: str (optional)
-          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Required
-          only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported values:
-          ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run uses the
-          default cost-optimized performance level without additional cost-saving optimizations.
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param email_notifications: :class:`JobEmailNotifications` (optional)
           An optional set of email addresses notified when the run begins or completes.
         :param environment_variables: List[:class:`JobEnvironmentVariables`] (optional)
@@ -13171,11 +13448,10 @@ class JobsAPI:
           performance or cost-efficiency for the run. The performance target does not apply to tasks that run
           on Serverless GPU compute.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-            duration time. Must provide a duration target.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param queue: :class:`QueueSettings` (optional)
           The queue settings of the one-time run.
         :param run_as: :class:`JobRunAs` (optional)

@@ -876,7 +876,9 @@ class CdfConfig:
     service_principal: Optional[str] = None
     """The service principal (application id) whose identity authorizes this change data feed's ongoing
     writes to Unity Catalog. When unset, writes are authorized as the creating identity. Changing it
-    requires a new CdfConfig, which writes to new Delta tables."""
+    requires a new CdfConfig, which writes to new Delta tables. Create rejects this field unless
+    run-as is enabled for Lakebase CDF in the workspace, and rejects the caller's own identity. The
+    caller also needs the Service Principal User role on the service principal."""
 
     def as_dict(self) -> dict:
         """Serializes the CdfConfig into a dictionary suitable for use as a JSON request body."""
@@ -969,10 +971,12 @@ class CdfStatus:
     """The high-watermark Log Sequence Number (LSN) committed to Delta Lake."""
 
     create_time: Optional[Timestamp] = None
-    """When replication for this table was first established."""
+    """When replication for this table was first established. Omitted when no Unity Catalog mapping is
+    available to the caller."""
 
     last_sync_time: Optional[Timestamp] = None
-    """The last time changes for this table were written to Delta Lake."""
+    """The last time changes for this table were written to Delta Lake. Omitted until the table has a
+    recorded write."""
 
     name: Optional[str] = None
     """Output only. The full resource name of the CdfStatus. Format:
@@ -990,7 +994,8 @@ class CdfStatus:
     states."""
 
     uc_table: Optional[str] = None
-    """The Unity Catalog table receiving replicated data."""
+    """The Unity Catalog table receiving replicated data. Omitted when no Unity Catalog mapping is
+    available to the caller."""
 
     def as_dict(self) -> dict:
         """Serializes the CdfStatus into a dictionary suitable for use as a JSON request body."""
@@ -3535,6 +3540,9 @@ class ProjectStatus:
     compute_last_active_time: Optional[Timestamp] = None
     """The most recent time when any endpoint of this project was active."""
 
+    compute_policy_id: Optional[str] = None
+    """The compute policy that is applied to the project."""
+
     custom_tags: Optional[List[ProjectCustomTag]] = None
     """The effective custom tags associated with the project."""
 
@@ -3574,6 +3582,8 @@ class ProjectStatus:
             body["budget_policy_id"] = self.budget_policy_id
         if self.compute_last_active_time is not None:
             body["compute_last_active_time"] = self.compute_last_active_time.ToJsonString()
+        if self.compute_policy_id is not None:
+            body["compute_policy_id"] = self.compute_policy_id
         if self.custom_tags:
             body["custom_tags"] = [v.as_dict() for v in self.custom_tags]
         if self.default_branch is not None:
@@ -3605,6 +3615,8 @@ class ProjectStatus:
             body["budget_policy_id"] = self.budget_policy_id
         if self.compute_last_active_time is not None:
             body["compute_last_active_time"] = self.compute_last_active_time
+        if self.compute_policy_id is not None:
+            body["compute_policy_id"] = self.compute_policy_id
         if self.custom_tags:
             body["custom_tags"] = self.custom_tags
         if self.default_branch is not None:
@@ -3634,6 +3646,7 @@ class ProjectStatus:
             branch_logical_size_limit_bytes=_int64(d, "branch_logical_size_limit_bytes"),
             budget_policy_id=d.get("budget_policy_id", None),
             compute_last_active_time=_timestamp(d, "compute_last_active_time"),
+            compute_policy_id=d.get("compute_policy_id", None),
             custom_tags=_repeated_dict(d, "custom_tags", ProjectCustomTag),
             default_branch=d.get("default_branch", None),
             default_endpoint_settings=_from_dict(d, "default_endpoint_settings", ProjectDefaultEndpointSettings),
@@ -3667,8 +3680,11 @@ class ProvisioningPhase(Enum):
 @dataclass
 class RequestedClaims:
     permission_set: Optional[RequestedClaimsPermissionSet] = None
+    """The level of access that the credential grants on the listed resources. READ_ONLY covers SELECT
+    on each table, along with USE SCHEMA on its schema and USE CATALOG on its catalog."""
 
     resources: Optional[List[RequestedResource]] = None
+    """The Unity Catalog tables that the permission set applies to."""
 
     def as_dict(self) -> dict:
         """Serializes the RequestedClaims into a dictionary suitable for use as a JSON request body."""
@@ -3704,7 +3720,7 @@ class RequestedClaimsPermissionSet(Enum):
 @dataclass
 class RequestedResource:
     table_name: Optional[str] = None
-    """The full Unity Catalog table name."""
+    """The full three-level Unity Catalog name of the table, in the form catalog.schema.table."""
 
     def as_dict(self) -> dict:
         """Serializes the RequestedResource into a dictionary suitable for use as a JSON request body."""
@@ -4098,9 +4114,9 @@ class ScheduleCadence:
     """One cadence at which automatic snapshots are taken."""
 
     retention: Duration
-    """How long snapshots from this cadence are kept before automatic deletion. Must be at least 1
-    hour. Applied when a snapshot is taken; not retroactive, so changing it affects only later
-    snapshots."""
+    """How long snapshots from this cadence are kept before automatic deletion. The retention must be
+    between 1 hour and 35 days. It is applied when a snapshot is taken and is not retroactive, so
+    changing it affects only later snapshots."""
 
     daily_schedule: Optional[DailySchedule] = None
     """Take a snapshot once per day."""
@@ -5259,7 +5275,10 @@ class PostgresAPI:
     ) -> CreateCdfConfigOperation:
         """Create a CDF configuration that materializes the change data feed for all tables in a Postgres schema
         as open-format Delta tables in Unity Catalog. Once created, each table's change history is
-        continuously written to its corresponding Lakehouse table.
+        continuously written to its corresponding Lakehouse table. The creating identity, or the run-as
+        service principal, needs USE CATALOG on the catalog and USE SCHEMA and CREATE TABLE on the schema. The
+        returned operation is already done: it means the configuration was saved, not that the initial
+        snapshot has finished. Track each table's progress with its CdfStatus.
 
         :param parent: str
           The parent database under which to create the CdfConfig. Format:
@@ -5655,7 +5674,8 @@ class PostgresAPI:
     def delete_cdf_config(self, name: str, *, force: Optional[bool] = None) -> DeleteCdfConfigOperation:
         """Delete a CDF configuration and stop materializing the change data feed. When force=true, also drops
         the Delta tables in Unity Catalog. When force=false (default), the existing tables are preserved at
-        their last state.
+        their last state. Returns NOT_FOUND if the configuration does not exist. The returned operation is
+        already done.
 
         :param name: str
           The resource name of the CdfConfig to delete. Format:
@@ -5886,13 +5906,19 @@ class PostgresAPI:
         group_name: Optional[str] = None,
         ttl: Optional[Duration] = None,
     ) -> DatabaseCredential:
-        """Generate OAuth credentials for a Postgres database.
+        """Generates a short-lived OAuth token for connecting to a Postgres endpoint. Use the token as the
+        password and the caller's Databricks identity as the user name. The identity must have a corresponding
+        Postgres role. When the request sets no expiration, the token expires after one hour. For connection
+        steps, see https://docs.databricks.com/aws/en/oltp/projects/authentication.
 
         :param endpoint: str
           The endpoint resource name for which this credential will be generated. Format:
-          projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}
+          projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id} The endpoint must exist in the
+          caller's workspace.
         :param claims: List[:class:`RequestedClaims`] (optional)
-          The returned token will be scoped to UC tables with the specified permissions.
+          The returned token will be scoped to UC tables with the specified permissions. A token that carries
+          claims cannot connect through the built-in connection pooler, so it needs a direct connection to the
+          endpoint.
         :param expire_time: Timestamp (optional)
           Timestamp in UTC of when this credential should expire. Must be at least 300 seconds (5 minutes) and
           at most 1 hour from the current time.
@@ -5996,7 +6022,7 @@ class PostgresAPI:
 
     def get_cdf_config(self, name: str) -> CdfConfig:
         """Get a single Lakebase CDF configuration, including the source Postgres schema and target Unity Catalog
-        schema.
+        schema. Returns NOT_FOUND if the configuration does not exist.
 
         :param name: str
           The resource name of the CdfConfig to retrieve. Format:
@@ -6018,7 +6044,8 @@ class PostgresAPI:
 
     def get_cdf_status(self, name: str) -> CdfStatus:
         """Get the CDF status of a single table within a Lakebase CDF configuration, including its current state
-        and the last committed position in the feed.
+        and the last committed position in the feed. Returns RESOURCE_DOES_NOT_EXIST if the table is not
+        currently replicated under the configuration.
 
         :param name: str
           The resource name of the CdfStatus to retrieve. Format:
@@ -6122,7 +6149,11 @@ class PostgresAPI:
         return Migration.from_dict(res)
 
     def get_operation(self, name: str) -> Operation:
-        """Retrieves the status of a long-running operation.
+        """Retrieves the status of a long-running operation. Methods that create, update or delete Postgres
+        resources, such as projects, branches and endpoints, return an operation. Pass the full operation name
+        that such a call returned. While the operation runs, done is false. When it finishes, done is true and
+        either response holds the result of the method or error explains why the operation failed or was
+        cancelled.
 
         :param name: str
           The name of the operation resource.
@@ -6205,7 +6236,8 @@ class PostgresAPI:
 
     def get_snapshot_schedule(self, name: str) -> SnapshotSchedule:
         """Retrieves the snapshot schedule for a branch. A branch with no configured schedule returns an empty
-        schedule (not NOT_FOUND).
+        schedule (not NOT_FOUND). Snapshots that the schedule takes are returned by List Snapshots along with
+        the project's other snapshots.
 
         :param name: str
           The resource name of the branch's snapshot schedule. Format:
@@ -6341,7 +6373,8 @@ class PostgresAPI:
           The parent database to list CdfConfigs for. Format:
           projects/{project}/branches/{branch}/databases/{database}
         :param page_size: int (optional)
-          Maximum number of CdfConfigs to return.
+          Maximum number of CdfConfigs to return. Defaults to 50 when unset or zero, and larger values are
+          capped at 50. Negative values are rejected.
         :param page_token: str (optional)
           Pagination token returned by a previous ListCdfConfigs call. Empty on the first page.
 
@@ -6380,7 +6413,8 @@ class PostgresAPI:
           The parent CdfConfig to list CdfStatuses for. Format:
           projects/{project}/branches/{branch}/databases/{database}/cdf-configs/{cdf_config}
         :param page_size: int (optional)
-          Maximum number of CdfStatuses to return.
+          Maximum number of CdfStatuses to return. Defaults to 100 when unset or zero, and larger values are
+          capped at the server's maximum page size. Negative values are rejected.
         :param page_token: str (optional)
           Pagination token returned by a previous ListCdfStatuses call. Empty on the first page.
 
@@ -6533,8 +6567,10 @@ class PostgresAPI:
         """Returns a paginated list of database projects in the workspace that the user has permission to access.
 
         :param page_size: int (optional)
-          Upper bound for the number of projects returned. Cannot be negative. Values above the maximum page
-          size are reduced to that maximum.
+          The requested number of projects in one page. Cannot be negative. If not set or 0, the default is
+          10. A value above 100 is lowered to 100 without an error. A page can contain fewer projects, or
+          none, while ``next_page_token`` is set; keep reading pages until ``next_page_token`` is empty. A
+          page can contain more projects than this number when several projects were created at the same time.
         :param page_token: str (optional)
           Page token from a previous response. If not provided, returns the first page.
         :param show_deleted: bool (optional)
@@ -7016,7 +7052,7 @@ class PostgresAPI:
         self, name: str, snapshot_schedule: SnapshotSchedule, update_mask: FieldMask
     ) -> UpdateSnapshotScheduleOperation:
         """Sets the snapshot schedule for a branch. The ``schedule`` field is replaced wholesale; an empty
-        schedule disables automatic snapshots.
+        schedule disables automatic snapshots. The caller needs CAN_MANAGE permission on the project.
 
         :param name: str
           The resource name of the branch's snapshot schedule. Format:
@@ -7047,6 +7083,43 @@ class PostgresAPI:
         res = self._api.do("PATCH", f"/api/2.0/postgres/{name}", query=query, body=body, headers=headers)
         operation = Operation.from_dict(res)
         return UpdateSnapshotScheduleOperation(self, operation)
+
+    def update_synced_table(
+        self, name: str, synced_table: SyncedTable, update_mask: FieldMask
+    ) -> UpdateSyncedTableOperation:
+        """Update a Synced Table.
+
+        :param name: str
+          The full resource name of the synced table, where (catalog, schema, table) are the Unity Catalog
+          names of the synced table.
+
+          Format: "synced_tables/{catalog}.{schema}.{table}".
+
+          For the corresponding source table in Unity Catalog, look for the "source_table_full_name"
+          attribute.
+        :param synced_table: :class:`SyncedTable`
+        :param update_mask: FieldMask
+          The list of fields to update. Updatable paths include spec.accelerated_sync and *.
+
+        :returns: :class:`Operation`
+        """
+
+        body = synced_table.as_dict()
+        query = {}
+        if update_mask is not None:
+            query["update_mask"] = update_mask.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("PATCH", f"/api/2.0/postgres/{name}", query=query, body=body, headers=headers)
+        operation = Operation.from_dict(res)
+        return UpdateSyncedTableOperation(self, operation)
 
 
 class AcknowledgeAssessmentWarningsOperation:
@@ -9784,6 +9857,83 @@ class UpdateSnapshotScheduleOperation:
             return None
 
         return SnapshotScheduleOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
+class UpdateSyncedTableOperation:
+    """Long-running operation for update_synced_table"""
+
+    def __init__(self, impl: PostgresAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> SyncedTable:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`SyncedTable`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            synced_table = SyncedTable.from_dict(operation.response)
+
+            return synced_table, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> SyncedTableOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`SyncedTableOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return SyncedTableOperationMetadata.from_dict(self._operation.metadata)
 
     def done(self) -> bool:
         """Done reports whether the long-running operation has completed.

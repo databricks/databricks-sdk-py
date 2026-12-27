@@ -1,12 +1,19 @@
+import logging
+import sys
+import types
 from datetime import datetime, timedelta
 from unittest.mock import Mock
 from urllib.parse import parse_qs
 
 import pytest
+import requests
 
 from databricks.sdk import credentials_provider, oauth, oidc
+from databricks.sdk._base_client import _BaseClient
 from databricks.sdk.client_types import ClientType
 from databricks.sdk.config import Config
+
+from .clock import FakeClock
 
 
 # Tests for external_browser function
@@ -375,6 +382,7 @@ def test_oauth_m2m_sends_group(requests_mock, token_endpoint):
         client_secret="client-secret",
         databricks_oidc_endpoints=oauth.OidcEndpoints("unused", token_endpoint),
         disable_async_token_refresh=True,
+        http_timeout_seconds=None,
         authorization_details=None,
     )
     cfg.get_scopes_as_string.return_value = "all-apis"
@@ -399,6 +407,7 @@ def test_oauth_m2m_without_group_preserves_token_form(requests_mock):
         client_secret="client-secret",
         databricks_oidc_endpoints=oauth.OidcEndpoints("unused", token_endpoint),
         disable_async_token_refresh=True,
+        http_timeout_seconds=None,
         authorization_details=None,
     )
     cfg.get_scopes_as_string.return_value = "all-apis"
@@ -407,6 +416,328 @@ def test_oauth_m2m_without_group_preserves_token_form(requests_mock):
 
     token_form = parse_qs(requests_mock.last_request.text, keep_blank_values=True)
     assert "assume_group" not in token_form
+
+
+_TIMEOUT_TEST_HOST = "https://workspace.cloud.databricks.com"
+_TIMEOUT_TEST_TOKEN_ENDPOINT = f"{_TIMEOUT_TEST_HOST}/oidc/v1/token"
+_TIMEOUT_TEST_AAD_ENDPOINT = "https://login.microsoftonline.com/"
+_TIMEOUT_TEST_AAD_TOKEN_ENDPOINT = f"{_TIMEOUT_TEST_AAD_ENDPOINT}tenant-id/oauth2/token"
+
+
+def _oauth_m2m_provider(_monkeypatch, http_timeout_seconds):
+    cfg = Mock(
+        group_id=None,
+        client_id="client-id",
+        client_secret="client-secret",
+        databricks_oidc_endpoints=oauth.OidcEndpoints("unused", _TIMEOUT_TEST_TOKEN_ENDPOINT),
+        disable_async_token_refresh=True,
+        authorization_details=None,
+        http_timeout_seconds=http_timeout_seconds,
+    )
+    cfg.get_scopes_as_string.return_value = "all-apis"
+    return credentials_provider.oauth_service_principal(cfg)
+
+
+def _oidc_provider(_monkeypatch, http_timeout_seconds):
+    cfg = Mock(
+        host=_TIMEOUT_TEST_HOST,
+        client_id="client-id",
+        account_id=None,
+        group_id=None,
+        databricks_oidc_endpoints=oauth.OidcEndpoints("unused", _TIMEOUT_TEST_TOKEN_ENDPOINT),
+        disable_async_token_refresh=True,
+        http_timeout_seconds=http_timeout_seconds,
+    )
+    cfg.get_scopes_as_string.return_value = "all-apis"
+    id_token_source = Mock()
+    id_token_source.id_token.return_value = oidc.IdToken(jwt="id-token")
+    return credentials_provider.oidc_credentials_provider(cfg, id_token_source)
+
+
+def _notebook_pat_exchange_provider(monkeypatch, http_timeout_seconds):
+    monkeypatch.setenv("DATABRICKS_RUNTIME_VERSION", "14.3")
+    runtime = types.ModuleType("databricks.sdk.runtime")
+    runtime.init_runtime_native_unified = None
+    runtime.init_runtime_native_auth = lambda: (_TIMEOUT_TEST_HOST, lambda: {"Authorization": "Bearer notebook-pat"})
+    runtime.init_runtime_repl_auth = None
+    runtime.init_runtime_legacy_auth = None
+    monkeypatch.setitem(sys.modules, "databricks.sdk.runtime", runtime)
+    cfg = Mock(
+        host=_TIMEOUT_TEST_HOST, authorization_details=None, group_id=None, http_timeout_seconds=http_timeout_seconds
+    )
+    cfg.get_scopes_as_string.return_value = "all-apis"
+    return credentials_provider.runtime_oauth(cfg)
+
+
+def _azure_arm_environment():
+    return Mock(
+        active_directory_endpoint=_TIMEOUT_TEST_AAD_ENDPOINT,
+        service_management_endpoint="https://management.core.windows.net/",
+    )
+
+
+def _azure_client_secret_provider(_monkeypatch, http_timeout_seconds):
+    cfg = Mock(
+        host=_TIMEOUT_TEST_HOST,
+        group_id=None,
+        azure_client_id="client-id",
+        azure_client_secret="client-secret",
+        azure_tenant_id="tenant-id",
+        azure_workspace_resource_id=None,
+        arm_environment=_azure_arm_environment(),
+        effective_azure_login_app_id="login-app-id",
+        disable_async_token_refresh=True,
+        authorization_details=None,
+        http_timeout_seconds=http_timeout_seconds,
+    )
+    cfg.get_scopes_as_string.return_value = "all-apis"
+    return credentials_provider.azure_service_principal(cfg)
+
+
+def _github_oidc_provider(_monkeypatch, http_timeout_seconds):
+    cfg = Mock(
+        client_id="client-id",
+        group_id=None,
+        token_audience=None,
+        databricks_oidc_endpoints=oauth.OidcEndpoints("unused", _TIMEOUT_TEST_TOKEN_ENDPOINT),
+        disable_async_token_refresh=True,
+        authorization_details=None,
+        http_timeout_seconds=http_timeout_seconds,
+    )
+    cfg.get_scopes_as_string.return_value = "all-apis"
+    supplier = Mock()
+    supplier.get_oidc_token.return_value = "id-token"
+    return credentials_provider._oidc_credentials_provider(cfg, lambda: supplier, "GitHub OIDC")
+
+
+def _github_oidc_azure_provider(monkeypatch, http_timeout_seconds):
+    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "request-token")
+    monkeypatch.setattr(
+        credentials_provider.oidc_token_supplier.GitHubOIDCTokenSupplier,
+        "get_oidc_token",
+        lambda _self, _audience: "id-token",
+    )
+    cfg = Mock(
+        host=_TIMEOUT_TEST_HOST,
+        group_id=None,
+        azure_client_id="client-id",
+        azure_tenant_id="tenant-id",
+        arm_environment=_azure_arm_environment(),
+        effective_azure_login_app_id="login-app-id",
+        disable_async_token_refresh=True,
+        authorization_details=None,
+        http_timeout_seconds=http_timeout_seconds,
+    )
+    cfg.get_scopes_as_string.return_value = "all-apis"
+    return credentials_provider.github_oidc_azure(cfg)
+
+
+@pytest.mark.parametrize(
+    "make_provider,requests_per_build",
+    [
+        (_oauth_m2m_provider, 1),
+        (_oidc_provider, 1),
+        (_notebook_pat_exchange_provider, 1),
+        # One token for the workspace and one for Azure service management.
+        (_azure_client_secret_provider, 2),
+        (_github_oidc_provider, 1),
+        (_github_oidc_azure_provider, 1),
+    ],
+    ids=["oauth_m2m", "oidc", "notebook_pat_exchange", "azure_client_secret", "github_oidc", "github_oidc_azure"],
+)
+@pytest.mark.parametrize(
+    "http_timeout_seconds,want_timeout",
+    [(None, 60), (7, 60), (60, 60), (120, 120)],
+    ids=["unset", "below_minimum", "minimum", "above_minimum"],
+)
+def test_token_request_timeout_is_http_timeout_seconds_with_minimum(
+    requests_mock, monkeypatch, make_provider, requests_per_build, http_timeout_seconds, want_timeout
+):
+    token_json = {"access_token": "token", "token_type": "Bearer", "expires_in": 3600}
+    requests_mock.post(_TIMEOUT_TEST_TOKEN_ENDPOINT, json=token_json)
+    requests_mock.post(_TIMEOUT_TEST_AAD_TOKEN_ENDPOINT, json=token_json)
+
+    make_provider(monkeypatch, http_timeout_seconds)()
+
+    assert [r.timeout for r in requests_mock.request_history] == [want_timeout] * requests_per_build
+
+
+_GITHUB_ID_TOKEN_URL = "https://github.example/token"
+_AZURE_DEVOPS_ID_TOKEN_URL = (
+    "https://dev.azure.com/myorg/project-123/_apis/distributedtask/hubs/build/plans/plan-456/jobs/job-789/oidctoken"
+)
+
+
+_EXCHANGED_TOKEN_JSON = {"access_token": "token", "token_type": "Bearer", "expires_in": 3600}
+
+
+def _github_actions_env(monkeypatch):
+    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "request-token")
+    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_URL", f"{_GITHUB_ID_TOKEN_URL}?v=1")
+    return "GET", _GITHUB_ID_TOKEN_URL, {"value": "id-token"}
+
+
+def _azure_devops_env(monkeypatch):
+    for key, value in {
+        "SYSTEM_ACCESSTOKEN": "azure-devops-access-token",
+        "SYSTEM_TEAMFOUNDATIONCOLLECTIONURI": "https://dev.azure.com/myorg/",
+        "SYSTEM_TEAMPROJECTID": "project-123",
+        "SYSTEM_PLANID": "plan-456",
+        "SYSTEM_JOBID": "job-789",
+        "SYSTEM_HOSTTYPE": "build",
+    }.items():
+        monkeypatch.setenv(key, value)
+    return "POST", _AZURE_DEVOPS_ID_TOKEN_URL, {"oidcToken": "id-token"}
+
+
+def _oidc_config():
+    cfg = Mock(
+        auth_type=None,
+        host=_TIMEOUT_TEST_HOST,
+        client_id="client-id",
+        azure_client_id="azure-client-id",
+        group_id=None,
+        token_audience="aud",
+        databricks_oidc_endpoints=oauth.OidcEndpoints("unused", _TIMEOUT_TEST_TOKEN_ENDPOINT),
+        disable_async_token_refresh=True,
+        authorization_details=None,
+        http_timeout_seconds=7,
+    )
+    cfg.get_scopes_as_string.return_value = "all-apis"
+    return cfg
+
+
+@pytest.mark.parametrize(
+    "strategy,set_env",
+    [
+        (credentials_provider.github_oidc, _github_actions_env),
+        (credentials_provider.github_oidc_azure, _github_actions_env),
+        (credentials_provider.azure_devops_oidc, _azure_devops_env),
+    ],
+    ids=["github_oidc", "github_oidc_azure", "azure_devops_oidc"],
+)
+@pytest.mark.parametrize("explicit_auth_type", [False, True], ids=["default_auth", "explicit_auth_type"])
+def test_oidc_id_token_request_timeout_stops_authentication(
+    requests_mock, monkeypatch, caplog, strategy, set_env, explicit_auth_type
+):
+    # Trying the next method could authenticate as a different identity.
+    method, url, _ = set_env(monkeypatch)
+    requests_mock.register_uri(method, url, exc=requests.ReadTimeout("timed out"))
+    next_method_calls = []
+
+    @credentials_provider.credentials_strategy("next-method", [])
+    def next_method(cfg):
+        next_method_calls.append(cfg)
+        return lambda: {"Authorization": "Bearer next"}
+
+    default_credentials = credentials_provider.DefaultCredentials()
+    default_credentials._auth_providers = [strategy, next_method]
+    cfg = _oidc_config()
+    if explicit_auth_type:
+        cfg.auth_type = strategy.auth_type()
+
+    with caplog.at_level(logging.WARNING, logger="databricks.sdk"):
+        with pytest.raises(ValueError) as raised:
+            default_credentials(cfg)
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert (
+        str(raised.value),
+        type(raised.value.__cause__),
+        default_credentials.auth_type(),
+        next_method_calls,
+        warnings,
+    ) == (
+        f"{strategy.auth_type()}: timed out",
+        requests.ReadTimeout,
+        "default",
+        [],
+        [],
+    )
+
+
+def test_external_browser_refresh_timeout_stops_authentication(mocker):
+    # A new browser login could sign in as a different identity.
+    cfg = Mock(
+        auth_type="external-browser",
+        host=_TIMEOUT_TEST_HOST,
+        client_id="client-id",
+        client_secret=None,
+        databricks_oidc_endpoints=oauth.OidcEndpoints("unused", _TIMEOUT_TEST_TOKEN_ENDPOINT),
+        disable_oauth_refresh_token=False,
+        group_id=None,
+        profile=None,
+    )
+    cfg.get_scopes.return_value = ["all-apis"]
+    cached_credentials = Mock()
+    cached_credentials.token.side_effect = requests.ReadTimeout("timed out")
+    mocker.patch("databricks.sdk.oauth.TokenCache").return_value.load.return_value = cached_credentials
+    oauth_client = mocker.patch("databricks.sdk.oauth.OAuthClient")
+    default_credentials = credentials_provider.DefaultCredentials()
+    default_credentials._auth_providers = [credentials_provider.external_browser]
+
+    with pytest.raises(ValueError) as raised:
+        default_credentials(cfg)
+
+    assert (str(raised.value), type(raised.value.__cause__), oauth_client.call_count) == (
+        "external-browser: timed out",
+        requests.ReadTimeout,
+        0,
+    )
+
+
+_OIDC_REFRESH_CASES = pytest.mark.parametrize(
+    "strategy,set_env",
+    [
+        (credentials_provider.github_oidc, _github_actions_env),
+        (credentials_provider.azure_devops_oidc, _azure_devops_env),
+    ],
+    ids=["github_oidc", "azure_devops_oidc"],
+)
+
+
+@_OIDC_REFRESH_CASES
+def test_oidc_refresh_raises_id_token_request_timeout(requests_mock, monkeypatch, strategy, set_env):
+    # The method is already selected, so a timeout must not fall back to another identity.
+    method, url, id_token_json = set_env(monkeypatch)
+    id_token = requests_mock.register_uri(
+        method, url, [{"json": id_token_json}, {"exc": requests.ReadTimeout("timed out")}]
+    )
+    exchange = requests_mock.post(_TIMEOUT_TEST_TOKEN_ENDPOINT, json=_EXCHANGED_TOKEN_JSON)
+    header_factory = strategy(_oidc_config())
+
+    with pytest.raises(requests.Timeout) as raised:
+        header_factory()
+
+    assert (type(raised.value), str(raised.value), id_token.call_count, exchange.call_count) == (
+        requests.ReadTimeout,
+        "timed out",
+        2,
+        0,
+    )
+
+
+@_OIDC_REFRESH_CASES
+def test_post_retried_when_oidc_refresh_times_out(requests_mock, monkeypatch, strategy, set_env):
+    method, url, id_token_json = set_env(monkeypatch)
+    id_token = requests_mock.register_uri(
+        method,
+        url,
+        [{"json": id_token_json}, {"exc": requests.ReadTimeout("timed out")}, {"json": id_token_json}],
+    )
+    exchange = requests_mock.post(_TIMEOUT_TEST_TOKEN_ENDPOINT, json=_EXCHANGED_TOKEN_JSON)
+    api = requests_mock.post("http://test.com/foo", json={"ok": True})
+    client = _BaseClient(clock=FakeClock(), header_factory=strategy(_oidc_config()))
+
+    response = client.do("POST", "http://test.com/foo")
+
+    sent = [(r.method, r.headers.get("Authorization")) for r in api.request_history]
+    assert (response, id_token.call_count, exchange.call_count, sent) == (
+        {"ok": True},
+        3,
+        1,
+        [("POST", "Bearer token")],
+    )
 
 
 def test_oauth_m2m_group_rejection_does_not_retry_without_group(requests_mock):
@@ -424,6 +755,7 @@ def test_oauth_m2m_group_rejection_does_not_retry_without_group(requests_mock):
         client_secret="client-secret",
         databricks_oidc_endpoints=oauth.OidcEndpoints("unused", token_endpoint),
         disable_async_token_refresh=True,
+        http_timeout_seconds=None,
         authorization_details=None,
     )
     cfg.get_scopes_as_string.return_value = "all-apis"
@@ -455,6 +787,7 @@ def test_oauth_m2m_reexchange_sends_group(requests_mock):
         client_secret="client-secret",
         databricks_oidc_endpoints=oauth.OidcEndpoints("unused", token_endpoint),
         disable_async_token_refresh=True,
+        http_timeout_seconds=None,
         authorization_details=None,
     )
     cfg.get_scopes_as_string.return_value = "all-apis"
@@ -485,6 +818,7 @@ def test_oauth_m2m_group_caches_are_isolated_per_provider(requests_mock):
             client_secret="client-secret",
             databricks_oidc_endpoints=oauth.OidcEndpoints("unused", token_endpoint),
             disable_async_token_refresh=True,
+            http_timeout_seconds=None,
             authorization_details=None,
         )
         cfg.get_scopes_as_string.return_value = "all-apis"
@@ -513,6 +847,7 @@ def test_oidc_supplier_sends_group(requests_mock):
         client_id="client-id",
         databricks_oidc_endpoints=oauth.OidcEndpoints("unused", token_endpoint),
         disable_async_token_refresh=True,
+        http_timeout_seconds=None,
         authorization_details=None,
     )
     cfg.get_scopes_as_string.return_value = "all-apis"
@@ -585,6 +920,7 @@ def test_default_credentials_group_fallback_uses_oauth_m2m_not_pat(requests_mock
         client_secret="client-secret",
         databricks_oidc_endpoints=oauth.OidcEndpoints("unused", token_endpoint),
         disable_async_token_refresh=True,
+        http_timeout_seconds=None,
         authorization_details=None,
     )
     cfg.get_scopes_as_string.return_value = "all-apis"

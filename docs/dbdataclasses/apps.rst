@@ -16,6 +16,16 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: AppComputeType
+
+   The kind of compute an app runs on.
+
+   .. py:attribute:: LIQUID
+      :value: "LIQUID"
+
+   .. py:attribute:: PROVISIONED
+      :value: "PROVISIONED"
+
 .. autoclass:: AppDeployment
    :members:
    :undoc-members:
@@ -775,6 +785,19 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: ScanFindingCategory
+
+   The category of a scan finding.
+
+   .. py:attribute:: SCAN_FINDING_CATEGORY_CODE_ANALYSIS
+      :value: "SCAN_FINDING_CATEGORY_CODE_ANALYSIS"
+
+   .. py:attribute:: SCAN_FINDING_CATEGORY_DEPENDENCIES
+      :value: "SCAN_FINDING_CATEGORY_DEPENDENCIES"
+
+   .. py:attribute:: SCAN_FINDING_CATEGORY_SECRETS
+      :value: "SCAN_FINDING_CATEGORY_SECRETS"
+
 .. py:class:: ScanFindingScannerType
 
    The scanner that produced a finding.
@@ -835,6 +858,16 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: SPACE_UPDATING
       :value: "SPACE_UPDATING"
+
+.. py:class:: SpaceType
+
+   The kind of app space.
+
+   .. py:attribute:: SPACE_TYPE_DEFAULT
+      :value: "SPACE_TYPE_DEFAULT"
+
+   .. py:attribute:: SPACE_TYPE_STANDARD
+      :value: "SPACE_TYPE_STANDARD"
 
 .. autoclass:: SpaceUpdate
    :members:

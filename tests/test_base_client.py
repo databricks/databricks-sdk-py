@@ -1,6 +1,9 @@
 import io
 import json
+import logging
 import random
+import types
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -200,6 +203,56 @@ def test_error(requests_mock, status_code, headers, body, expected_error):
         assert expected.reason == actual.reason
         assert expected.domain == actual.domain
         assert expected.metadata == actual.metadata
+
+
+@pytest.mark.parametrize(
+    "method,options,status,body,outcome,expected_log",
+    [
+        pytest.param(
+            "GET",
+            {"raw": True},
+            200,
+            {"file": "contents"},
+            nullcontext(),
+            "GET /test\n< 200 OK\n< [raw stream]",
+            id="streamed-json-file",
+        ),
+        pytest.param(
+            "GET",
+            {"raw": True},
+            403,
+            {"message": "denied"},
+            pytest.raises(errors.PermissionDenied, match="denied"),
+            'GET /test\n< 403 Forbidden\n< {\n<   "message": "denied"\n< }',
+            id="streamed-json-error",
+        ),
+        pytest.param(
+            "PUT",
+            {"data": b"upload"},
+            200,
+            {"version": 1},
+            nullcontext(),
+            'PUT /test\n> [raw stream]\n< 200 OK\n< {\n<   "version": 1\n< }',
+            id="buffered-upload-reply",
+        ),
+    ],
+)
+def test_raw_transfer_debug_log(requests_mock, caplog, method, options, status, body, outcome, expected_log):
+    url = "https://localhost/test"
+    requests_mock.register_uri(
+        method,
+        url,
+        status_code=status,
+        reason="Forbidden" if status == 403 else "OK",
+        headers={"Content-Type": "application/json"},
+        json=body,
+    )
+    caplog.set_level(logging.DEBUG, logger="databricks.sdk")
+
+    with outcome:
+        _BaseClient().do(method, url, **options)
+
+    assert [r.getMessage() for r in caplog.records if r.name == "databricks.sdk"] == [expected_log]
 
 
 def test_api_client_do_custom_headers(requests_mock):
@@ -635,6 +688,260 @@ def test_connect_timeout_retried_for_any_method(method):
     # The request never left the client, so repeating it is always safe.
     session = _do_with_failing_session(method, ConnectTimeout("connect timed out"))
     assert session.methods == [method, method]
+
+
+class _TimeoutOnceHeaderFactory:
+    """Header factory whose first token request times out."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self) -> dict:
+        self.calls += 1
+        if self.calls == 1:
+            raise ReadTimeout("token request timed out")
+        return {"Authorization": "Bearer token"}
+
+
+@pytest.mark.parametrize("method", ["POST", "GET"])
+def test_token_request_timeout_retried_for_any_method(requests_mock, method):
+    # The token request runs while the API request is prepared, so the API request was not sent yet.
+    requests_mock.register_uri(method, "http://test.com/foo", json={"ok": True})
+    header_factory = _TimeoutOnceHeaderFactory()
+    client = _BaseClient(clock=FakeClock(), header_factory=header_factory)
+
+    response = client.do(method, "http://test.com/foo")
+
+    sent = [(r.method, r.headers.get("Authorization")) for r in requests_mock.request_history]
+    assert (response, header_factory.calls, sent) == ({"ok": True}, 2, [(method, "Bearer token")])
+
+
+def _multipart_body(name: str, content: bytes) -> bytes:
+    return (
+        b'--BOUNDARY\r\nContent-Disposition: form-data; name="'
+        + name.encode()
+        + b'"; filename="'
+        + name.encode()
+        + b'"\r\n\r\n'
+        + content
+        + b"\r\n--BOUNDARY--\r\n"
+    )
+
+
+class _DuckFile:
+    """A seekable upload that is not an io.IOBase, like many framework upload wrappers."""
+
+    def __init__(self, content: bytes):
+        self._buffer = io.BytesIO(content)
+
+    def read(self, *args):
+        return self._buffer.read(*args)
+
+    def seek(self, *args):
+        return self._buffer.seek(*args)
+
+    def tell(self):
+        return self._buffer.tell()
+
+
+class _ReadOnlyFile:
+    """An upload that can only be read, so a retry cannot send it again."""
+
+    def __init__(self, content: bytes):
+        self._buffer = io.BytesIO(content)
+
+    def read(self, *args):
+        return self._buffer.read(*args)
+
+
+class _BrokenPositionFile(io.BytesIO):
+    """A readable upload whose `broken_method` raises `error`, so the SDK cannot tell how to rewind it."""
+
+    def __init__(self, content: bytes, broken_method: str, error: Exception):
+        super().__init__(content)
+        self._broken_method = broken_method
+        self._error = error
+
+    def _check(self, method: str):
+        if method == self._broken_method:
+            raise self._error
+
+    def seekable(self):
+        self._check("seekable")
+        return super().seekable()
+
+    def seek(self, *args):
+        self._check("seek")
+        return super().seek(*args)
+
+    def tell(self):
+        self._check("tell")
+        return super().tell()
+
+
+@pytest.mark.parametrize(
+    "upload, expected",
+    [
+        pytest.param(
+            lambda: {"files": {"file": io.BytesIO(b"payload")}},
+            ({"ok": True}, 2, [_multipart_body("file", b"payload")]),
+            id="files-seekable",
+        ),
+        pytest.param(
+            lambda: {"files": types.MappingProxyType({"file": io.BytesIO(b"payload")})},
+            ({"ok": True}, 2, [_multipart_body("file", b"payload")]),
+            id="files-mapping-not-dict",
+        ),
+        pytest.param(
+            lambda: {"files": {"file": _DuckFile(b"payload")}},
+            ({"ok": True}, 2, [_multipart_body("file", b"payload")]),
+            id="files-seekable-not-iobase",
+        ),
+        pytest.param(
+            lambda: {"files": {"file": _ReadOnlyFile(b"payload")}},
+            ((ReadTimeout, ("token request timed out",)), 1, []),
+            id="files-read-only",
+        ),
+        pytest.param(
+            lambda: {"data": _DuckFile(b"payload")},
+            ({"ok": True}, 2, [b"payload"]),
+            id="data-seekable-not-iobase",
+        ),
+        pytest.param(
+            lambda: {"files": {"file": RetryTestCase.create_non_seekable_stream(b"payload")}},
+            ((ReadTimeout, ("token request timed out",)), 1, []),
+            id="files-non-seekable",
+        ),
+        pytest.param(
+            lambda: {"data": io.BytesIO(b"payload")},
+            ({"ok": True}, 2, [b"payload"]),
+            id="data-seekable",
+        ),
+        pytest.param(
+            lambda: {"data": RetryTestCase.create_non_seekable_stream(b"payload")},
+            ((ReadTimeout, ("token request timed out",)), 1, []),
+            id="data-non-seekable",
+        ),
+    ],
+)
+def test_token_request_timeout_retry_uploads_whole_stream(requests_mock, upload, expected):
+    # requests reads the upload before it asks for the token, so the retry must rewind the stream or not run.
+    requests_mock.post("http://test.com/upload", json={"ok": True})
+    header_factory = _TimeoutOnceHeaderFactory()
+    client = _BaseClient(clock=FakeClock(), header_factory=header_factory)
+
+    try:
+        outcome = client.do("POST", "http://test.com/upload", **upload())
+    except ReadTimeout as err:
+        outcome = (type(err), err.args)
+
+    def sent_body(request) -> bytes:
+        body = request.body if isinstance(request.body, bytes) else request.body.read()
+        boundary = request.headers.get("Content-Type", "").partition("boundary=")[2]
+        return body.replace(boundary.encode(), b"BOUNDARY") if boundary else body
+
+    sent = [sent_body(r) for r in requests_mock.request_history]
+    assert (outcome, header_factory.calls, sent) == expected
+
+
+@pytest.mark.parametrize(
+    "status_code, upload, expected",
+    [
+        pytest.param(
+            429,
+            lambda: {"files": {"file": io.BytesIO(b"payload")}},
+            ({"ok": True}, [_multipart_body("file", b"payload")] * 2),
+            id="429-files-seekable",
+        ),
+        pytest.param(
+            503,
+            lambda: {"files": {"file": io.BytesIO(b"payload")}},
+            ({"ok": True}, [_multipart_body("file", b"payload")] * 2),
+            id="503-files-seekable",
+        ),
+        pytest.param(
+            429,
+            lambda: {"files": types.MappingProxyType({"file": io.BytesIO(b"payload")})},
+            ({"ok": True}, [_multipart_body("file", b"payload")] * 2),
+            id="429-files-mapping-not-dict",
+        ),
+        pytest.param(
+            429,
+            lambda: {"files": [("file", ("file", _DuckFile(b"payload")))]},
+            ({"ok": True}, [_multipart_body("file", b"payload")] * 2),
+            id="429-files-seekable-not-iobase",
+        ),
+        pytest.param(
+            429,
+            lambda: {"files": (pair for pair in [("file", io.BytesIO(b"payload"))])},
+            ({"ok": True}, [_multipart_body("file", b"payload")] * 2),
+            id="429-files-iterator",
+        ),
+        pytest.param(
+            429,
+            lambda: {"files": {"file": _BrokenPositionFile(b"payload", "seek", io.UnsupportedOperation("seek"))}},
+            ((errors.TooManyRequests, ("slow down",)), [_multipart_body("file", b"payload")]),
+            id="429-files-seek-unsupported",
+        ),
+        pytest.param(
+            429,
+            lambda: {"files": {"file": _BrokenPositionFile(b"payload", "seek", OSError("seek"))}},
+            ((errors.TooManyRequests, ("slow down",)), [_multipart_body("file", b"payload")]),
+            id="429-files-seek-oserror",
+        ),
+        pytest.param(
+            429,
+            lambda: {"files": {"file": _BrokenPositionFile(b"payload", "tell", ValueError("tell"))}},
+            ((errors.TooManyRequests, ("slow down",)), [_multipart_body("file", b"payload")]),
+            id="429-files-tell-valueerror",
+        ),
+        pytest.param(
+            429,
+            lambda: {"files": {"file": _BrokenPositionFile(b"payload", "tell", TypeError("tell"))}},
+            ((errors.TooManyRequests, ("slow down",)), [_multipart_body("file", b"payload")]),
+            id="429-files-tell-typeerror",
+        ),
+        pytest.param(
+            429,
+            lambda: {"files": {"file": _BrokenPositionFile(b"payload", "seekable", OSError("seekable"))}},
+            ((errors.TooManyRequests, ("slow down",)), [_multipart_body("file", b"payload")]),
+            id="429-files-seekable-oserror",
+        ),
+        pytest.param(
+            429,
+            lambda: {"files": {"file": RetryTestCase.create_non_seekable_stream(b"payload")}},
+            ((errors.TooManyRequests, ("slow down",)), [_multipart_body("file", b"payload")]),
+            id="429-files-non-seekable",
+        ),
+        pytest.param(
+            503,
+            lambda: {"files": {"file": _ReadOnlyFile(b"payload")}},
+            ((errors.TemporarilyUnavailable, ("slow down",)), [_multipart_body("file", b"payload")]),
+            id="503-files-read-only",
+        ),
+    ],
+)
+def test_retry_after_error_response_uploads_whole_file(requests_mock, status_code, upload, expected):
+    # requests reads file objects in `files` while it builds each attempt, so a retry must rewind them or not run.
+    requests_mock.post(
+        "http://test.com/upload",
+        [
+            {"status_code": status_code, "headers": {"Retry-After": "1"}, "json": {"message": "slow down"}},
+            {"json": {"ok": True}},
+        ],
+    )
+    client = _BaseClient(clock=FakeClock())
+
+    try:
+        outcome = client.do("POST", "http://test.com/upload", **upload())
+    except DatabricksError as err:
+        outcome = (type(err), err.args)
+
+    def sent_body(request) -> bytes:
+        boundary = request.headers["Content-Type"].partition("boundary=")[2]
+        return request.body.replace(boundary.encode(), b"BOUNDARY")
+
+    assert (outcome, [sent_body(r) for r in requests_mock.request_history]) == expected
 
 
 def test_is_retryable_without_method_keeps_timeouts_retryable():

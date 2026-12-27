@@ -49,6 +49,26 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: EndpointGuidance
+   :members:
+   :undoc-members:
+
+.. autoclass:: EndpointMetric
+   :members:
+   :undoc-members:
+
+.. autoclass:: EndpointMetricLabel
+   :members:
+   :undoc-members:
+
+.. autoclass:: EndpointMetricPoint
+   :members:
+   :undoc-members:
+
+.. autoclass:: EndpointMetricSeries
+   :members:
+   :undoc-members:
+
 .. autoclass:: EndpointScalingInfo
    :members:
    :undoc-members:
@@ -75,6 +95,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: ESTIMATING
       :value: "ESTIMATING"
+
+   .. py:attribute:: FINALIZING
+      :value: "FINALIZING"
 
    .. py:attribute:: INITIALIZING_INDEX
       :value: "INITIALIZING_INDEX"
@@ -128,9 +151,44 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: STORAGE_OPTIMIZED
       :value: "STORAGE_OPTIMIZED"
 
+.. autoclass:: EndpointWarning
+   :members:
+   :undoc-members:
+
 .. autoclass:: FacetResultData
    :members:
    :undoc-members:
+
+.. py:class:: GuidanceType
+
+   Type of guidance that can apply to an endpoint.
+
+   .. py:attribute:: EDUCATION
+      :value: "EDUCATION"
+
+   .. py:attribute:: EMBEDDING_BOTTLENECK
+      :value: "EMBEDDING_BOTTLENECK"
+
+   .. py:attribute:: EXPENSIVE_QUERY_SHAPE
+      :value: "EXPENSIVE_QUERY_SHAPE"
+
+   .. py:attribute:: NEAR_TARGET_QPS
+      :value: "NEAR_TARGET_QPS"
+
+   .. py:attribute:: PAT_AUTH
+      :value: "PAT_AUTH"
+
+   .. py:attribute:: RAISE_TARGET_QPS
+      :value: "RAISE_TARGET_QPS"
+
+   .. py:attribute:: REDUCE_TARGET_QPS
+      :value: "REDUCE_TARGET_QPS"
+
+   .. py:attribute:: TARGET_QPS_NOT_SET
+      :value: "TARGET_QPS_NOT_SET"
+
+   .. py:attribute:: WORKSPACE_ROUTE_LIMIT
+      :value: "WORKSPACE_ROUTE_LIMIT"
 
 .. autoclass:: Index
    :members:
@@ -222,6 +280,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: MetricsEndpointResponse
+   :members:
+   :undoc-members:
+
 .. py:class:: PipelineType
 
    Pipeline execution mode for a Delta Sync index. Required on create for Delta Sync indexes; the legacy backend rejects an unset value with INVALID_PARAMETER_VALUE.
@@ -288,6 +350,40 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: TargetQpsIncreaseRecommendation
+   :members:
+   :undoc-members:
+
+.. py:class:: TargetQpsIncreaseRecommendationLimit
+
+   Why the suggestion stops short of the traffic, or why there is none.
+
+   .. py:attribute:: AT_MAX_TARGET_QPS
+      :value: "AT_MAX_TARGET_QPS"
+
+   .. py:attribute:: CAPACITY_LIMIT
+      :value: "CAPACITY_LIMIT"
+
+   .. py:attribute:: MAX_TARGET_QPS
+      :value: "MAX_TARGET_QPS"
+
+   .. py:attribute:: STEP_LIMIT
+      :value: "STEP_LIMIT"
+
+.. autoclass:: TargetQpsRecommendation
+   :members:
+   :undoc-members:
+
+.. py:class:: TargetQpsRecommendationRecommendationLevel
+
+   Severity of a Target QPS recommendation.
+
+   .. py:attribute:: INFO
+      :value: "INFO"
+
+   .. py:attribute:: WARNING
+      :value: "WARNING"
+
 .. py:class:: ThroughputChangeRequestState
 
    State of the most recent throughput change request issued against a Storage Optimized endpoint. Surfaced on ``EndpointThroughputInfo.change_request_state``.
@@ -313,3 +409,13 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: UpsertDataResponse
    :members:
    :undoc-members:
+
+.. py:class:: WarningStatusCode
+
+   Status code categorizing an advisory warning surfaced on an AI Search endpoint.
+
+   .. py:attribute:: ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE
+      :value: "ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE"
+
+   .. py:attribute:: ENDPOINT_HAS_MANAGED_INDEX
+      :value: "ENDPOINT_HAS_MANAGED_INDEX"

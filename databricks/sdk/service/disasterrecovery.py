@@ -370,6 +370,33 @@ class LocationMappingEntry:
 
 
 @dataclass
+class RefreshAssetReplicationConfigResponse:
+    """The result of RefreshAssetReplicationConfig."""
+
+    failover_group: Optional[FailoverGroup] = None
+    """The failover group after the call. With validate_only, the group as it is now."""
+
+    def as_dict(self) -> dict:
+        """Serializes the RefreshAssetReplicationConfigResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.failover_group:
+            body["failover_group"] = self.failover_group.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the RefreshAssetReplicationConfigResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.failover_group:
+            body["failover_group"] = self.failover_group
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> RefreshAssetReplicationConfigResponse:
+        """Deserializes the RefreshAssetReplicationConfigResponse from a dictionary."""
+        return cls(failover_group=_from_dict(d, "failover_group", FailoverGroup))
+
+
+@dataclass
 class StableUrl:
     """A stable URL provides a failover-aware endpoint for accessing a workspace. Its lifecycle is
     independent of any failover group."""
@@ -391,7 +418,9 @@ class StableUrl:
     URL is not attached to any failover group."""
 
     name: Optional[str] = None
-    """Fully qualified resource name. Format: accounts/{account_id}/stable-urls/{stable_url_id}."""
+    """Fully qualified resource name. Format: accounts/{account_id}/stable-urls/{stable_url_id}. The
+    server builds the name from ``stable_url_id`` on create and ignores any value set in the create
+    request."""
 
     stable_workspace_id: Optional[str] = None
     """The stable workspace ID for this stable URL. Generated on creation and immutable thereafter;
@@ -638,7 +667,10 @@ class DisasterRecoveryAPI:
     def create_stable_url(
         self, parent: str, stable_url: StableUrl, stable_url_id: str, *, validate_only: Optional[bool] = None
     ) -> StableUrl:
-        """Create a new stable URL.
+        """Create a new stable URL for a workspace. The form of ``url`` depends on whether the workspace uses
+        front-end Private Link, and the request fails if the workspace does not use it and the account has no
+        host configured for stable URLs. Attach the stable URL to a failover group through the group's
+        ``stable_url_names`` so that it follows the group's primary workspace across failovers.
 
         :param parent: str
           The parent resource. Format: accounts/{account_id}.
@@ -648,7 +680,9 @@ class DisasterRecoveryAPI:
           Client-provided identifier for the stable URL. Used to construct the resource name as
           {parent}/stable-urls/{stable_url_id}.
         :param validate_only: bool (optional)
-          When true, validates the request without creating the stable URL.
+          When true, validates the request without creating the stable URL. The response previews the stable
+          URL that would be created; for Private Link workspaces ``url`` is empty because the hostname is
+          assigned only on creation.
 
         :returns: :class:`StableUrl`
         """
@@ -693,7 +727,8 @@ class DisasterRecoveryAPI:
         self._api.do("DELETE", f"/api/disaster-recovery/v1/{name}", query=query, headers=headers)
 
     def delete_stable_url(self, name: str):
-        """Delete a stable URL.
+        """Delete a stable URL. A stable URL that is attached to a failover group cannot be deleted; detach it
+        from the group or delete the group first.
 
         :param name: str
           The fully qualified resource name. Format: accounts/{account_id}/stable-urls/{stable_url_id}.
@@ -869,6 +904,35 @@ class DisasterRecoveryAPI:
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]
+
+    def refresh_asset_replication_config(
+        self, name: str, *, validate_only: Optional[bool] = None
+    ) -> RefreshAssetReplicationConfigResponse:
+        """Adds the asset types that new failover groups get by default and this one doesn't have yet. Types it
+        already has are kept, and opt-in types such as pipelines are not added. New types are copied to the
+        secondary before the group can fail over again. The group must be ACTIVE.
+
+        :param name: str
+          The fully qualified resource name of the failover group to refresh. Format:
+          accounts/{account_id}/failover-groups/{failover_group_id}.
+        :param validate_only: bool (optional)
+          When true, checks the request without applying the change.
+
+        :returns: :class:`RefreshAssetReplicationConfigResponse`
+        """
+
+        body = {}
+        if validate_only is not None:
+            body["validate_only"] = validate_only
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        res = self._api.do(
+            "POST", f"/api/disaster-recovery/v1/{name}/refreshAssetReplicationConfig", body=body, headers=headers
+        )
+        return RefreshAssetReplicationConfigResponse.from_dict(res)
 
     def update_failover_group(
         self, name: str, failover_group: FailoverGroup, update_mask: FieldMask, *, etag: Optional[str] = None

@@ -245,6 +245,7 @@ def runtime_oauth(cfg: "Config") -> Optional[CredentialsProvider]:
         scopes=cfg.get_scopes_as_string(),
         authorization_details=cfg.authorization_details,
         group_id=cfg.group_id,
+        http_timeout_seconds=cfg.http_timeout_seconds,
     )
 
     def inner() -> Dict[str, str]:
@@ -255,6 +256,13 @@ def runtime_oauth(cfg: "Config") -> Optional[CredentialsProvider]:
         return token_source.token()
 
     return OAuthCredentialsProvider(inner, token)
+
+
+def _client_secret_reader_for(cfg: "Config", attr_name: str) -> Optional[Callable[[], Optional[str]]]:
+    # Duck-typed configs that predate secret reloading lack _secret_reader. They keep the fixed secret they were
+    # built with instead of failing provider construction.
+    secret_reader = getattr(cfg, "_secret_reader", None)
+    return secret_reader(attr_name) if secret_reader is not None else None
 
 
 @oauth_credentials_strategy("oauth-m2m", ["host", "client_id", "client_secret"], supports_group=True)
@@ -276,6 +284,8 @@ def oauth_service_principal(cfg: "Config") -> Optional[CredentialsProvider]:
         disable_async=cfg.disable_async_token_refresh,
         authorization_details=cfg.authorization_details,
         endpoint_params=endpoint_params,
+        http_timeout_seconds=cfg.http_timeout_seconds,
+        _client_secret_reader=_client_secret_reader_for(cfg, "client_secret"),
     )
 
     def inner() -> Dict[str, str]:
@@ -340,6 +350,9 @@ def external_browser(cfg: "Config") -> Optional[CredentialsProvider]:
             # by going through the OAuth login flow.
             credentials.token()
             return credentials(cfg)
+        except requests.Timeout:
+            # A new browser login could sign in as a different identity, so a timeout stops authentication.
+            raise
         # TODO: We should ideally use more specific exceptions.
         except Exception as e:
             logger.warning(f"Failed to refresh cached token: {e}. Initiating new OAuth login flow")
@@ -399,6 +412,8 @@ def azure_service_principal(cfg: "Config") -> CredentialsProvider:
             disable_async=cfg.disable_async_token_refresh,
             scopes=cfg.get_scopes_as_string(),
             authorization_details=cfg.authorization_details,
+            http_timeout_seconds=cfg.http_timeout_seconds,
+            _client_secret_reader=_client_secret_reader_for(cfg, "azure_client_secret"),
         )
 
     _ensure_host_present(cfg, token_source_for)
@@ -457,6 +472,7 @@ def oidc_credentials_provider(cfg, id_token_source: oidc.IdTokenSource) -> Optio
         disable_async=cfg.disable_async_token_refresh,
         scopes=cfg.get_scopes_as_string(),
         group_id=cfg.group_id,
+        http_timeout_seconds=cfg.http_timeout_seconds,
     )
 
     def refreshed_headers() -> Dict[str, str]:
@@ -526,6 +542,7 @@ def _oidc_credentials_provider(
             use_params=True,
             disable_async=cfg.disable_async_token_refresh,
             authorization_details=cfg.authorization_details,
+            http_timeout_seconds=cfg.http_timeout_seconds,
         )
 
     def refreshed_headers() -> Dict[str, str]:
@@ -604,6 +621,7 @@ def github_oidc_azure(cfg: "Config") -> Optional[CredentialsProvider]:
         disable_async=cfg.disable_async_token_refresh,
         scopes=cfg.get_scopes_as_string(),
         authorization_details=cfg.authorization_details,
+        http_timeout_seconds=cfg.http_timeout_seconds,
     )
 
     def refreshed_headers() -> Dict[str, str]:

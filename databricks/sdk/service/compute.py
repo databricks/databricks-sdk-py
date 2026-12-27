@@ -25,6 +25,7 @@ from databricks.sdk.service._internal import (
     _timestamp,
     Wait,
 )
+from databricks.sdk.common.types.fieldmask import FieldMask
 
 
 _LOG = logging.getLogger("databricks.sdk")
@@ -4166,7 +4167,8 @@ class EventDetails:
     """A termination reason:
     
     - On a TERMINATED event, this is the reason of the termination.
-    - On a RESIZE_COMPLETE event, this indicates the reason that we failed to acquire some nodes."""
+    - On a RESIZE_COMPLETE event, this indicates the reason that we failed to acquire some nodes.
+    - On a RESTARTING event, this is the reason of a restart initiated by Databricks, if any."""
 
     target_num_vcpus: Optional[int] = None
     """The targeted number of vCPUs in the cluster."""
@@ -4772,25 +4774,29 @@ class GetInstancePool:
 
     custom_tags: Optional[Dict[str, str]] = None
     """Additional tags for pool resources. Databricks will tag all pool resources (e.g., AWS instances
-    and EBS volumes) with these tags in addition to ``default_tags``. Notes:
+    and EBS volumes) with these tags in addition to ``default_tags``, and clusters backed by the
+    pool inherit them. When editing a pool, omitting this field or passing an empty map keeps the
+    existing tags, and a non-empty map replaces them. Notes:
     
     - Currently, Databricks allows at most 45 custom tags"""
 
     default_tags: Optional[Dict[str, str]] = None
-    """Tags that are added by Databricks regardless of any ``custom_tags``, including:
+    """Tags that Databricks adds to every pool resource in addition to any ``custom_tags``:
     
     - Vendor: Databricks
     - DatabricksInstancePoolCreatorId: <user_id_of_creator>
     - DatabricksInstancePoolId: <id_of_pool>"""
 
     disk_spec: Optional[DiskSpec] = None
-    """Defines the specification of the disks that will be attached to all spark containers."""
+    """Defines the specification of the disks that will be attached to all spark containers. The disk
+    specification cannot be changed after the pool is created."""
 
     enable_elastic_disk: Optional[bool] = None
-    """Autoscaling Local Storage: when enabled, this instances in this pool will dynamically acquire
-    additional disk space when its Spark workers are running low on disk space. In AWS, this feature
-    requires specific AWS permissions to function correctly - refer to the User Guide for more
-    details."""
+    """Autoscaling Local Storage: when enabled, the instances in this pool will dynamically acquire
+    additional disk space when their Spark workers are running low on disk space. In AWS, this
+    feature requires specific AWS permissions to function correctly; see
+    https://docs.databricks.com/aws/en/compute/pools#autoscaling-local-storage for details. This
+    setting cannot be changed after the pool is created."""
 
     gcp_attributes: Optional[InstancePoolGcpAttributes] = None
     """Attributes related to instance pools running on Google Cloud Platform. If not specified at pool
@@ -4810,29 +4816,35 @@ class GetInstancePool:
     max_capacity: Optional[int] = None
     """Maximum number of outstanding instances to keep in the pool, including both instances used by
     clusters and idle instances. Clusters that require further instance provisioning will fail
-    during upsize requests."""
+    during upsize requests. If unset, the pool size is not capped."""
 
     min_idle_instances: Optional[int] = None
-    """Minimum number of idle instances to keep in the instance pool"""
+    """Minimum number of idle instances to keep in the instance pool. These instances do not terminate
+    regardless of ``idle_instance_autotermination_minutes``, and the pool provisions replacements
+    when clusters consume them. Defaults to 0."""
 
     node_type_flexibility: Optional[NodeTypeFlexibility] = None
     """Flexible node type configuration for the pool."""
 
     node_type_id: Optional[str] = None
     """This field encodes, through a single value, the resources available to each of the Spark nodes
-    in this cluster. For example, the Spark nodes can be provisioned and optimized for memory or
-    compute intensive workloads. A list of available node types can be retrieved by using the
-    `clusters/listNodeTypes <https://docs.databricks.com/api/workspace/clusters/listnodetypes>`__
-    API call. The node type cannot be changed after the pool is created."""
+    in clusters that use this pool. For example, the Spark nodes can be provisioned and optimized
+    for memory or compute intensive workloads. A list of available node types can be retrieved by
+    using the `clusters/listNodeTypes
+    <https://docs.databricks.com/api/workspace/clusters/listnodetypes>`__ API call. The node type
+    cannot be changed after the pool is created."""
 
     preloaded_docker_images: Optional[List[DockerImage]] = None
-    """Custom Docker Image BYOC"""
+    """A list containing at most one custom Docker image to preload on the pool's idle instances.
+    Clusters that use Databricks Container Services with the preloaded image start faster. The list
+    cannot be changed after the pool is created."""
 
     preloaded_spark_versions: Optional[List[str]] = None
     """A list containing at most one preloaded Spark image version for the pool. Pool-backed clusters
     started with the preloaded Spark version will start faster. A list of available Spark versions
     can be retrieved by using the `clusters/sparkVersions
-    <https://docs.databricks.com/api/workspace/clusters/sparkversions>`__ API call."""
+    <https://docs.databricks.com/api/workspace/clusters/sparkversions>`__ API call. The list cannot
+    be changed after the pool is created."""
 
     remote_disk_throughput: Optional[int] = None
     """If set, what the configurable throughput (in Mb/s) for the remote disk is. Currently only
@@ -5025,6 +5037,9 @@ class GetSparkVersionsResponse:
 
 @dataclass
 class GlobalInitScriptDetails:
+    """A global init script in the workspace. Only workspace admins can view and manage global init
+    scripts."""
+
     created_at: Optional[int] = None
     """Time when the script was created, represented as a Unix timestamp in milliseconds."""
 
@@ -5035,7 +5050,7 @@ class GlobalInitScriptDetails:
     """Specifies whether the script is enabled. The script runs only if enabled."""
 
     name: Optional[str] = None
-    """The name of the script"""
+    """The name of the script. The name must be unique within the workspace."""
 
     position: Optional[int] = None
     """The position of a script, where 0 represents the first script to run, 1 is the second script to
@@ -5048,7 +5063,7 @@ class GlobalInitScriptDetails:
     """Time when the script was updated, represented as a Unix timestamp in milliseconds."""
 
     updated_by: Optional[str] = None
-    """The username of the user who last updated the script"""
+    """The username of the user who last updated the script."""
 
     def as_dict(self) -> dict:
         """Serializes the GlobalInitScriptDetails into a dictionary suitable for use as a JSON request body."""
@@ -5109,6 +5124,9 @@ class GlobalInitScriptDetails:
 
 @dataclass
 class GlobalInitScriptDetailsWithContent:
+    """A global init script in the workspace. Only workspace admins can view and manage global init
+    scripts."""
+
     created_at: Optional[int] = None
     """Time when the script was created, represented as a Unix timestamp in milliseconds."""
 
@@ -5119,7 +5137,7 @@ class GlobalInitScriptDetailsWithContent:
     """Specifies whether the script is enabled. The script runs only if enabled."""
 
     name: Optional[str] = None
-    """The name of the script"""
+    """The name of the script. The name must be unique within the workspace."""
 
     position: Optional[int] = None
     """The position of a script, where 0 represents the first script to run, 1 is the second script to
@@ -5135,7 +5153,7 @@ class GlobalInitScriptDetailsWithContent:
     """Time when the script was updated, represented as a Unix timestamp in milliseconds."""
 
     updated_by: Optional[str] = None
-    """The username of the user who last updated the script"""
+    """The username of the user who last updated the script."""
 
     def as_dict(self) -> dict:
         """Serializes the GlobalInitScriptDetailsWithContent into a dictionary suitable for use as a JSON request body."""
@@ -5613,25 +5631,29 @@ class InstancePoolAndStats:
 
     custom_tags: Optional[Dict[str, str]] = None
     """Additional tags for pool resources. Databricks will tag all pool resources (e.g., AWS instances
-    and EBS volumes) with these tags in addition to ``default_tags``. Notes:
+    and EBS volumes) with these tags in addition to ``default_tags``, and clusters backed by the
+    pool inherit them. When editing a pool, omitting this field or passing an empty map keeps the
+    existing tags, and a non-empty map replaces them. Notes:
     
     - Currently, Databricks allows at most 45 custom tags"""
 
     default_tags: Optional[Dict[str, str]] = None
-    """Tags that are added by Databricks regardless of any ``custom_tags``, including:
+    """Tags that Databricks adds to every pool resource in addition to any ``custom_tags``:
     
     - Vendor: Databricks
     - DatabricksInstancePoolCreatorId: <user_id_of_creator>
     - DatabricksInstancePoolId: <id_of_pool>"""
 
     disk_spec: Optional[DiskSpec] = None
-    """Defines the specification of the disks that will be attached to all spark containers."""
+    """Defines the specification of the disks that will be attached to all spark containers. The disk
+    specification cannot be changed after the pool is created."""
 
     enable_elastic_disk: Optional[bool] = None
-    """Autoscaling Local Storage: when enabled, this instances in this pool will dynamically acquire
-    additional disk space when its Spark workers are running low on disk space. In AWS, this feature
-    requires specific AWS permissions to function correctly - refer to the User Guide for more
-    details."""
+    """Autoscaling Local Storage: when enabled, the instances in this pool will dynamically acquire
+    additional disk space when their Spark workers are running low on disk space. In AWS, this
+    feature requires specific AWS permissions to function correctly; see
+    https://docs.databricks.com/aws/en/compute/pools#autoscaling-local-storage for details. This
+    setting cannot be changed after the pool is created."""
 
     gcp_attributes: Optional[InstancePoolGcpAttributes] = None
     """Attributes related to instance pools running on Google Cloud Platform. If not specified at pool
@@ -5654,29 +5676,35 @@ class InstancePoolAndStats:
     max_capacity: Optional[int] = None
     """Maximum number of outstanding instances to keep in the pool, including both instances used by
     clusters and idle instances. Clusters that require further instance provisioning will fail
-    during upsize requests."""
+    during upsize requests. If unset, the pool size is not capped."""
 
     min_idle_instances: Optional[int] = None
-    """Minimum number of idle instances to keep in the instance pool"""
+    """Minimum number of idle instances to keep in the instance pool. These instances do not terminate
+    regardless of ``idle_instance_autotermination_minutes``, and the pool provisions replacements
+    when clusters consume them. Defaults to 0."""
 
     node_type_flexibility: Optional[NodeTypeFlexibility] = None
     """Flexible node type configuration for the pool."""
 
     node_type_id: Optional[str] = None
     """This field encodes, through a single value, the resources available to each of the Spark nodes
-    in this cluster. For example, the Spark nodes can be provisioned and optimized for memory or
-    compute intensive workloads. A list of available node types can be retrieved by using the
-    `clusters/listNodeTypes <https://docs.databricks.com/api/workspace/clusters/listnodetypes>`__
-    API call. The node type cannot be changed after the pool is created."""
+    in clusters that use this pool. For example, the Spark nodes can be provisioned and optimized
+    for memory or compute intensive workloads. A list of available node types can be retrieved by
+    using the `clusters/listNodeTypes
+    <https://docs.databricks.com/api/workspace/clusters/listnodetypes>`__ API call. The node type
+    cannot be changed after the pool is created."""
 
     preloaded_docker_images: Optional[List[DockerImage]] = None
-    """Custom Docker Image BYOC"""
+    """A list containing at most one custom Docker image to preload on the pool's idle instances.
+    Clusters that use Databricks Container Services with the preloaded image start faster. The list
+    cannot be changed after the pool is created."""
 
     preloaded_spark_versions: Optional[List[str]] = None
     """A list containing at most one preloaded Spark image version for the pool. Pool-backed clusters
     started with the preloaded Spark version will start faster. A list of available Spark versions
     can be retrieved by using the `clusters/sparkVersions
-    <https://docs.databricks.com/api/workspace/clusters/sparkversions>`__ API call."""
+    <https://docs.databricks.com/api/workspace/clusters/sparkversions>`__ API call. The list cannot
+    be changed after the pool is created."""
 
     remote_disk_throughput: Optional[int] = None
     """If set, what the configurable throughput (in Mb/s) for the remote disk is. Currently only
@@ -5855,9 +5883,9 @@ class InstancePoolAwsAttributes:
     """Identifier for the availability zone/datacenter in which the cluster resides. This string will
     be of a form like "us-west-2a". The provided availability zone must be in the same region as the
     Databricks deployment. For example, "us-west-2a" is not a valid zone id if the Databricks
-    deployment resides in the "us-east-1" region. This is an optional field at cluster creation, and
-    if not specified, a default zone will be used. The list of available zones as well as the
-    default value can be found by using the ``List Zones`` method.
+    deployment resides in the "us-east-1" region. This is an optional field at pool creation, and if
+    not specified, a default zone will be used. The list of available zones as well as the default
+    value can be found by using the ``List Zones`` method.
     
     Set this field to "auto" to enable Auto-AZ, in which case Databricks selects the availability
     zone for each cluster independently when the cluster launches, and retries another zone if the
@@ -6184,7 +6212,7 @@ class InstancePoolPermissionsDescription:
 
 
 class InstancePoolState(Enum):
-    """The state of a Cluster. The current allowable state transitions are as follows:
+    """The state of an instance pool. The current allowable state transitions are as follows:
 
     - ``ACTIVE`` -> ``STOPPED``
     - ``ACTIVE`` -> ``DELETED``
@@ -6250,9 +6278,9 @@ class InstancePoolStats:
 @dataclass
 class InstancePoolStatus:
     pending_instance_errors: Optional[List[PendingInstanceError]] = None
-    """List of error messages for the failed pending instances. The pending_instance_errors follows
-    FIFO with maximum length of the min_idle of the pool. The pending_instance_errors is emptied
-    once the number of exiting available instances reaches the min_idle of the pool."""
+    """List of errors for pending instances that failed to launch, most recent first. The list holds at
+    most ``min_idle_instances`` entries, and never more than 20, and is emptied once the pool has at
+    least ``min_idle_instances`` available instances and no pending ones."""
 
     def as_dict(self) -> dict:
         """Serializes the InstancePoolStatus into a dictionary suitable for use as a JSON request body."""
@@ -6852,6 +6880,7 @@ class ListGlobalInitScriptsResponse:
 @dataclass
 class ListInstancePools:
     instance_pools: Optional[List[InstancePoolAndStats]] = None
+    """Instance pools in the workspace, each with its usage statistics and status."""
 
     def as_dict(self) -> dict:
         """Serializes the ListInstancePools into a dictionary suitable for use as a JSON request body."""
@@ -7274,8 +7303,8 @@ class NodeType:
     """Whether the node type is deprecated. Non-deprecated node types offer greater performance."""
 
     is_encrypted_in_transit: Optional[bool] = None
-    """AWS specific, whether this instance supports encryption in transit, used for hipaa and pci
-    workloads."""
+    """Whether this node type supports encryption in transit, which matters for workloads that need it,
+    such as hipaa and pci. Always true on GCP; on AWS and Azure it depends on the node type."""
 
     is_graviton: Optional[bool] = None
     """Whether this is an Arm-based instance."""
@@ -7536,11 +7565,14 @@ class PendingEnforcementEnforcementStatus(Enum):
 
 @dataclass
 class PendingInstanceError:
-    """Error message of a failed pending instances"""
+    """Error for an instance that failed to launch while the pool was provisioning it."""
 
     instance_id: Optional[str] = None
+    """Identifier of the pending instance that failed to launch."""
 
     message: Optional[str] = None
+    """Error message describing why the instance failed to launch. The message may be omitted, because
+    not all pool status reads include it."""
 
     def as_dict(self) -> dict:
         """Serializes the PendingInstanceError into a dictionary suitable for use as a JSON request body."""
@@ -10617,7 +10649,7 @@ class ClustersAPI:
 
     def get(self, cluster_id: str) -> ClusterDetails:
         """Retrieves the information for a cluster given its identifier. Clusters can be described while they are
-        running, or up to 60 days after they are terminated.
+        running, or up to 30 days after they are terminated. Pinned clusters can be described indefinitely.
 
         :param cluster_id: str
           The cluster about which to retrieve information.
@@ -11506,12 +11538,14 @@ class GlobalInitScriptsAPI:
     def create(
         self, name: str, script: str, *, enabled: Optional[bool] = None, position: Optional[int] = None
     ) -> CreateResponse:
-        """Creates a new global init script in this workspace.
+        """Creates a new global init script in this workspace. The number of global init scripts per workspace is
+        limited.
 
         :param name: str
-          The name of the script
+          The name of the script. The name must be unique within the workspace.
         :param script: str
-          The Base64-encoded content of the script.
+          The Base64-encoded content of the script. The decoded content must not be empty and cannot exceed 64
+          KB.
         :param enabled: bool (optional)
           Specifies whether the script is enabled. The script runs only if enabled.
         :param position: int (optional)
@@ -11618,9 +11652,10 @@ class GlobalInitScriptsAPI:
         :param script_id: str
           The ID of the global init script.
         :param name: str
-          The name of the script
+          The name of the script. The name must be unique within the workspace.
         :param script: str
-          The Base64-encoded content of the script.
+          The Base64-encoded content of the script. The decoded content must not be empty and cannot exceed 64
+          KB.
         :param enabled: bool (optional)
           Specifies whether the script is enabled. The script runs only if enabled.
         :param position: int (optional)
@@ -11704,8 +11739,8 @@ class InstancePoolsAPI:
           characters.
         :param node_type_id: str
           This field encodes, through a single value, the resources available to each of the Spark nodes in
-          this cluster. For example, the Spark nodes can be provisioned and optimized for memory or compute
-          intensive workloads. A list of available node types can be retrieved by using the
+          clusters that use this pool. For example, the Spark nodes can be provisioned and optimized for
+          memory or compute intensive workloads. A list of available node types can be retrieved by using the
           `clusters/listNodeTypes <https://docs.databricks.com/api/workspace/clusters/listnodetypes>`__ API
           call. The node type cannot be changed after the pool is created.
         :param aws_attributes: :class:`InstancePoolAwsAttributes` (optional)
@@ -11716,15 +11751,20 @@ class InstancePoolsAPI:
           default values will be used.
         :param custom_tags: Dict[str,str] (optional)
           Additional tags for pool resources. Databricks will tag all pool resources (e.g., AWS instances and
-          EBS volumes) with these tags in addition to ``default_tags``. Notes:
+          EBS volumes) with these tags in addition to ``default_tags``, and clusters backed by the pool
+          inherit them. When editing a pool, omitting this field or passing an empty map keeps the existing
+          tags, and a non-empty map replaces them. Notes:
 
           - Currently, Databricks allows at most 45 custom tags
         :param disk_spec: :class:`DiskSpec` (optional)
-          Defines the specification of the disks that will be attached to all spark containers.
+          Defines the specification of the disks that will be attached to all spark containers. The disk
+          specification cannot be changed after the pool is created.
         :param enable_elastic_disk: bool (optional)
-          Autoscaling Local Storage: when enabled, this instances in this pool will dynamically acquire
-          additional disk space when its Spark workers are running low on disk space. In AWS, this feature
-          requires specific AWS permissions to function correctly - refer to the User Guide for more details.
+          Autoscaling Local Storage: when enabled, the instances in this pool will dynamically acquire
+          additional disk space when their Spark workers are running low on disk space. In AWS, this feature
+          requires specific AWS permissions to function correctly; see
+          https://docs.databricks.com/aws/en/compute/pools#autoscaling-local-storage for details. This setting
+          cannot be changed after the pool is created.
         :param gcp_attributes: :class:`InstancePoolGcpAttributes` (optional)
           Attributes related to instance pools running on Google Cloud Platform. If not specified at pool
           creation, a set of default values will be used.
@@ -11737,18 +11777,23 @@ class InstancePoolsAPI:
         :param max_capacity: int (optional)
           Maximum number of outstanding instances to keep in the pool, including both instances used by
           clusters and idle instances. Clusters that require further instance provisioning will fail during
-          upsize requests.
+          upsize requests. If unset, the pool size is not capped.
         :param min_idle_instances: int (optional)
-          Minimum number of idle instances to keep in the instance pool
+          Minimum number of idle instances to keep in the instance pool. These instances do not terminate
+          regardless of ``idle_instance_autotermination_minutes``, and the pool provisions replacements when
+          clusters consume them. Defaults to 0.
         :param node_type_flexibility: :class:`NodeTypeFlexibility` (optional)
           Flexible node type configuration for the pool.
         :param preloaded_docker_images: List[:class:`DockerImage`] (optional)
-          Custom Docker Image BYOC
+          A list containing at most one custom Docker image to preload on the pool's idle instances. Clusters
+          that use Databricks Container Services with the preloaded image start faster. The list cannot be
+          changed after the pool is created.
         :param preloaded_spark_versions: List[str] (optional)
           A list containing at most one preloaded Spark image version for the pool. Pool-backed clusters
           started with the preloaded Spark version will start faster. A list of available Spark versions can
           be retrieved by using the `clusters/sparkVersions
-          <https://docs.databricks.com/api/workspace/clusters/sparkversions>`__ API call.
+          <https://docs.databricks.com/api/workspace/clusters/sparkversions>`__ API call. The list cannot be
+          changed after the pool is created.
         :param remote_disk_throughput: int (optional)
           If set, what the configurable throughput (in Mb/s) for the remote disk is. Currently only supported
           for GCP HYPERDISK_BALANCED types.
@@ -11840,22 +11885,28 @@ class InstancePoolsAPI:
         remote_disk_throughput: Optional[int] = None,
         total_initial_remote_disk_size: Optional[int] = None,
     ):
-        """Modifies the configuration of an existing instance pool.
+        """Modifies the configuration of an existing instance pool. Settings that are fixed at creation, such as
+        the node type, cannot be changed and the request fails if it attempts to change one. Omitted
+        ``min_idle_instances``, ``max_capacity`` and ``idle_instance_autotermination_minutes`` are reset to
+        their defaults; omitted ``custom_tags`` keep their current value. On Azure, an omitted
+        ``azure_attributes.capacity_reservation_group`` is removed.
 
         :param instance_pool_id: str
-          Instance pool ID
+          Identifier of the instance pool to edit.
         :param instance_pool_name: str
           Pool name requested by the user. Pool name must be unique. Length must be between 1 and 100
           characters.
         :param node_type_id: str
           This field encodes, through a single value, the resources available to each of the Spark nodes in
-          this cluster. For example, the Spark nodes can be provisioned and optimized for memory or compute
-          intensive workloads. A list of available node types can be retrieved by using the
+          clusters that use this pool. For example, the Spark nodes can be provisioned and optimized for
+          memory or compute intensive workloads. A list of available node types can be retrieved by using the
           `clusters/listNodeTypes <https://docs.databricks.com/api/workspace/clusters/listnodetypes>`__ API
           call. The node type cannot be changed after the pool is created.
         :param custom_tags: Dict[str,str] (optional)
           Additional tags for pool resources. Databricks will tag all pool resources (e.g., AWS instances and
-          EBS volumes) with these tags in addition to ``default_tags``. Notes:
+          EBS volumes) with these tags in addition to ``default_tags``, and clusters backed by the pool
+          inherit them. When editing a pool, omitting this field or passing an empty map keeps the existing
+          tags, and a non-empty map replaces them. Notes:
 
           - Currently, Databricks allows at most 45 custom tags
         :param idle_instance_autotermination_minutes: int (optional)
@@ -11867,9 +11918,11 @@ class InstancePoolsAPI:
         :param max_capacity: int (optional)
           Maximum number of outstanding instances to keep in the pool, including both instances used by
           clusters and idle instances. Clusters that require further instance provisioning will fail during
-          upsize requests.
+          upsize requests. If unset, the pool size is not capped.
         :param min_idle_instances: int (optional)
-          Minimum number of idle instances to keep in the instance pool
+          Minimum number of idle instances to keep in the instance pool. These instances do not terminate
+          regardless of ``idle_instance_autotermination_minutes``, and the pool provisions replacements when
+          clusters consume them. Defaults to 0.
         :param remote_disk_throughput: int (optional)
           If set, what the configurable throughput (in Mb/s) for the remote disk is. Currently only supported
           for GCP HYPERDISK_BALANCED types.
@@ -12600,6 +12653,69 @@ class ServerlessComputeServiceAPI:
     def __init__(self, api_client):
         self._api = api_client
 
+    def create_compute_policy(self, compute_policy: ComputePolicy) -> ComputePolicy:
+        """Creates a custom compute policy in the workspace.
+
+        :param compute_policy: :class:`ComputePolicy`
+          The compute policy to create.
+
+        :returns: :class:`ComputePolicy`
+        """
+
+        body = compute_policy.as_dict()
+        query = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", "/api/2.0/policies/compute", body=body, headers=headers)
+        return ComputePolicy.from_dict(res)
+
+    def delete_compute_policy(self, compute_policy_id: str):
+        """Deletes a custom compute policy in the workspace. Default (system-provisioned) policies cannot be
+        deleted.
+
+        :param compute_policy_id: str
+          The ID of the compute policy to delete.
+
+
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        self._api.do("DELETE", f"/api/2.0/policies/compute/{compute_policy_id}", headers=headers)
+
+    def get_compute_policy(self, compute_policy_id: str) -> ComputePolicy:
+        """Retrieves a compute policy by its ID.
+
+        :param compute_policy_id: str
+          The ID of the compute policy to retrieve.
+
+        :returns: :class:`ComputePolicy`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/policies/compute/{compute_policy_id}", headers=headers)
+        return ComputePolicy.from_dict(res)
+
     def list(self, *, page_size: Optional[int] = None, page_token: Optional[str] = None) -> Iterator[ServerlessCompute]:
         """Lists Interactive serverless computes that the caller can use or manage. Results are returned in an
         unspecified order.
@@ -12671,3 +12787,45 @@ class ServerlessComputeServiceAPI:
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]
+
+    def update_compute_policy(
+        self, compute_policy_id: str, compute_policy: ComputePolicy, update_mask: FieldMask
+    ) -> ComputePolicy:
+        """Updates a custom compute policy in the workspace. The display_name and allowed_compute_products are
+        mutable; use update_mask to control which fields change. Default (system-provisioned) policies cannot
+        be updated.
+
+        :param compute_policy_id: str
+          The unique identifier of the compute policy (UUID). Server-assigned on create.
+        :param compute_policy: :class:`ComputePolicy`
+          The compute policy to update. ``compute_policy.compute_policy_id`` identifies which policy to
+          update; only the fields named in ``update_mask`` are applied.
+        :param update_mask: FieldMask
+          Fields to update, relative to ``compute_policy``. Must contain at least one path; the supported
+          paths are ``display_name`` and ``allowed_compute_products``. Updating ``allowed_compute_products``
+          replaces the complete product set and each supplied product's constraints. Omitted products are
+          removed; with Unified Compute Policy enabled but product replacement disabled, they are preserved
+          instead. An empty arm clears that product's limits; an absent or empty products object is invalid.
+          Removed Automated compute follows its recovery period. Nested masks and wildcards are unsupported.
+          ``display_name`` cannot be cleared: if it is in the mask it must be non-empty.
+
+        :returns: :class:`ComputePolicy`
+        """
+
+        body = compute_policy.as_dict()
+        query = {}
+        if update_mask is not None:
+            query["update_mask"] = update_mask.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "PATCH", f"/api/2.0/policies/compute/{compute_policy_id}", query=query, body=body, headers=headers
+        )
+        return ComputePolicy.from_dict(res)

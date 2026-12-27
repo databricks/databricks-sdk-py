@@ -25,9 +25,11 @@ These APIs are available from WorkspaceClient
    environments/index
    files/index
    genieagents/index
+   geniemigrate/index
    iam/index
    iamv2/index
    jobs/index
+   knowledge/index
    knowledgeassistants/index
    lakewatch/index
    marketplace/index
@@ -48,3 +50,5 @@ These APIs are available from WorkspaceClient
    tags/index
    vectorsearch/index
    workspace/index
+   workspacefilesv2/index
+   zeroops/index

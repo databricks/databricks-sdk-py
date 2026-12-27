@@ -83,6 +83,9 @@ _ERROR_CODES = {
 # Operations on presigned cloud URLs. They must never carry workspace credentials.
 _PRESIGNED_OPS = {"offload.part", "offload.get"}
 
+WORKSPACE_ID_HEADER = "X-Databricks-Workspace-Id"
+SPOG_WORKSPACE_ID = "1234"
+
 # Requests that pick the endpoint list or read file metadata rather than transfer data.
 _NOT_ENDPOINTS = {"endpoints", "scim", "probe", "workspace"}
 
@@ -137,10 +140,16 @@ def on_calls(fault: Fault, *calls: int) -> Callable[[int], Optional[Fault]]:
 
 class FakeFilesServer:
     def __init__(
-        self, faults: Optional[Dict[str, Callable[[int], Optional[Fault]]]] = None, plan: Optional[List[dict]] = None
+        self,
+        faults: Optional[Dict[str, Callable[[int], Optional[Fault]]]] = None,
+        plan: Optional[List[dict]] = None,
+        workspace_id: Optional[str] = None,
     ):
         # The list GET /api/2.0/fs/endpoints answers with; None means the workspace does not serve it.
         self.plan = plan
+        # Set, the Databricks hosts are unified (SPOG) hosts that route a request by its workspace ID header, and
+        # answer one without it with a 503.
+        self.workspace_id = workspace_id
         self.faults = faults or {}
         self.download_content = b""
         self.calls: List[str] = []
@@ -240,6 +249,17 @@ class FakeFilesServer:
             self.credentials[op].append(request.headers.get("Authorization") is not None)
             self.request_headers[op].append(dict(request.headers))
             self.urls[op].append(request.url)
+        # Presigned URLs are cloud storage, which must never see the header.
+        expected_workspace_id = None if op in _PRESIGNED_OPS else self.workspace_id
+        sent_workspace_id = request.headers.get(WORKSPACE_ID_HEADER)
+        if sent_workspace_id != expected_workspace_id:
+            with self._lock:
+                self.violations.append(
+                    f"{op} sent {WORKSPACE_ID_HEADER} {sent_workspace_id!r}, not {expected_workspace_id!r}"
+                )
+            if expected_workspace_id is not None:
+                body = {"error_code": "TEMPORARILY_UNAVAILABLE", "message": f"{op} has no workspace to route to"}
+                return requests_mock.create_response(request, status_code=503, json=body)
         fault = self.faults.get(op, lambda _: None)(call)
         if isinstance(fault, type):
             raise fault("simulated network failure")
@@ -343,9 +363,17 @@ def _read_body(request: requests.Request) -> bytes:
     return body.encode() if isinstance(body, str) else bytes(body)
 
 
-def _client(config: Config, storage_proxy: bool = False, endpoints_api: Optional[bool] = False) -> WorkspaceClient:
+def _client(
+    config: Config,
+    storage_proxy: bool = False,
+    endpoints_api: Optional[bool] = False,
+    workspace_id: Optional[str] = None,
+) -> WorkspaceClient:
     """endpoints_api=None keeps the flag's default."""
     config = config.copy()
+    # Config stores what it is given as a string, so None would become "None".
+    if workspace_id is not None:
+        config.workspace_id = workspace_id
     config.experimental_files_ext_enable_storage_proxy = storage_proxy
     if endpoints_api is not None:
         config.experimental_files_ext_enable_endpoints_api = endpoints_api
@@ -575,15 +603,26 @@ def expected_download(scenario: Scenario):
     return PermissionDenied if state == REJECTS else RuntimeError
 
 
-def _scenario_client(config: Config, scenario: Scenario) -> WorkspaceClient:
+def _scenario_client(config: Config, scenario: Scenario, workspace_id: Optional[str]) -> WorkspaceClient:
     endpoint_list = scenario.endpoint_list
-    return _client(config, storage_proxy=endpoint_list.storage_proxy, endpoints_api=endpoint_list.plan is not None)
+    return _client(
+        config,
+        storage_proxy=endpoint_list.storage_proxy,
+        endpoints_api=endpoint_list.plan is not None,
+        workspace_id=workspace_id,
+    )
 
 
+# A workspace host, or a unified (SPOG) host that a client reaches with its workspace ID. Every scenario has the same
+# outcome on both.
+HOSTS = {"workspace host": None, "unified host": SPOG_WORKSPACE_ID}
+
+
+@pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize("scenario", UPLOAD_SCENARIOS, ids=str)
-def test_upload_scenario(config, tmp_path, scenario):
-    server = FakeFilesServer(scenario.faults(), scenario.endpoint_list.plan)
-    w = _scenario_client(config, scenario)
+def test_upload_scenario(config, tmp_path, scenario, host):
+    server = FakeFilesServer(scenario.faults(), scenario.endpoint_list.plan, HOSTS[host])
+    w = _scenario_client(config, scenario, HOSTS[host])
     data = _DATA[scenario.size]
     expected = expected_upload(scenario)
 
@@ -621,11 +660,12 @@ def _download_to(w: WorkspaceClient, use_parallel: bool, parallelism: Optional[i
             return f.read()
 
 
+@pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize("scenario", DOWNLOAD_SCENARIOS, ids=str)
-def test_download_scenario(config, scenario):
-    server = FakeFilesServer(scenario.faults(), scenario.endpoint_list.plan)
+def test_download_scenario(config, scenario, host):
+    server = FakeFilesServer(scenario.faults(), scenario.endpoint_list.plan, HOSTS[host])
     server.download_content = _DATA[scenario.size]
-    w = _scenario_client(config, scenario)
+    w = _scenario_client(config, scenario, HOSTS[host])
     download = {
         "stream": lambda: _download(w),
         "to-file": lambda: _download_to(w, use_parallel=False),
@@ -791,17 +831,264 @@ def test_an_empty_upload_is_sent_with_a_content_length(config, tmp_path, source,
 
 @pytest.mark.parametrize("source", ["file", "seekable"])
 def test_storage_proxy_single_shot_onto_an_existing_file_is_already_exists(config, tmp_path, source):
-    server = FakeFilesServer({"dp.single": always(412)}, DATA_PLANE)
-    config = config.copy()
-    config.workspace_id = "1234"
-    w = _client(config, endpoints_api=True)
+    server = FakeFilesServer({"dp.single": always(412)}, DATA_PLANE, SPOG_WORKSPACE_ID)
+    w = _client(config, endpoints_api=True, workspace_id=SPOG_WORKSPACE_ID)
 
     with pytest.raises(AlreadyExists):
         _run(server, lambda: _upload(w, source, SMALL, False, tmp_path, overwrite=False))
 
     # The conflict is the caller's, so the upload does not move on to the workspace.
     assert "floor.single" not in server.calls
-    assert server.request_headers["dp.single"][0]["X-Databricks-Workspace-Id"] == "1234"
+
+
+# ======================== Workspace ID on unified hosts ========================
+
+
+@dataclass(frozen=True)
+class WorkspaceIdCase:
+    name: str
+    plan: Optional[List[dict]]
+    faults: Dict[str, Callable[[int], Optional[Fault]]]
+    transfer: str
+    workspace_id: Optional[str]
+    # Every operation the transfer sends to a Databricks host, then every one it sends to cloud storage.
+    databricks_ops: Tuple[str, ...]
+    cloud_ops: Tuple[str, ...] = ()
+
+    def __str__(self) -> str:
+        return self.name
+
+
+_WORKSPACE_ID_CASES = [
+    WorkspaceIdCase(
+        "presigned download",
+        None,
+        {},
+        "download",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "offload.download-url"),
+        ("offload.get",),
+    ),
+    WorkspaceIdCase(
+        "presigned download that falls back to the workspace",
+        None,
+        {"offload.get": always(403)},
+        "download",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "offload.download-url", "floor.get"),
+        ("offload.get",),
+    ),
+    WorkspaceIdCase(
+        "parallel download",
+        None,
+        {},
+        "parallel download",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "workspace.head", "offload.download-url"),
+        ("offload.get",),
+    ),
+    WorkspaceIdCase(
+        "presigned multipart upload",
+        None,
+        {},
+        "large upload",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "offload.initiate", "offload.part-urls", "offload.complete"),
+        ("offload.part",),
+    ),
+    WorkspaceIdCase(
+        "presigned multipart upload aborted, then single shot on the workspace",
+        None,
+        {"offload.part": always(403)},
+        "large upload",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "offload.initiate", "offload.part-urls", "offload.abort", "floor.single"),
+        ("offload.part",),
+    ),
+    WorkspaceIdCase(
+        "storage proxy download",
+        DATA_PLANE,
+        {},
+        "download",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "dp.get"),
+    ),
+    WorkspaceIdCase(
+        "storage proxy single shot upload",
+        DATA_PLANE,
+        {},
+        "small upload",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "dp.single"),
+    ),
+    WorkspaceIdCase(
+        "storage proxy multipart upload",
+        DATA_PLANE,
+        {},
+        "large upload",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "dp.initiate", "dp.part", "dp.complete"),
+    ),
+    WorkspaceIdCase(
+        "storage proxy multipart upload aborted, then presigned",
+        DATA_PLANE,
+        {"dp.part": always(403)},
+        "large upload",
+        SPOG_WORKSPACE_ID,
+        (
+            "endpoints",
+            "dp.initiate",
+            "dp.part",
+            "dp.abort",
+            "offload.initiate",
+            "offload.part-urls",
+            "offload.complete",
+        ),
+        ("offload.part",),
+    ),
+    WorkspaceIdCase(
+        "Files API 3.0 download",
+        RIG_PLAN,
+        {},
+        "download",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "rig.get"),
+    ),
+    WorkspaceIdCase(
+        "Files API 3.0 single shot upload",
+        RIG_PLAN,
+        {},
+        "small upload",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "rig.single"),
+    ),
+    WorkspaceIdCase(
+        "Files API 3.0 multipart upload",
+        RIG_PLAN,
+        {},
+        "large upload",
+        SPOG_WORKSPACE_ID,
+        ("endpoints", "rig.initiate", "rig.part", "rig.complete"),
+    ),
+    WorkspaceIdCase(
+        "Files API 3.0 multipart upload aborted, then presigned",
+        RIG_PLAN,
+        {"rig.part": always(403)},
+        "large upload",
+        SPOG_WORKSPACE_ID,
+        (
+            "endpoints",
+            "rig.initiate",
+            "rig.part",
+            "rig.abort",
+            "offload.initiate",
+            "offload.part-urls",
+            "offload.complete",
+        ),
+        ("offload.part",),
+    ),
+    WorkspaceIdCase(
+        "no workspace ID: presigned multipart upload aborted, then single shot on the workspace",
+        None,
+        {"offload.part": always(403)},
+        "large upload",
+        None,
+        ("endpoints", "offload.initiate", "offload.part-urls", "offload.abort", "floor.single"),
+        ("offload.part",),
+    ),
+    WorkspaceIdCase(
+        "no workspace ID: storage proxy multipart upload aborted, then presigned",
+        DATA_PLANE,
+        {"dp.part": always(403)},
+        "large upload",
+        None,
+        (
+            "endpoints",
+            "dp.initiate",
+            "dp.part",
+            "dp.abort",
+            "offload.initiate",
+            "offload.part-urls",
+            "offload.complete",
+        ),
+        ("offload.part",),
+    ),
+    WorkspaceIdCase(
+        "empty workspace ID: Files API 3.0 download",
+        RIG_PLAN,
+        {},
+        "download",
+        "",
+        ("endpoints", "rig.get"),
+    ),
+]
+
+# Every operation FakeFilesServer names on a Databricks host, except the deprecated storage proxy probe and the SCIM
+# lookup that transfers no longer send.
+_EVERY_DATABRICKS_OP = {
+    "endpoints",
+    "workspace.head",
+    "offload.initiate",
+    "offload.part-urls",
+    "offload.complete",
+    "offload.abort",
+    "offload.download-url",
+    "floor.single",
+    "floor.get",
+    "dp.initiate",
+    "dp.part",
+    "dp.complete",
+    "dp.abort",
+    "dp.single",
+    "dp.get",
+    "rig.initiate",
+    "rig.part",
+    "rig.complete",
+    "rig.abort",
+    "rig.single",
+    "rig.get",
+}
+
+
+def _run_transfer(w: WorkspaceClient, transfer: str, tmp_path) -> None:
+    if transfer == "download":
+        assert _download(w) == LARGE
+    elif transfer == "parallel download":
+        assert _download_to(w, use_parallel=True) == LARGE
+    elif transfer == "small upload":
+        _upload(w, "file", SMALL, False, tmp_path)
+    elif transfer == "large upload":
+        _upload(w, "file", LARGE, False, tmp_path)
+    else:
+        raise AssertionError(f"unknown transfer {transfer}")
+
+
+@pytest.mark.parametrize("case", _WORKSPACE_ID_CASES, ids=str)
+def test_workspace_id_header_on_every_request(config, tmp_path, case):
+    if case.transfer == "parallel download":
+        _skip_parallel_on_windows(True)
+    # The server expects no header when the client's workspace ID is "": no workspace has that ID.
+    server = FakeFilesServer(case.faults, case.plan, case.workspace_id or None)
+    server.download_content = LARGE
+    w = _client(config, endpoints_api=True, workspace_id=case.workspace_id)
+
+    _run(server, lambda: _run_transfer(w, case.transfer, tmp_path))
+
+    sent = {
+        op: {headers.get(WORKSPACE_ID_HEADER) for headers in server.request_headers[op]}
+        for op in server.request_headers
+    }
+    expected = {op: {case.workspace_id or None} for op in case.databricks_ops}
+    expected.update({op: {None} for op in case.cloud_ops})
+    assert sent == expected
+
+
+def test_workspace_id_cases_cover_every_databricks_request():
+    covered = set()
+    for case in _WORKSPACE_ID_CASES:
+        if case.workspace_id:
+            covered.update(case.databricks_ops)
+    assert covered == _EVERY_DATABRICKS_OP
 
 
 # ======================== Files API 3.0 (white box) ========================

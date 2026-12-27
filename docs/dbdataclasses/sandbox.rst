@@ -30,7 +30,7 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: ExecuteCommandStatus
 
-   Terminal status of a unary command execution.
+   Terminal status of a command execution.
 
    .. py:attribute:: EXECUTE_COMMAND_STATUS_COMPLETED
       :value: "EXECUTE_COMMAND_STATUS_COMPLETED"
@@ -49,6 +49,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: IdentitySpec
+   :members:
+   :undoc-members:
+
 .. autoclass:: ListCommandsResponse
    :members:
    :undoc-members:
@@ -58,6 +62,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: ListSandboxesResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: NetworkSpec
    :members:
    :undoc-members:
 
@@ -114,5 +122,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
       :value: "SANDBOX_STATE_STOPPING"
 
 .. autoclass:: SandboxStatus
+   :members:
+   :undoc-members:
+
+.. autoclass:: StorageSpec
    :members:
    :undoc-members:

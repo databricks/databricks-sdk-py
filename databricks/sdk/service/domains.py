@@ -268,8 +268,10 @@ class DomainIconName(Enum):
 @dataclass
 class ListDomainsResponse:
     domains: Optional[List[Domain]] = None
+    """The domains on the requested page."""
 
     next_page_token: Optional[str] = None
+    """Pagination token to request the next page of domains. Absent when no further pages remain."""
 
     def as_dict(self) -> dict:
         """Serializes the ListDomainsResponse into a dictionary suitable for use as a JSON request body."""
@@ -305,6 +307,7 @@ class DomainsAPI:
         """Create a domain. If ``domain_id`` is omitted, the server generates one.
 
         :param domain: :class:`Domain`
+          The domain to create. ``tag_key`` must be set; it binds the domain to an existing tag policy key.
         :param domain_id: str (optional)
           Client-supplied resource ID for the new domain. If omitted, the server generates one.
 
@@ -389,7 +392,10 @@ class DomainsAPI:
         is authorized to read are returned.
 
         :param page_size: int (optional)
+          Maximum number of domains to return in a single page. Must be positive and at most 1000; defaults to
+          1000 when omitted.
         :param page_token: str (optional)
+          Pagination token from a previous ListDomainsResponse. Returns the first page when absent.
         :param parent_domain_id: str (optional)
           Filter by parent domain.
 
@@ -432,16 +438,11 @@ class DomainsAPI:
           ``domains/{domain_id}`` Identifies the domain on get, update, and delete. Not an input on create —
           to choose the id, set ``CreateDomainRequest.domain_id``.
         :param domain: :class:`Domain`
+          The domain to update. Its ``name`` field (``domains/{domain_id}``) identifies the domain; masked
+          fields are replaced with the values supplied here.
         :param update_mask: FieldMask
-          The field mask must be a single string, with multiple fields separated by commas (no spaces). The
-          field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
-          ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
-          the entire collection field can be specified. Field names must exactly match the resource field
-          names.
-
-          A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
-          fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
-          API changes in the future.
+          The field mask specifying which fields of the domain to update. Must be non-empty. Fields not in the
+          mask keep their existing values.
 
         :returns: :class:`Domain`
         """

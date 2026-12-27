@@ -114,7 +114,8 @@
           omitting this field uses classic compute configured through the ``clusters`` field. When ``true``,
           omit ``clusters``; Photon is always enabled.
         :param serverless_compute_id: str (optional)
-          Serverless compute ID specified by the user for serverless pipelines.
+          Serverless compute ID specified by the user for serverless pipelines. Use compute_policy_id instead.
+          Only one of these fields may be set.
         :param storage: str (optional)
           DBFS root directory for storing checkpoints and tables.
         :param tags: Dict[str,str] (optional)
@@ -260,7 +261,8 @@
           omitting this field uses classic compute configured through the ``clusters`` field. When ``true``,
           omit ``clusters``; Photon is always enabled.
         :param serverless_compute_id: str (optional)
-          Serverless compute ID specified by the user for serverless pipelines.
+          Serverless compute ID specified by the user for serverless pipelines. Use compute_policy_id instead.
+          Only one of these fields may be set.
         :param storage: str (optional)
           DBFS root directory for storing checkpoints and tables.
         :param tags: Dict[str,str] (optional)
@@ -374,6 +376,32 @@
           The ID of the update.
 
         :returns: :class:`GetUpdateResponse`
+        
+
+    .. py:method:: list_graph_elements(pipeline_id: str, update_id: str [, page_size: Optional[int], page_token: Optional[str]]) -> Iterator[GraphElement]
+
+        Lists the elements of a completed pipeline update's graph (datasets, sinks and flows) with the data
+        dependencies between them.
+
+        Error messages for these cases start with a stable reason token:
+
+        - GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still being written. Retry
+          later.
+        - NO_GRAPH (NOT_FOUND): the update finished without recording a graph. Retrying does not help.
+          REQUEST_LIMIT_EXCEEDED means the caller exceeded its rate limit.
+
+        :param pipeline_id: str
+          ID of the pipeline.
+        :param update_id: str
+          ID of the pipeline update. The update must have completed.
+        :param page_size: int (optional)
+          Maximum number of elements to return in one page. The server picks a default when unset and caps
+          larger values.
+        :param page_token: str (optional)
+          Page token from a previous response's next_page_token. pipeline_id and update_id must match the
+          request that returned the token.
+
+        :returns: Iterator over :class:`GraphElement`
         
 
     .. py:method:: list_pipeline_events(pipeline_id: str [, filter: Optional[str], max_results: Optional[int], order_by: Optional[List[str]], page_token: Optional[str]]) -> Iterator[PipelineEvent]
@@ -510,7 +538,7 @@
         :returns: :class:`PipelinePermissions`
         
 
-    .. py:method:: start_update(pipeline_id: str [, cause: Optional[StartUpdateCause], development: Optional[bool], full_refresh: Optional[bool], full_refresh_selection: Optional[List[str]], full_refresh_selection_by_path: Optional[List[str]], parameters: Optional[Dict[str, str]], refresh_selection: Optional[List[str]], refresh_selection_by_path: Optional[List[str]], replace_where_overrides: Optional[List[ReplaceWhereOverride]], reset_checkpoint_selection: Optional[List[str]], rewind_spec: Optional[RewindSpec], test_only: Optional[bool], test_options: Optional[PipelineTestOptions], validate_only: Optional[bool]]) -> StartUpdateResponse
+    .. py:method:: start_update(pipeline_id: str [, cause: Optional[StartUpdateCause], development: Optional[bool], full_refresh: Optional[bool], full_refresh_selection: Optional[List[str]], full_refresh_selection_by_path: Optional[List[str]], parameters: Optional[Dict[str, str]], refresh_selection: Optional[List[str]], refresh_selection_by_path: Optional[List[str]], repair_requests: Optional[List[RepairRequest]], replace_where_overrides: Optional[List[ReplaceWhereOverride]], reset_checkpoint_selection: Optional[List[str]], rewind_spec: Optional[RewindSpec], test_only: Optional[bool], test_options: Optional[PipelineTestOptions], validate_only: Optional[bool]]) -> StartUpdateResponse
 
         Starts a new update for the pipeline. If there is already an active update for the pipeline, the
         request will fail and the active update will remain running.
@@ -539,6 +567,13 @@
           will be reset before the refresh.
         :param refresh_selection_by_path: List[str] (optional)
           A list of file paths that identify the tables to update.
+        :param repair_requests: List[:class:`RepairRequest`] (optional)
+          A list of repair requests to fix broken destination tables in a CDC managed ingestion pipeline. Each
+          request specifies a repair action and the tables it applies to. When repair requests are specified,
+          ``full_refresh`` must be false and ``full_refresh_selection`` must be empty. ``refresh_selection``
+          can name tables to refresh or use ``"*"`` to refresh all tables. Other selection fields must be
+          empty. A table listed in both ``refresh_selection`` and ``tables_to_repair`` receives the requested
+          repair.
         :param replace_where_overrides: List[:class:`ReplaceWhereOverride`] (optional)
           A list of predicate overrides for replace_where flows in this update. Only replace_where flows may
           be specified. Flows not listed use their original predicate.
@@ -550,9 +585,12 @@
           The information about the requested rewind operation. If specified this is a rewind mode update.
         :param test_only: bool (optional)
           If true, this is a test-only update: it runs the pipeline's tests and does not update the pipeline's
-          datasets. A failing test does not stop the other tests. The update is ``COMPLETED`` if at least one
-          test runs and no test fails or errors. Otherwise the update is ``FAILED``, including when no tests
-          are found. Cannot be combined with ``validate_only``, ``explore_only``, or ``rewind_spec``.
+          datasets. Requires a triggered pipeline with ``testing.sources`` declared. A failing test does not
+          stop the other tests. The update is ``COMPLETED`` if at least one test is collected and no test
+          fails or errors (skipped tests count as collected). Otherwise the update is ``FAILED``, including
+          when no tests are collected. Cannot be combined with ``full_refresh``, ``refresh_selection``,
+          ``full_refresh_selection``, ``validate_only``, or ``explore_only``. Use
+          ``test_options.test_selection`` to select tests rather than pipeline tables.
         :param test_options: :class:`PipelineTestOptions` (optional)
           Options for selecting the tests that this test-only update runs. Requires ``test_only``. When
           absent, every test in the pipeline's test sources runs.
@@ -720,7 +758,8 @@
           omitting this field uses classic compute configured through the ``clusters`` field. When ``true``,
           omit ``clusters``; Photon is always enabled.
         :param serverless_compute_id: str (optional)
-          Serverless compute ID specified by the user for serverless pipelines.
+          Serverless compute ID specified by the user for serverless pipelines. Use compute_policy_id instead.
+          Only one of these fields may be set.
         :param storage: str (optional)
           DBFS root directory for storing checkpoints and tables.
         :param tags: Dict[str,str] (optional)

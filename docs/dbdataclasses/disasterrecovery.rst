@@ -63,6 +63,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: RefreshAssetReplicationConfigResponse
+   :members:
+   :undoc-members:
+
 .. autoclass:: StableUrl
    :members:
    :undoc-members:

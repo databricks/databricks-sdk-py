@@ -48,7 +48,11 @@ class AuthorizationDetails:
     resource_name: Optional[str] = None
     """The resource name to which the authorization rule applies. This field is specific to the
     ``workspace_rule_set`` constraint. Format: ``workspaces/{workspace_id}`` for a workspace-level
-    rule, or ``workspaces/{workspace_id}/dashboards/{dashboard_id}`` for a rule on a dashboard."""
+    rule, ``workspaces/{workspace_id}/dashboards/{dashboard_id}`` or
+    ``workspaces/{workspace_id}/dashboards/{tree_node_id}`` for a rule on a dashboard, or
+    ``workspaces/{workspace_id}/inference-endpoints/{endpoint_id}`` for a rule on a serving
+    endpoint. The dashboard's access check uses the ``{tree_node_id}`` form. Pass the entries
+    returned by ``GetPublishedDashboardTokenInfo`` rather than building them."""
 
     type: Optional[str] = None
     """The type of authorization downscoping policy. A ``workspace_rule_set`` policy defines access
@@ -1804,8 +1808,9 @@ class GenieVizAttachment:
 @dataclass
 class GetPublishedDashboardTokenInfoResponse:
     authorization_details: Optional[List[AuthorizationDetails]] = None
-    """Authorization constraints that restrict the minted token to viewing the published dashboard.
-    Pass them to the OAuth token endpoint serialized as a JSON array."""
+    """Authorization constraints that restrict the minted token to viewing the published dashboard and
+    querying the serving endpoints listed in ``serving_endpoint_ids``. Pass them to the OAuth token
+    endpoint serialized as a JSON array."""
 
     custom_claim: Optional[str] = None
     """Custom claim that carries ``external_value`` and ``external_viewer_id`` into the minted token.
@@ -2263,8 +2268,17 @@ class Schedule:
     cron_schedule: CronSchedule
     """The cron expression and time zone that define when the schedule runs."""
 
+    attachment: Optional[ScheduleAttachment] = None
+    """The configuration for the files attached to the dashboard snapshot notification. It controls the
+    underlying data of dashboard widgets that are attached as data files and which pages are
+    included in the attached PDF. If not specified, only the first dashboard page is included in the
+    attached PDF, and no tabular data files are attached."""
+
     create_time: Optional[str] = None
     """A timestamp indicating when the schedule was created."""
+
+    custom_subject: Optional[str] = None
+    """Allows users to specify a custom subject line on the email sent to subscribers."""
 
     dashboard_id: Optional[str] = None
     """UUID identifying the dashboard to which the schedule belongs."""
@@ -2276,6 +2290,10 @@ class Schedule:
     """The etag for the schedule. Must be left empty on create, must be provided on updates to ensure
     that the schedule has not been modified since the last read, and can be optionally provided on
     delete."""
+
+    filters: Optional[List[ScheduleFilter]] = None
+    """Dashboard filter values applied during schedule execution. Each entry targets a filter widget by
+    ``page_id`` and ``widget_id``. The limit is server-configured."""
 
     pause_status: Optional[SchedulePauseStatus] = None
     """Whether the schedule is paused. A paused schedule keeps its configuration and subscribers, but
@@ -2294,16 +2312,22 @@ class Schedule:
     def as_dict(self) -> dict:
         """Serializes the Schedule into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.attachment:
+            body["attachment"] = self.attachment.as_dict()
         if self.create_time is not None:
             body["create_time"] = self.create_time
         if self.cron_schedule:
             body["cron_schedule"] = self.cron_schedule.as_dict()
+        if self.custom_subject is not None:
+            body["custom_subject"] = self.custom_subject
         if self.dashboard_id is not None:
             body["dashboard_id"] = self.dashboard_id
         if self.display_name is not None:
             body["display_name"] = self.display_name
         if self.etag is not None:
             body["etag"] = self.etag
+        if self.filters:
+            body["filters"] = [v.as_dict() for v in self.filters]
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status.value
         if self.schedule_id is not None:
@@ -2317,16 +2341,22 @@ class Schedule:
     def as_shallow_dict(self) -> dict:
         """Serializes the Schedule into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.attachment:
+            body["attachment"] = self.attachment
         if self.create_time is not None:
             body["create_time"] = self.create_time
         if self.cron_schedule:
             body["cron_schedule"] = self.cron_schedule
+        if self.custom_subject is not None:
+            body["custom_subject"] = self.custom_subject
         if self.dashboard_id is not None:
             body["dashboard_id"] = self.dashboard_id
         if self.display_name is not None:
             body["display_name"] = self.display_name
         if self.etag is not None:
             body["etag"] = self.etag
+        if self.filters:
+            body["filters"] = self.filters
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status
         if self.schedule_id is not None:
@@ -2341,15 +2371,269 @@ class Schedule:
     def from_dict(cls, d: Dict[str, Any]) -> Schedule:
         """Deserializes the Schedule from a dictionary."""
         return cls(
+            attachment=_from_dict(d, "attachment", ScheduleAttachment),
             create_time=d.get("create_time", None),
             cron_schedule=_from_dict(d, "cron_schedule", CronSchedule),
+            custom_subject=d.get("custom_subject", None),
             dashboard_id=d.get("dashboard_id", None),
             display_name=d.get("display_name", None),
             etag=d.get("etag", None),
+            filters=_repeated_dict(d, "filters", ScheduleFilter),
             pause_status=_enum(d, "pause_status", SchedulePauseStatus),
             schedule_id=d.get("schedule_id", None),
             update_time=d.get("update_time", None),
             warehouse_id=d.get("warehouse_id", None),
+        )
+
+
+@dataclass
+class ScheduleAttachment:
+    """The configuration for the files attached to the dashboard snapshot notification sent to
+    subscribers. ``data_attachment`` describes the underlying data of dashboard widgets attached as
+    data files, and ``page_attachment`` describes which dashboard pages are included in the attached
+    PDF."""
+
+    data_attachment: Optional[ScheduleAttachmentDataAttachment] = None
+    """The configuration for the underlying data of dashboard widgets attached as tabular data files.
+    If not specified, no tabular data is attached."""
+
+    page_attachment: Optional[ScheduleAttachmentPageAttachment] = None
+    """The selection of dashboard pages included in the attached PDF. If not specified, only the first
+    page is included."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ScheduleAttachment into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.data_attachment:
+            body["data_attachment"] = self.data_attachment.as_dict()
+        if self.page_attachment:
+            body["page_attachment"] = self.page_attachment.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ScheduleAttachment into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.data_attachment:
+            body["data_attachment"] = self.data_attachment
+        if self.page_attachment:
+            body["page_attachment"] = self.page_attachment
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ScheduleAttachment:
+        """Deserializes the ScheduleAttachment from a dictionary."""
+        return cls(
+            data_attachment=_from_dict(d, "data_attachment", ScheduleAttachmentDataAttachment),
+            page_attachment=_from_dict(d, "page_attachment", ScheduleAttachmentPageAttachment),
+        )
+
+
+@dataclass
+class ScheduleAttachmentDataAttachment:
+    """The configuration for the tabular data files attached to the dashboard snapshot. ``widgets``
+    lists the widgets whose data is exported and ``file_format`` is the output format."""
+
+    file_format: ScheduleAttachmentDataAttachmentFileFormat
+    """The file format of the exported tabular data files. Required: one of ``FILE_FORMAT_CSV``,
+    ``FILE_FORMAT_TSV``, or ``FILE_FORMAT_EXCEL``."""
+
+    include_applied_filters: Optional[bool] = None
+    """When true, the dashboard filter values applied when the schedule runs are included alongside the
+    tabular data as an additional attached file."""
+
+    widgets: Optional[List[ScheduleAttachmentDataAttachmentWidget]] = None
+    """The widgets whose underlying data is exported. At least one widget must be referenced unless
+    ``include_applied_filters`` is true. The number of widgets per schedule is limited to 5 by
+    default, across all pages. This limit is configurable on the server. Requests that exceed the
+    configured limit are rejected."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentDataAttachment into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.file_format is not None:
+            body["file_format"] = self.file_format.value
+        if self.include_applied_filters is not None:
+            body["include_applied_filters"] = self.include_applied_filters
+        if self.widgets:
+            body["widgets"] = [v.as_dict() for v in self.widgets]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentDataAttachment into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.file_format is not None:
+            body["file_format"] = self.file_format
+        if self.include_applied_filters is not None:
+            body["include_applied_filters"] = self.include_applied_filters
+        if self.widgets:
+            body["widgets"] = self.widgets
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ScheduleAttachmentDataAttachment:
+        """Deserializes the ScheduleAttachmentDataAttachment from a dictionary."""
+        return cls(
+            file_format=_enum(d, "file_format", ScheduleAttachmentDataAttachmentFileFormat),
+            include_applied_filters=d.get("include_applied_filters", None),
+            widgets=_repeated_dict(d, "widgets", ScheduleAttachmentDataAttachmentWidget),
+        )
+
+
+class ScheduleAttachmentDataAttachmentFileFormat(Enum):
+    """The output format of an exported tabular data file. Must be set to a value other than
+    ``FILE_FORMAT_UNSPECIFIED``."""
+
+    FILE_FORMAT_CSV = "FILE_FORMAT_CSV"
+    FILE_FORMAT_EXCEL = "FILE_FORMAT_EXCEL"
+    FILE_FORMAT_TSV = "FILE_FORMAT_TSV"
+
+
+@dataclass
+class ScheduleAttachmentDataAttachmentWidget:
+    """Identifies the dashboard widget whose data is attached."""
+
+    page_id: str
+    """The URL identifier of the page containing the widget. This is the value of the ``name`` field of
+    the corresponding entry under ``pages`` in the serialized dashboard definition."""
+
+    widget_id: str
+    """The URL identifier of the widget. This is the value of the ``name`` field of the corresponding
+    widget under that page's ``layout`` in the serialized dashboard definition."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentDataAttachmentWidget into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.page_id is not None:
+            body["page_id"] = self.page_id
+        if self.widget_id is not None:
+            body["widget_id"] = self.widget_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentDataAttachmentWidget into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.page_id is not None:
+            body["page_id"] = self.page_id
+        if self.widget_id is not None:
+            body["widget_id"] = self.widget_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ScheduleAttachmentDataAttachmentWidget:
+        """Deserializes the ScheduleAttachmentDataAttachmentWidget from a dictionary."""
+        return cls(page_id=d.get("page_id", None), widget_id=d.get("widget_id", None))
+
+
+@dataclass
+class ScheduleAttachmentPageAttachment:
+    """The selection of dashboard pages included in the attached PDF. ``page_selection`` chooses
+    between all pages, the first page only, or an explicit subset listed in ``page_ids``."""
+
+    page_ids: Optional[List[str]] = None
+    """The identifiers of the pages to include in the PDF. Required and non-empty when
+    ``page_selection`` is ``PAGE_SELECTION_SUBSET``, and must be empty otherwise. Each value is the
+    identifier of a page in the dashboard's serialized definition returned by the Get dashboard API
+    (``serialized_dashboard``): the value of the ``name`` field of an entry under ``pages``. At most
+    15 IDs, the same limit as the dashboard UI. Create and Update reject a longer list, including
+    one returned by Get for a schedule saved outside this API."""
+
+    page_selection: Optional[ScheduleAttachmentPageAttachmentPageSelection] = None
+    """How the attached pages are selected. When set to ``PAGE_SELECTION_SUBSET``, the pages to include
+    are listed in ``page_ids``. If not set, only the first page is attached."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentPageAttachment into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.page_ids:
+            body["page_ids"] = [v for v in self.page_ids]
+        if self.page_selection is not None:
+            body["page_selection"] = self.page_selection.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentPageAttachment into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.page_ids:
+            body["page_ids"] = self.page_ids
+        if self.page_selection is not None:
+            body["page_selection"] = self.page_selection
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ScheduleAttachmentPageAttachment:
+        """Deserializes the ScheduleAttachmentPageAttachment from a dictionary."""
+        return cls(
+            page_ids=d.get("page_ids", None),
+            page_selection=_enum(d, "page_selection", ScheduleAttachmentPageAttachmentPageSelection),
+        )
+
+
+class ScheduleAttachmentPageAttachmentPageSelection(Enum):
+    """Determines which dashboard pages are attached to the notification."""
+
+    PAGE_SELECTION_ALL = "PAGE_SELECTION_ALL"
+    PAGE_SELECTION_SUBSET = "PAGE_SELECTION_SUBSET"
+
+
+@dataclass
+class ScheduleFilter:
+    """A value applied to one filter widget on the dashboard when the schedule runs."""
+
+    page_id: str
+    """The URL identifier of the page containing the filter widget. This is the value of the ``name``
+    field of the corresponding entry under ``pages`` in the serialized dashboard definition."""
+
+    widget_id: str
+    """The URL identifier of the filter widget. This is the value of the ``name`` field of the
+    corresponding widget under that page's ``layout`` in the serialized dashboard definition."""
+
+    is_exclude: Optional[bool] = None
+    """When true, the filter excludes the given values instead of including them."""
+
+    value: Optional[str] = None
+    """The filter value. The format depends on the filter type:
+    
+    - For text and single-select filters, provide a single value (e.g. ``"value"``).
+    - For date and datetime filters, provide the value in ISO 8601 format (e.g.
+      ``"2000-01-01T00:00:00"``).
+    - For multi-select filters, provide a JSON array of values (e.g. ``"[\"value1\",\"value2\"]"``).
+    - For range and date range filters, provide a JSON object with ``start`` and ``end`` (e.g.
+      ``"{\"start\":\"1\",\"end\":\"10\"}"``)."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ScheduleFilter into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.is_exclude is not None:
+            body["is_exclude"] = self.is_exclude
+        if self.page_id is not None:
+            body["page_id"] = self.page_id
+        if self.value is not None:
+            body["value"] = self.value
+        if self.widget_id is not None:
+            body["widget_id"] = self.widget_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ScheduleFilter into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.is_exclude is not None:
+            body["is_exclude"] = self.is_exclude
+        if self.page_id is not None:
+            body["page_id"] = self.page_id
+        if self.value is not None:
+            body["value"] = self.value
+        if self.widget_id is not None:
+            body["widget_id"] = self.widget_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ScheduleFilter:
+        """Deserializes the ScheduleFilter from a dictionary."""
+        return cls(
+            is_exclude=d.get("is_exclude", None),
+            page_id=d.get("page_id", None),
+            value=d.get("value", None),
+            widget_id=d.get("widget_id", None),
         )
 
 
@@ -2887,9 +3171,10 @@ class GenieAPI:
           ID of the SQL warehouse that runs the queries Genie generates for the space, as a 16-character
           hexadecimal string.
         :param serialized_space: str
-          Configuration of the new space as a JSON string. To copy an existing space, use the value that [Get
-          Genie Space](:method:genie/getspace) returns when ``include_serialized_space`` is true. For the JSON
-          format and its validation rules, see
+          Configuration of the new space as a JSON string. The configuration must include at least one table,
+          metric view, volume, MCP connection, or sub-agent data source. To copy an existing space, use the
+          value that [Get Genie Space](:method:genie/getspace) returns when ``include_serialized_space`` is
+          true. For the JSON format and its validation rules, see
           https://docs.databricks.com/aws/en/genie-agents/conversation-api.
         :param description: str (optional)
           Description of the space, up to 16384 bytes.
@@ -4579,7 +4864,12 @@ class LakeviewEmbeddedAPI:
         self._api = api_client
 
     def get_published_dashboard_token_info(
-        self, dashboard_id: str, *, external_value: Optional[str] = None, external_viewer_id: Optional[str] = None
+        self,
+        dashboard_id: str,
+        *,
+        external_value: Optional[str] = None,
+        external_viewer_id: Optional[str] = None,
+        serving_endpoint_ids: Optional[List[str]] = None,
     ) -> GetPublishedDashboardTokenInfoResponse:
         """Get the OAuth scope and authorization details needed to mint a token that is scoped to viewing the
         published dashboard, for example to embed it in an external application. Pass the response fields,
@@ -4602,6 +4892,19 @@ class LakeviewEmbeddedAPI:
         :param external_viewer_id: str (optional)
           Identifier of the viewer in the external application. It is recorded in dashboard audit logs, so it
           should be unique per viewer and must not contain personally identifiable information.
+        :param serving_endpoint_ids: List[str] (optional)
+          IDs of the serving endpoints that the dashboard's datasets query, such as through ``ai_query``. For
+          each ID, the response's ``authorization_details`` include a grant that lets the minted token query
+          that endpoint. Only dashboards published with individual data permissions need this field.
+          Dashboards published with shared data permissions query endpoints with the publisher's credentials,
+          so omit this field for those dashboards.
+
+          Each ID is the 32-character ``id`` field returned by ``GET /api/2.0/serving-endpoints/{name}``.
+          Foundation Model API endpoints don't have an ID and don't need to be listed. Repeat the query
+          parameter once per ID. Duplicate IDs count once, and at most 10 distinct IDs are allowed.
+
+          The service principal that mints the token must have ``CAN_QUERY`` on every listed endpoint, or the
+          OAuth token request fails. Set this field from your server's configuration, not from viewer input.
 
         :returns: :class:`GetPublishedDashboardTokenInfoResponse`
         """
@@ -4611,6 +4914,8 @@ class LakeviewEmbeddedAPI:
             query["external_value"] = external_value
         if external_viewer_id is not None:
             query["external_viewer_id"] = external_viewer_id
+        if serving_endpoint_ids is not None:
+            query["serving_endpoint_ids"] = [v for v in serving_endpoint_ids]
         headers = {
             "Accept": "application/json",
         }

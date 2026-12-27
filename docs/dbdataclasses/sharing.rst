@@ -4,12 +4,32 @@ Delta Sharing
 These dataclasses are used in the SDK to represent API requests and responses for services in the ``databricks.sdk.service.sharing`` module.
 
 .. py:currentmodule:: databricks.sdk.service.sharing
+.. autoclass:: AssetGlobalDistributionStatus
+   :members:
+   :undoc-members:
+
+.. py:class:: AssetGlobalDistributionStatusState
+
+   Where a shared asset stands in Global Distribution for a region.
+
+   .. py:attribute:: NOTHING_TO_REPLICATE
+      :value: "NOTHING_TO_REPLICATE"
+
+   .. py:attribute:: PENDING
+      :value: "PENDING"
+
+   .. py:attribute:: REPLICATED
+      :value: "REPLICATED"
+
 .. py:class:: AuthenticationType
 
    The delta sharing authentication type.
 
    .. py:attribute:: DATABRICKS
       :value: "DATABRICKS"
+
+   .. py:attribute:: EMAIL
+      :value: "EMAIL"
 
    .. py:attribute:: OAUTH_CLIENT_CREDENTIALS
       :value: "OAUTH_CLIENT_CREDENTIALS"
@@ -110,6 +130,16 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: EffectiveSecureConnectEnablementEnum
+
+   Possible effective enablement states for SecureConnect on a provider.
+
+   .. py:attribute:: DISABLED
+      :value: "DISABLED"
+
+   .. py:attribute:: ENABLED
+      :value: "ENABLED"
+
 .. autoclass:: FederationPolicy
    :members:
    :undoc-members:
@@ -157,7 +187,15 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: ListAssetGlobalDistributionStatusesResponse
+   :members:
+   :undoc-members:
+
 .. autoclass:: ListFederationPoliciesResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: ListProviderShareAssetGlobalDistributionStatusesResponse
    :members:
    :undoc-members:
 
@@ -174,6 +212,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: ListRecipientsResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: ListShareGlobalDistributionRegionsResponse
    :members:
    :undoc-members:
 
@@ -358,6 +400,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: ProviderShareAssetGlobalDistributionStatus
+   :members:
+   :undoc-members:
+
 .. autoclass:: RecipientInfo
    :members:
    :undoc-members:
@@ -367,6 +413,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: RecipientTokenInfo
+   :members:
+   :undoc-members:
+
+.. autoclass:: RefreshShareGlobalDistributionResponse
    :members:
    :undoc-members:
 
@@ -382,7 +432,21 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: SecureConnectEnablementEnum
+
+   Possible enablement states for SecureConnect on a recipient.
+
+   .. py:attribute:: DISABLED
+      :value: "DISABLED"
+
+   .. py:attribute:: ENABLED
+      :value: "ENABLED"
+
 .. autoclass:: Share
+   :members:
+   :undoc-members:
+
+.. autoclass:: ShareGlobalDistributionRegion
    :members:
    :undoc-members:
 

@@ -25,3 +25,9 @@ w.serving_endpoints.query(...)
 w.serving_endpoints_data_plane.query(...)
 ```
 
+## Caching
+Each `WorkspaceClient` caches the Data Plane details of an endpoint (its URL and the authorization details for its
+token) and the Data Plane tokens it gets for the endpoint. Reuse one client where you can, because a new client looks
+the endpoint up and gets a token again. Concurrent first calls for the same endpoint on one client share a single
+lookup: the other calls wait for it and then use its result. Failures are not cached, so if the lookup fails, the
+next waiting call looks the endpoint up again. A call that waits more than 5 minutes for a lookup sends its own.

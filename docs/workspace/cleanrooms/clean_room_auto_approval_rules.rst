@@ -9,21 +9,26 @@
 
     .. py:method:: create(clean_room_name: str, auto_approval_rule: CleanRoomAutoApprovalRule) -> CleanRoomAutoApprovalRule
 
-        Create an auto-approval rule
+        Create an auto-approval rule owned by the caller's collaborator. The caller must own the clean room or
+        have the MANAGE privilege. Auto-approval rules are not supported in packaged clean rooms.
 
         :param clean_room_name: str
           The name of the clean room this auto-approval rule belongs to.
         :param auto_approval_rule: :class:`CleanRoomAutoApprovalRule`
+          The rule specifies the author selector and designated runner alias for automatic approvals.
 
         :returns: :class:`CleanRoomAutoApprovalRule`
         
 
     .. py:method:: delete(clean_room_name: str, rule_id: str)
 
-        Delete a auto-approval rule by rule ID
+        Delete an auto-approval rule owned by the caller's collaborator. The caller must own the clean room or
+        have the MANAGE privilege.
 
         :param clean_room_name: str
+          The name identifies the clean room containing the rule.
         :param rule_id: str
+          The UUID identifies the auto-approval rule owned by the caller's collaborator.
 
 
         
@@ -33,27 +38,33 @@
         Get a auto-approval rule by rule ID
 
         :param clean_room_name: str
+          The name identifies the clean room containing the rule.
         :param rule_id: str
+          The UUID identifies the auto-approval rule owned by the caller's collaborator.
 
         :returns: :class:`CleanRoomAutoApprovalRule`
         
 
     .. py:method:: list(clean_room_name: str [, page_size: Optional[int], page_token: Optional[str]]) -> Iterator[CleanRoomAutoApprovalRule]
 
-        List all auto-approval rules for the caller
+        List the auto-approval rules owned by the caller's collaborator in the clean room, newest first. Rules
+        owned by other collaborators are not returned.
 
         :param clean_room_name: str
+          The name identifies the clean room containing the rule.
         :param page_size: int (optional)
-          Maximum number of auto-approval rules to return. Defaults to 100.
+          The value limits the number of rules to return. The default is 100, and the value must be greater
+          than zero.
         :param page_token: str (optional)
-          Opaque pagination token to go to next page based on previous query.
+          The token comes from next_page_token in the previous response. Omit it to retrieve the first page.
 
         :returns: Iterator over :class:`CleanRoomAutoApprovalRule`
         
 
     .. py:method:: update(clean_room_name: str, rule_id: str, auto_approval_rule: CleanRoomAutoApprovalRule) -> CleanRoomAutoApprovalRule
 
-        Update a auto-approval rule by rule ID
+        Auto-approval rules are currently immutable. This method returns NOT_IMPLEMENTED. To change a rule,
+        delete it and create a new rule.
 
         :param clean_room_name: str
           The name of the clean room this auto-approval rule belongs to.

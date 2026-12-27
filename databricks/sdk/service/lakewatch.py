@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Optional
 
+from google.protobuf.duration_pb2 import Duration
 from google.protobuf.timestamp_pb2 import Timestamp
 
 import logging
 
 from databricks.sdk.service._internal import (
+    _duration,
     _enum,
     _from_dict,
     _int64,
@@ -174,11 +176,13 @@ class AutoLoader:
     ``queue_url``. Cannot be changed after creation."""
 
     raw_table: TableName
-    """Table that stores the raw data before parsers schematize it. Every Auto Loader datasource writes
-    its raw rows to this table before any parser reads them. The table must be in the datasource's
-    catalog and schema; an omitted ``catalog_name`` or ``schema_name`` defaults to them. Cannot be
-    changed after creation. Reads return the value as supplied; the table the data is written to is
-    reported in ``effective_raw_table``."""
+    """Table that stores the raw data before parsers schematize it. Lakewatch manages this table. Do
+    not write to it or alter it. When ``status.ingestion_pipeline`` is set, this is the pipeline's
+    streaming table. Every Auto Loader datasource writes its raw rows to this table before any
+    parser reads them. The table must be in the datasource's catalog and schema; an omitted
+    ``catalog_name`` or ``schema_name`` defaults to them. Cannot be changed after creation. Reads
+    return the value as supplied; the table the data is written to is reported in
+    ``effective_raw_table``."""
 
     aws_secret_scope: Optional[str] = None
     """Name of the workspace secret scope that holds the AWS access key ID and secret access key, under
@@ -460,7 +464,8 @@ class CloudWatchLogsEnvelope:
 
     header_retention: Optional[bool] = None
     """Whether to keep the envelope's ``owner``, ``logGroup``, and ``logStream`` values in the
-    ``data.lw_header`` field of each unwrapped row. Must be set explicitly to ``true`` or ``false``."""
+    ``data.lw_header`` field of each unwrapped row whose message is a JSON object. A message that is
+    any other JSON value is kept without the field. Must be set explicitly to ``true`` or ``false``."""
 
     def as_dict(self) -> dict:
         """Serializes the CloudWatchLogsEnvelope into a dictionary suitable for use as a JSON request body."""
@@ -553,6 +558,349 @@ class CommonConfig:
 
 
 @dataclass
+class ContentLibraryRule:
+    """A rule in the Content Library. List omits ``template``, while GetContentLibraryRule always
+    returns it."""
+
+    content_resource_id: Optional[str] = None
+    """The immutable UUID identifies the authored rule."""
+
+    display_name: Optional[str] = None
+    """Name shown in the library."""
+
+    mitre_tactics: Optional[List[str]] = None
+    """MITRE ATT&CK tactics. An independent flattened list, not paired with technique IDs; use
+    ``template.mitre`` for the authored groupings."""
+
+    mitre_technique_ids: Optional[List[str]] = None
+    """MITRE ATT&CK technique IDs, such as ``T1078``. They are flattened independently of
+    ``mitre_tactics``."""
+
+    mitre_techniques: Optional[List[str]] = None
+    """Published MITRE ATT&CK technique names. The list is flattened independently from the authored
+    mappings and is not paired by position with ``mitre_technique_ids``. Names can be present
+    without IDs. Empty when the publisher indexed no technique names."""
+
+    name: Optional[str] = None
+    """Resource name. Format: ``content-library/rules/{content_resource_id}``."""
+
+    parser_ids: Optional[List[str]] = None
+    """Parser IDs the rule uses. Flat union of the parser IDs in ``template.table_parameters``."""
+
+    resource: Optional[str] = None
+    """The rule's authored name in the Content Library. A rule created from it may have a different
+    name."""
+
+    rule_type: Optional[ContentLibraryRuleRuleType] = None
+    """How the rule runs: on a schedule or on a stream. List includes this field but omits
+    ``template.streaming``."""
+
+    severity: Optional[str] = None
+    """Free-form severity label. Unset when no severity is provided."""
+
+    template: Optional[ContentLibraryRuleTemplate] = None
+    """Template for creating a rule. List omits it; GetContentLibraryRule always returns it."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ContentLibraryRule into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.content_resource_id is not None:
+            body["content_resource_id"] = self.content_resource_id
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.mitre_tactics:
+            body["mitre_tactics"] = [v for v in self.mitre_tactics]
+        if self.mitre_technique_ids:
+            body["mitre_technique_ids"] = [v for v in self.mitre_technique_ids]
+        if self.mitre_techniques:
+            body["mitre_techniques"] = [v for v in self.mitre_techniques]
+        if self.name is not None:
+            body["name"] = self.name
+        if self.parser_ids:
+            body["parser_ids"] = [v for v in self.parser_ids]
+        if self.resource is not None:
+            body["resource"] = self.resource
+        if self.rule_type is not None:
+            body["rule_type"] = self.rule_type.value
+        if self.severity is not None:
+            body["severity"] = self.severity
+        if self.template:
+            body["template"] = self.template.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ContentLibraryRule into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.content_resource_id is not None:
+            body["content_resource_id"] = self.content_resource_id
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.mitre_tactics:
+            body["mitre_tactics"] = self.mitre_tactics
+        if self.mitre_technique_ids:
+            body["mitre_technique_ids"] = self.mitre_technique_ids
+        if self.mitre_techniques:
+            body["mitre_techniques"] = self.mitre_techniques
+        if self.name is not None:
+            body["name"] = self.name
+        if self.parser_ids:
+            body["parser_ids"] = self.parser_ids
+        if self.resource is not None:
+            body["resource"] = self.resource
+        if self.rule_type is not None:
+            body["rule_type"] = self.rule_type
+        if self.severity is not None:
+            body["severity"] = self.severity
+        if self.template:
+            body["template"] = self.template
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ContentLibraryRule:
+        """Deserializes the ContentLibraryRule from a dictionary."""
+        return cls(
+            content_resource_id=d.get("content_resource_id", None),
+            display_name=d.get("display_name", None),
+            mitre_tactics=d.get("mitre_tactics", None),
+            mitre_technique_ids=d.get("mitre_technique_ids", None),
+            mitre_techniques=d.get("mitre_techniques", None),
+            name=d.get("name", None),
+            parser_ids=d.get("parser_ids", None),
+            resource=d.get("resource", None),
+            rule_type=_enum(d, "rule_type", ContentLibraryRuleRuleType),
+            severity=d.get("severity", None),
+            template=_from_dict(d, "template", ContentLibraryRuleTemplate),
+        )
+
+
+class ContentLibraryRuleRuleType(Enum):
+    """Describes how a Content Library rule runs."""
+
+    SCHEDULED = "SCHEDULED"
+    STREAMING = "STREAMING"
+
+
+@dataclass
+class ContentLibraryRuleTemplate:
+    """Fields for creating a rule from a Content Library rule. The rule name and severity are in
+    ``ContentLibraryRule.resource`` and ``ContentLibraryRule.severity``, respectively. Queries may
+    contain ``{{table.<name>}}`` placeholders."""
+
+    annotations: Optional[Dict[str, str]] = None
+    """Free-form key/value annotations carried from the authored rule."""
+
+    batch: Optional[RuleInputBatch] = None
+    """Scheduled detection (also known as batch detection) input."""
+
+    catalog_name: Optional[str] = None
+    """Default Unity Catalog catalog of the authored rule. When unset, a client can supply it when
+    creating a rule."""
+
+    category: Optional[str] = None
+    """Free-form rule category."""
+
+    deduplication: Optional[RuleDeduplication] = None
+    """Signal deduplication mode."""
+
+    deduplication_time_window: Optional[str] = None
+    """Time window for deduplication, such as ``1h``, ``24h``, ``7d``, or ``automatic``."""
+
+    description: Optional[str] = None
+    """Free-form description."""
+
+    fidelity: Optional[RuleFidelity] = None
+    """Signal quality for this rule."""
+
+    mitre: Optional[List[RuleMitreMapping]] = None
+    """Up to 64 MITRE ATT&CK mappings, as authored. Each mapping groups a tactic with its technique and
+    sub-technique, which the flattened ``mitre_tactics`` and ``mitre_technique_ids`` lists on
+    ``ContentLibraryRule`` do not keep."""
+
+    objective: Optional[str] = None
+    """Long-form description of what this rule detects."""
+
+    output: Optional[RuleOutput] = None
+    """What to record in each signal."""
+
+    references: Optional[List[str]] = None
+    """Ordered reference URLs carried from the authored rule metadata: at most three, of up to 512
+    characters each."""
+
+    runbook: Optional[str] = None
+    """Long-form operational guidance carried from the authored rule metadata, of up to 4096
+    characters. Supports Markdown; analysts and the investigation agent follow it when triaging this
+    rule's alerts."""
+
+    schedule: Optional[RuleSchedule] = None
+    """When the rule executes. Set for scheduled rules. A streaming rule carries only ``enabled``, and
+    an omitted schedule means enabled."""
+
+    schema_name: Optional[str] = None
+    """Default Unity Catalog schema of the authored rule. When unset, a client can supply it when
+    creating a rule."""
+
+    streaming: Optional[RuleInputStreaming] = None
+    """Native streaming rule input: one source table filtered by one stateless row predicate."""
+
+    suppress_until_time: Optional[Timestamp] = None
+    """If set, the authored rule ships muted: its signals do not open new alerts until the given time.
+    A far-future time marks a signal-only or experimental rule. To keep a created rule muted, a
+    client must send this value to CreateRule."""
+
+    table_parameters: Optional[Dict[str, ContentLibraryTableParameter]] = None
+    """Batch-SQL table parameters this rule declares, keyed by placeholder name."""
+
+    timerange: Optional[RuleTimeRange] = None
+    """Time-range configuration for scheduled detections. If unset, the execution time range is
+    extended by a fixed ``15m`` lookback."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ContentLibraryRuleTemplate into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.annotations:
+            body["annotations"] = self.annotations
+        if self.batch:
+            body["batch"] = self.batch.as_dict()
+        if self.catalog_name is not None:
+            body["catalog_name"] = self.catalog_name
+        if self.category is not None:
+            body["category"] = self.category
+        if self.deduplication is not None:
+            body["deduplication"] = self.deduplication.value
+        if self.deduplication_time_window is not None:
+            body["deduplication_time_window"] = self.deduplication_time_window
+        if self.description is not None:
+            body["description"] = self.description
+        if self.fidelity is not None:
+            body["fidelity"] = self.fidelity.value
+        if self.mitre:
+            body["mitre"] = [v.as_dict() for v in self.mitre]
+        if self.objective is not None:
+            body["objective"] = self.objective
+        if self.output:
+            body["output"] = self.output.as_dict()
+        if self.references:
+            body["references"] = [v for v in self.references]
+        if self.runbook is not None:
+            body["runbook"] = self.runbook
+        if self.schedule:
+            body["schedule"] = self.schedule.as_dict()
+        if self.schema_name is not None:
+            body["schema_name"] = self.schema_name
+        if self.streaming:
+            body["streaming"] = self.streaming.as_dict()
+        if self.suppress_until_time is not None:
+            body["suppress_until_time"] = self.suppress_until_time.ToJsonString()
+        if self.table_parameters:
+            body["table_parameters"] = self.table_parameters
+        if self.timerange:
+            body["timerange"] = self.timerange.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ContentLibraryRuleTemplate into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.annotations:
+            body["annotations"] = self.annotations
+        if self.batch:
+            body["batch"] = self.batch
+        if self.catalog_name is not None:
+            body["catalog_name"] = self.catalog_name
+        if self.category is not None:
+            body["category"] = self.category
+        if self.deduplication is not None:
+            body["deduplication"] = self.deduplication
+        if self.deduplication_time_window is not None:
+            body["deduplication_time_window"] = self.deduplication_time_window
+        if self.description is not None:
+            body["description"] = self.description
+        if self.fidelity is not None:
+            body["fidelity"] = self.fidelity
+        if self.mitre:
+            body["mitre"] = self.mitre
+        if self.objective is not None:
+            body["objective"] = self.objective
+        if self.output:
+            body["output"] = self.output
+        if self.references:
+            body["references"] = self.references
+        if self.runbook is not None:
+            body["runbook"] = self.runbook
+        if self.schedule:
+            body["schedule"] = self.schedule
+        if self.schema_name is not None:
+            body["schema_name"] = self.schema_name
+        if self.streaming:
+            body["streaming"] = self.streaming
+        if self.suppress_until_time is not None:
+            body["suppress_until_time"] = self.suppress_until_time
+        if self.table_parameters:
+            body["table_parameters"] = self.table_parameters
+        if self.timerange:
+            body["timerange"] = self.timerange
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ContentLibraryRuleTemplate:
+        """Deserializes the ContentLibraryRuleTemplate from a dictionary."""
+        return cls(
+            annotations=d.get("annotations", None),
+            batch=_from_dict(d, "batch", RuleInputBatch),
+            catalog_name=d.get("catalog_name", None),
+            category=d.get("category", None),
+            deduplication=_enum(d, "deduplication", RuleDeduplication),
+            deduplication_time_window=d.get("deduplication_time_window", None),
+            description=d.get("description", None),
+            fidelity=_enum(d, "fidelity", RuleFidelity),
+            mitre=_repeated_dict(d, "mitre", RuleMitreMapping),
+            objective=d.get("objective", None),
+            output=_from_dict(d, "output", RuleOutput),
+            references=d.get("references", None),
+            runbook=d.get("runbook", None),
+            schedule=_from_dict(d, "schedule", RuleSchedule),
+            schema_name=d.get("schema_name", None),
+            streaming=_from_dict(d, "streaming", RuleInputStreaming),
+            suppress_until_time=_timestamp(d, "suppress_until_time"),
+            table_parameters=d.get("table_parameters", None),
+            timerange=_from_dict(d, "timerange", RuleTimeRange),
+        )
+
+
+@dataclass
+class ContentLibraryTableParameter:
+    """One table placeholder a library rule declares."""
+
+    display_name: Optional[str] = None
+    """Friendly label for the placeholder."""
+
+    parser_ids: Optional[List[str]] = None
+    """Parser IDs whose tables may satisfy this placeholder. Always non-empty."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ContentLibraryTableParameter into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.parser_ids:
+            body["parser_ids"] = [v for v in self.parser_ids]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ContentLibraryTableParameter into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.parser_ids:
+            body["parser_ids"] = self.parser_ids
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ContentLibraryTableParameter:
+        """Deserializes the ContentLibraryTableParameter from a dictionary."""
+        return cls(display_name=d.get("display_name", None), parser_ids=d.get("parser_ids", None))
+
+
+@dataclass
 class ContentPackReference:
     """Reference to the ContentPack (and pack version) a resource was originally installed from."""
 
@@ -584,6 +932,192 @@ class ContentPackReference:
     def from_dict(cls, d: Dict[str, Any]) -> ContentPackReference:
         """Deserializes the ContentPackReference from a dictionary."""
         return cls(uuid=d.get("uuid", None), version=d.get("version", None))
+
+
+@dataclass
+class CriblEnvelope:
+    """Promotes the object in a Cribl event's ``_raw`` field to the event body."""
+
+    input_format: CriblEnvelopeInputFormat
+    """Format-specific configuration for ``_raw``. Must be specified explicitly."""
+
+    header_retention: Optional[bool] = None
+    """Whether to retain every field outside ``_raw`` under ``data.lw_header``. The event in ``_raw``
+    remains at the root. When retained, this header replaces an existing ``lw_header`` field in that
+    event. Must be set explicitly."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelope into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.header_retention is not None:
+            body["header_retention"] = self.header_retention
+        if self.input_format:
+            body["input_format"] = self.input_format.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelope into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.header_retention is not None:
+            body["header_retention"] = self.header_retention
+        if self.input_format:
+            body["input_format"] = self.input_format
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelope:
+        """Deserializes the CriblEnvelope from a dictionary."""
+        return cls(
+            header_retention=d.get("header_retention", None),
+            input_format=_from_dict(d, "input_format", CriblEnvelopeInputFormat),
+        )
+
+
+@dataclass
+class CriblEnvelopeInputFormat:
+    """Format of the event held in ``_raw``. Exactly one variant must be set."""
+
+    csv: Optional[CriblEnvelopeInputFormatCsv] = None
+    """``_raw`` is a single CSV row with from_csv options."""
+
+    json_object: Optional[CriblEnvelopeInputFormatJsonObject] = None
+    """``_raw`` is already a JSON object."""
+
+    json_string: Optional[CriblEnvelopeInputFormatJsonString] = None
+    """``_raw`` is a string containing an encoded JSON object."""
+
+    xml: Optional[CriblEnvelopeInputFormatXml] = None
+    """``_raw`` is a single XML event with XML-specific options."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormat into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.csv:
+            body["csv"] = self.csv.as_dict()
+        if self.json_object:
+            body["json_object"] = self.json_object.as_dict()
+        if self.json_string:
+            body["json_string"] = self.json_string.as_dict()
+        if self.xml:
+            body["xml"] = self.xml.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormat into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.csv:
+            body["csv"] = self.csv
+        if self.json_object:
+            body["json_object"] = self.json_object
+        if self.json_string:
+            body["json_string"] = self.json_string
+        if self.xml:
+            body["xml"] = self.xml
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelopeInputFormat:
+        """Deserializes the CriblEnvelopeInputFormat from a dictionary."""
+        return cls(
+            csv=_from_dict(d, "csv", CriblEnvelopeInputFormatCsv),
+            json_object=_from_dict(d, "json_object", CriblEnvelopeInputFormatJsonObject),
+            json_string=_from_dict(d, "json_string", CriblEnvelopeInputFormatJsonString),
+            xml=_from_dict(d, "xml", CriblEnvelopeInputFormatXml),
+        )
+
+
+@dataclass
+class CriblEnvelopeInputFormatCsv:
+    """``_raw`` contains one CSV row."""
+
+    options: Optional[Dict[str, str]] = None
+    """Parsing options supported by the from_csv function."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatCsv into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.options:
+            body["options"] = self.options
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatCsv into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.options:
+            body["options"] = self.options
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelopeInputFormatCsv:
+        """Deserializes the CriblEnvelopeInputFormatCsv from a dictionary."""
+        return cls(options=d.get("options", None))
+
+
+@dataclass
+class CriblEnvelopeInputFormatJsonObject:
+    """``_raw`` is already a JSON object."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatJsonObject into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatJsonObject into a shallow dictionary of its immediate attributes."""
+        body = {}
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelopeInputFormatJsonObject:
+        """Deserializes the CriblEnvelopeInputFormatJsonObject from a dictionary."""
+        return cls()
+
+
+@dataclass
+class CriblEnvelopeInputFormatJsonString:
+    """``_raw`` contains one JSON object encoded as a string."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatJsonString into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatJsonString into a shallow dictionary of its immediate attributes."""
+        body = {}
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelopeInputFormatJsonString:
+        """Deserializes the CriblEnvelopeInputFormatJsonString from a dictionary."""
+        return cls()
+
+
+@dataclass
+class CriblEnvelopeInputFormatXml:
+    """``_raw`` contains one XML event."""
+
+    options: Optional[Dict[str, str]] = None
+    """Auto Loader XML parsing options."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatXml into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.options:
+            body["options"] = self.options
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CriblEnvelopeInputFormatXml into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.options:
+            body["options"] = self.options
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CriblEnvelopeInputFormatXml:
+        """Deserializes the CriblEnvelopeInputFormatXml from a dictionary."""
+        return cls(options=d.get("options", None))
 
 
 @dataclass
@@ -653,6 +1187,16 @@ class Datasource:
     the live name without having to update the client-owned ``datasource_name``; unset until
     resolved."""
 
+    effective_event_recovery_queue: Optional[EffectiveEventRecoveryQueue] = None
+    """Whether event recovery is in effect, and the table that retains the records the datasource
+    cannot parse or match."""
+
+    effective_health_checks: Optional[DatasourceEffectiveHealthChecks] = None
+    """The health check settings in effect for the datasource: the settings in ``health_checks``, with
+    the default filled in for each value left unset. Returned only while the no-data check is
+    available in the workspace, and omitted otherwise. A check that is off is still returned, with
+    ``enabled`` false."""
+
     effective_run_as_principal: Optional[str] = None
     """The identity the datasource runs as: the resolved ``run_as_principal``, or the requester's
     identity if ``run_as_principal`` was omitted on create or cleared on update. Given as a user
@@ -670,7 +1214,19 @@ class Datasource:
     conditional on the datasource not having changed since it was read, pass this value as the
     update request's ``etag``. Changes to ``status`` do not change the etag."""
 
+    event_recovery_queue: Optional[EventRecoveryQueue] = None
+    """Event recovery settings, returned exactly as supplied, including an omitted or empty stanza. The
+    settings in effect are reported in ``effective_event_recovery_queue``."""
+
     existing_table: Optional[ExistingTable] = None
+
+    health_checks: Optional[DatasourceHealth] = None
+    """Health check settings for the datasource, returned exactly as supplied. Only ``no_data_check``
+    is available. A value left unset keeps its default, and ``effective_health_checks`` reports the
+    settings in effect. A request that changes ``no_data_check`` while the no-data check is not
+    available in the workspace is rejected. When the datasource is managed by Terraform, an apply
+    whose configuration has no ``health_checks`` block resets the no-data check to its defaults,
+    replacing settings made in the UI."""
 
     name: Optional[str] = None
     """Resource name of the datasource, in the format ``datasources/{datasource_id}``. Unlike the
@@ -743,14 +1299,22 @@ class Datasource:
             body["effective_catalog_name"] = self.effective_catalog_name
         if self.effective_datasource_name is not None:
             body["effective_datasource_name"] = self.effective_datasource_name
+        if self.effective_event_recovery_queue:
+            body["effective_event_recovery_queue"] = self.effective_event_recovery_queue.as_dict()
+        if self.effective_health_checks:
+            body["effective_health_checks"] = self.effective_health_checks.as_dict()
         if self.effective_run_as_principal is not None:
             body["effective_run_as_principal"] = self.effective_run_as_principal
         if self.effective_schema_name is not None:
             body["effective_schema_name"] = self.effective_schema_name
         if self.etag is not None:
             body["etag"] = self.etag
+        if self.event_recovery_queue:
+            body["event_recovery_queue"] = self.event_recovery_queue.as_dict()
         if self.existing_table:
             body["existing_table"] = self.existing_table.as_dict()
+        if self.health_checks:
+            body["health_checks"] = self.health_checks.as_dict()
         if self.name is not None:
             body["name"] = self.name
         if self.owner:
@@ -804,14 +1368,22 @@ class Datasource:
             body["effective_catalog_name"] = self.effective_catalog_name
         if self.effective_datasource_name is not None:
             body["effective_datasource_name"] = self.effective_datasource_name
+        if self.effective_event_recovery_queue:
+            body["effective_event_recovery_queue"] = self.effective_event_recovery_queue
+        if self.effective_health_checks:
+            body["effective_health_checks"] = self.effective_health_checks
         if self.effective_run_as_principal is not None:
             body["effective_run_as_principal"] = self.effective_run_as_principal
         if self.effective_schema_name is not None:
             body["effective_schema_name"] = self.effective_schema_name
         if self.etag is not None:
             body["etag"] = self.etag
+        if self.event_recovery_queue:
+            body["event_recovery_queue"] = self.event_recovery_queue
         if self.existing_table:
             body["existing_table"] = self.existing_table
+        if self.health_checks:
+            body["health_checks"] = self.health_checks
         if self.name is not None:
             body["name"] = self.name
         if self.owner:
@@ -854,10 +1426,14 @@ class Datasource:
             description=d.get("description", None),
             effective_catalog_name=d.get("effective_catalog_name", None),
             effective_datasource_name=d.get("effective_datasource_name", None),
+            effective_event_recovery_queue=_from_dict(d, "effective_event_recovery_queue", EffectiveEventRecoveryQueue),
+            effective_health_checks=_from_dict(d, "effective_health_checks", DatasourceEffectiveHealthChecks),
             effective_run_as_principal=d.get("effective_run_as_principal", None),
             effective_schema_name=d.get("effective_schema_name", None),
             etag=d.get("etag", None),
+            event_recovery_queue=_from_dict(d, "event_recovery_queue", EventRecoveryQueue),
             existing_table=_from_dict(d, "existing_table", ExistingTable),
+            health_checks=_from_dict(d, "health_checks", DatasourceHealth),
             name=d.get("name", None),
             owner=_from_dict(d, "owner", Principal),
             parsers=_repeated_dict(d, "parsers", ParserRef),
@@ -887,7 +1463,7 @@ class DatasourceConfig:
 
     default_compute_mode: Optional[DatasourceComputeMode] = None
     """Default compute mode applied to datasource ingestion jobs when the individual datasource doesn't
-    override it. v1 ``datasources.defaultComputeMode``."""
+    override it."""
 
     default_folder: Optional[str] = None
     """Schema name of the registered folder (in this catalog) that a new datasource is placed in when
@@ -972,15 +1548,160 @@ class DatasourceConfig:
 
 
 @dataclass
+class DatasourceEffectiveHealthChecks:
+    """The health check settings in effect for a datasource."""
+
+    no_data_check: Optional[DatasourceEffectiveNoDataCheck] = None
+    """The no-data check settings in effect, with defaults filled in for any value
+    ``health_checks.no_data_check`` leaves unset."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatasourceEffectiveHealthChecks into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.no_data_check:
+            body["no_data_check"] = self.no_data_check.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatasourceEffectiveHealthChecks into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.no_data_check:
+            body["no_data_check"] = self.no_data_check
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatasourceEffectiveHealthChecks:
+        """Deserializes the DatasourceEffectiveHealthChecks from a dictionary."""
+        return cls(no_data_check=_from_dict(d, "no_data_check", DatasourceEffectiveNoDataCheck))
+
+
+@dataclass
+class DatasourceEffectiveNoDataCheck:
+    """The no-data check settings in effect for the datasource: the requested settings, with the
+    default filled in for each value left unset."""
+
+    enabled: Optional[bool] = None
+    """Whether the check is on for the datasource. False when the check was turned off, is off by
+    default for the datasource, or is not supported by it. It reports the settings in effect, not
+    whether a check is running right now."""
+
+    threshold: Optional[Duration] = None
+    """How long the datasource can go without new data before the check reports it: the requested
+    ``health_checks.no_data_check.threshold``, or 24 hours if none was requested. Always a whole
+    number of hours."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatasourceEffectiveNoDataCheck into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.threshold is not None:
+            body["threshold"] = self.threshold.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatasourceEffectiveNoDataCheck into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.threshold is not None:
+            body["threshold"] = self.threshold
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatasourceEffectiveNoDataCheck:
+        """Deserializes the DatasourceEffectiveNoDataCheck from a dictionary."""
+        return cls(enabled=d.get("enabled", None), threshold=_duration(d, "threshold"))
+
+
+@dataclass
+class DatasourceHealth:
+    """Health check settings for a datasource. Only the no-data check, configured in ``no_data_check``,
+    is available."""
+
+    no_data_check: Optional[DatasourceHealthNoDataCheck] = None
+    """The requested no-data check settings, returned exactly as supplied. A value left unset uses the
+    default that ``effective_health_checks.no_data_check`` reports."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatasourceHealth into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.no_data_check:
+            body["no_data_check"] = self.no_data_check.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatasourceHealth into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.no_data_check:
+            body["no_data_check"] = self.no_data_check
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatasourceHealth:
+        """Deserializes the DatasourceHealth from a dictionary."""
+        return cls(no_data_check=_from_dict(d, "no_data_check", DatasourceHealthNoDataCheck))
+
+
+@dataclass
+class DatasourceHealthNoDataCheck:
+    """Settings for the no-data check. The check runs every hour. It raises a critical system error
+    when the datasource has received no new data for longer than ``threshold``, and a medium system
+    error when the check cannot run, for example because it cannot read the datasource's tables.
+    Returned exactly as supplied; the settings in effect are reported in
+    ``effective_health_checks.no_data_check``."""
+
+    enabled: Optional[bool] = None
+    """Whether the check runs. If unset, the datasource keeps its default: on for a supported
+    datasource created after the check became available in its workspace, and off otherwise. Setting
+    it to ``true`` on a datasource the check does not support is rejected."""
+
+    threshold: Optional[Duration] = None
+    """How long the datasource can go without new data before the check reports it, measured from the
+    later of the last data received and the datasource's creation. Must be a whole number of hours
+    from 1 to 720 (30 days), inclusive; any other value, including one with minutes or seconds, is
+    rejected. If unset, the threshold is 24 hours. The check reports at its first hourly run after
+    the threshold passes."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatasourceHealthNoDataCheck into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.threshold is not None:
+            body["threshold"] = self.threshold.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatasourceHealthNoDataCheck into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.threshold is not None:
+            body["threshold"] = self.threshold
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatasourceHealthNoDataCheck:
+        """Deserializes the DatasourceHealthNoDataCheck from a dictionary."""
+        return cls(enabled=d.get("enabled", None), threshold=_duration(d, "threshold"))
+
+
+@dataclass
 class DatasourceStatus:
     """Read-only runtime status of a datasource, with the status of each job and pipeline that runs it."""
 
     ingestion_job: Optional[ResourceStatus] = None
-    """Status of the datasource's ingestion job."""
+    """Status of the datasource's ingestion job. It can be a ``SYSTEM_MANAGED`` Job. In that case, the
+    datasource's creator and the identity it runs as (``effective_run_as_principal``) have view-only
+    access, and the default Jobs list doesn't show it. Lakewatch can replace this Job, so its
+    ``job_id`` can change."""
 
     ingestion_pipeline: Optional[ResourceStatus] = None
-    """Status of the managed ingestion pipeline. Populated only when ``unity_catalog_connection`` is
-    set, with ``pipeline_id`` identifying the pipeline."""
+    """Recorded status of the pipeline that runs the datasource, set once that pipeline exists.
+    ``pipeline_id`` identifies it, and ``lifecycle_state`` and ``run_state`` report its state.
+    ``run_state`` can be the state of the Job run that starts the pipeline, so it can be ``FAILED``
+    for a run that failed before any pipeline update started."""
 
     def as_dict(self) -> dict:
         """Serializes the DatasourceStatus into a dictionary suitable for use as a JSON request body."""
@@ -1017,11 +1738,55 @@ class DatasourceView(Enum):
 
 
 @dataclass
+class EffectiveEventRecoveryQueue:
+    """Event recovery settings currently in effect for a datasource."""
+
+    enabled: Optional[bool] = None
+    """Whether event recovery is in effect for the datasource. False when event recovery is turned off
+    or off by default for the datasource, or when the datasource does not support it. True for a
+    datasource with no parsers even when it retains nothing, as described for
+    ``EventRecoveryQueue.enabled``."""
+
+    table: Optional[TableName] = None
+    """Recovery table, assigned when event recovery is first enabled. The table and its records are
+    retained when event recovery is disabled or the datasource is deleted. Turning event recovery on
+    again writes to this table while the datasource stays in the same schema. Renaming the
+    datasource does not change this table's name. Get, create and update report its catalog and
+    schema under their current names, so they follow renames of the datasource's catalog and schema;
+    list reports the names stored when the table was assigned."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EffectiveEventRecoveryQueue into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.table:
+            body["table"] = self.table.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EffectiveEventRecoveryQueue into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        if self.table:
+            body["table"] = self.table
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EffectiveEventRecoveryQueue:
+        """Deserializes the EffectiveEventRecoveryQueue from a dictionary."""
+        return cls(enabled=d.get("enabled", None), table=_from_dict(d, "table", TableName))
+
+
+@dataclass
 class Envelope:
     """Unwraps a transport envelope from the source data so that each contained event becomes its own
     row. Applied when the source data is read, before parsing."""
 
     cloud_watch_logs: Optional[CloudWatchLogsEnvelope] = None
+
+    cribl: Optional[CriblEnvelope] = None
 
     json_array: Optional[JsonArrayEnvelope] = None
 
@@ -1030,6 +1795,8 @@ class Envelope:
         body = {}
         if self.cloud_watch_logs:
             body["cloud_watch_logs"] = self.cloud_watch_logs.as_dict()
+        if self.cribl:
+            body["cribl"] = self.cribl.as_dict()
         if self.json_array:
             body["json_array"] = self.json_array.as_dict()
         return body
@@ -1039,6 +1806,8 @@ class Envelope:
         body = {}
         if self.cloud_watch_logs:
             body["cloud_watch_logs"] = self.cloud_watch_logs
+        if self.cribl:
+            body["cribl"] = self.cribl
         if self.json_array:
             body["json_array"] = self.json_array
         return body
@@ -1048,8 +1817,46 @@ class Envelope:
         """Deserializes the Envelope from a dictionary."""
         return cls(
             cloud_watch_logs=_from_dict(d, "cloud_watch_logs", CloudWatchLogsEnvelope),
+            cribl=_from_dict(d, "cribl", CriblEnvelope),
             json_array=_from_dict(d, "json_array", JsonArrayEnvelope),
         )
+
+
+@dataclass
+class EventRecoveryQueue:
+    """Settings for event recovery, which keeps the records a datasource reads but cannot parse or
+    match in a recovery table, where they can be queried and recovered. The other records continue
+    to their usual tables. Event recovery retains records that no parser matched. On an Auto Loader
+    datasource it also retains malformed records in the JSON, JSONL, CSV and XML formats, and source
+    records that the configured ``envelope`` could not unwrap."""
+
+    enabled: Optional[bool] = None
+    """Whether event recovery retains the records the datasource cannot parse or match. On create, an
+    omitted value defaults to enabled for a datasource that supports event recovery, and to disabled
+    otherwise. On update, clearing this value leaves the saved setting unchanged. A change takes
+    effect on the next ingestion run. Turning event recovery on for a datasource that does not
+    support it is rejected. With no parsers, only an Auto Loader datasource in the JSON, JSONL, CSV
+    or XML format retains records: its malformed records and the records that could not be
+    unwrapped. Any other datasource with no parsers retains nothing."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EventRecoveryQueue into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EventRecoveryQueue into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enabled is not None:
+            body["enabled"] = self.enabled
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EventRecoveryQueue:
+        """Deserializes the EventRecoveryQueue from a dictionary."""
+        return cls(enabled=d.get("enabled", None))
 
 
 @dataclass
@@ -1154,8 +1961,6 @@ class ExportConfig:
 
     service_now: Optional[ServiceNowExportConfig] = None
 
-    slack: Optional[SlackExportConfig] = None
-
     tines: Optional[TinesExportConfig] = None
 
     webhook: Optional[WebhookExportConfig] = None
@@ -1173,8 +1978,6 @@ class ExportConfig:
             body["jira"] = self.jira.as_dict()
         if self.service_now:
             body["service_now"] = self.service_now.as_dict()
-        if self.slack:
-            body["slack"] = self.slack.as_dict()
         if self.tines:
             body["tines"] = self.tines.as_dict()
         if self.webhook:
@@ -1192,8 +1995,6 @@ class ExportConfig:
             body["jira"] = self.jira
         if self.service_now:
             body["service_now"] = self.service_now
-        if self.slack:
-            body["slack"] = self.slack
         if self.tines:
             body["tines"] = self.tines
         if self.webhook:
@@ -1209,10 +2010,48 @@ class ExportConfig:
             enabled=d.get("enabled", None),
             jira=_from_dict(d, "jira", JiraExportConfig),
             service_now=_from_dict(d, "service_now", ServiceNowExportConfig),
-            slack=_from_dict(d, "slack", SlackExportConfig),
             tines=_from_dict(d, "tines", TinesExportConfig),
             webhook=_from_dict(d, "webhook", WebhookExportConfig),
             workspace_id=d.get("workspace_id", None),
+        )
+
+
+@dataclass
+class FileArrivalSchedule:
+    """Timing for a datasource schedule that runs when new files arrive at the datasource's location."""
+
+    min_time_between_triggers: str
+    """Minimum time since the trigger last fired before it starts another run, as a duration string
+    (e.g. ``10m``). Must be at least ``1m``."""
+
+    wait_after_last_change: Optional[str] = None
+    """How long no new files must arrive before a run starts, as a duration string (e.g. ``5m``). Each
+    new file restarts the wait. Must be at least ``1m`` when set; unset means no wait."""
+
+    def as_dict(self) -> dict:
+        """Serializes the FileArrivalSchedule into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.min_time_between_triggers is not None:
+            body["min_time_between_triggers"] = self.min_time_between_triggers
+        if self.wait_after_last_change is not None:
+            body["wait_after_last_change"] = self.wait_after_last_change
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the FileArrivalSchedule into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.min_time_between_triggers is not None:
+            body["min_time_between_triggers"] = self.min_time_between_triggers
+        if self.wait_after_last_change is not None:
+            body["wait_after_last_change"] = self.wait_after_last_change
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> FileArrivalSchedule:
+        """Deserializes the FileArrivalSchedule from a dictionary."""
+        return cls(
+            min_time_between_triggers=d.get("min_time_between_triggers", None),
+            wait_after_last_change=d.get("wait_after_last_change", None),
         )
 
 
@@ -1284,9 +2123,9 @@ class JiraExportConfig:
 class JsonArrayEnvelope:
     """Unwraps a JSON array of events into one row per array element."""
 
-    path: str
-    """Name of the root-level key that holds the array of events, for example ``Records``. Nested paths
-    are not supported."""
+    path: Optional[str] = None
+    """Name of the root-level key that holds the array of events, for example ``Records``. Leave empty
+    or omit when the document itself is a JSON array. Nested paths are not supported."""
 
     def as_dict(self) -> dict:
         """Serializes the JsonArrayEnvelope into a dictionary suitable for use as a JSON request body."""
@@ -1383,6 +2222,43 @@ class ListBuiltinParsersResponse:
         """Deserializes the ListBuiltinParsersResponse from a dictionary."""
         return cls(
             builtin_parsers=_repeated_dict(d, "builtin_parsers", BuiltinParser),
+            next_page_token=d.get("next_page_token", None),
+        )
+
+
+@dataclass
+class ListContentLibraryRulesResponse:
+    """A page of Content Library rules."""
+
+    content_library_rules: Optional[List[ContentLibraryRule]] = None
+    """Contains the rules on this page. List omits ``template``."""
+
+    next_page_token: Optional[str] = None
+    """Cursor for the next page, absent on the final page."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListContentLibraryRulesResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.content_library_rules:
+            body["content_library_rules"] = [v.as_dict() for v in self.content_library_rules]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListContentLibraryRulesResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.content_library_rules:
+            body["content_library_rules"] = self.content_library_rules
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListContentLibraryRulesResponse:
+        """Deserializes the ListContentLibraryRulesResponse from a dictionary."""
+        return cls(
+            content_library_rules=_repeated_dict(d, "content_library_rules", ContentLibraryRule),
             next_page_token=d.get("next_page_token", None),
         )
 
@@ -1922,29 +2798,27 @@ class PrincipalType(Enum):
 class ResourceStatus:
     """Read-only runtime status of one job or pipeline backing a resource.
 
-    Shared across resources: a Rule's single job, a Datasource's main / health /
-    historical-ingestion jobs, and a Datasource's ingestion pipeline (the ``pipeline_id`` field is
-    set only for the pipeline). For a datasource's historical ingestion, the shard count is simply
-    the number of ``historical_job_statuses`` entries — there is no separate count field.
+    Shared across resources: a Rule's job or pipeline, a Datasource's ingestion job, health-check
+    job or ingestion pipeline, and a data model's pipeline and the job that runs it.
 
-    Two orthogonal axes are modeled separately (v1 conflated them into a single ``jobStatus`` enum):
-    ``lifecycle`` (is it configured / does it still exist) and ``run_state`` (what the most recent
-    or in-flight run did).
+    Two orthogonal axes are modeled separately: ``lifecycle_state`` (is it configured / does it
+    still exist) and ``run_state`` (what the most recent or in-flight run did).
 
-    Every field that holds a ``ResourceStatus`` is OUTPUT_ONLY at its use site (Datasource
-    ingest/health/historical/pipeline statuses, Rule status), so the inner fields don't repeat the
-    annotation."""
+    Every field that holds a ``ResourceStatus`` is OUTPUT_ONLY at its use site (Datasource, Rule and
+    data model statuses), so the inner fields don't repeat the annotation."""
 
     create_time: Optional[Timestamp] = None
 
     job_id: Optional[str] = None
-    """Databricks Jobs API job ID. Unset for a pure ingestion pipeline."""
+    """ID of the Databricks Job behind this status. When ``pipeline_id`` is also set, this is the Job
+    that starts the pipeline."""
 
     last_complete_time: Optional[Timestamp] = None
     """When the most recent run completed. Pairs with ``run_state = SUCCEEDED``."""
 
     last_error_message: Optional[str] = None
-    """Most recent error message, if any. Pairs with ``run_state = FAILED``."""
+    """Most recent error message or inactive event recovery capture diagnostic, if any. A capture
+    diagnostic does not change the job or pipeline's ``run_state``."""
 
     last_start_time: Optional[Timestamp] = None
     """When the most recent run started. Pairs with ``run_state = RUNNING``."""
@@ -1957,8 +2831,7 @@ class ResourceStatus:
     most recent run."""
 
     pipeline_id: Optional[str] = None
-    """DLT ingestion-pipeline ID. Set only when this status represents the datasource's ingestion
-    pipeline (unset for job statuses)."""
+    """ID of the pipeline behind this status. Unset when only a Job backs it."""
 
     run_state: Optional[ResourceStatusRunState] = None
 
@@ -2068,9 +2941,6 @@ class Rule:
     fidelity: RuleFidelity
     """Signal quality for this rule."""
 
-    schedule: RuleSchedule
-    """When the rule executes."""
-
     output: RuleOutput
     """What to record in each signal."""
 
@@ -2161,18 +3031,29 @@ class Rule:
     requester's own identity is used. An update whose mask does not include ``run_as_principal``
     keeps the current identity, and the requester must still be authorized to delegate to it; an
     editor who is not must supply a run_as_principal they can delegate to (for example, their own
-    identity), or clear it, either of which reassigns the rule. An update whose mask includes
-    ``run_as_principal`` but supplies no value clears it: the rule then runs as the requester,
-    exactly as when it is omitted on create. Reads return the value as supplied; the identity the
-    rule runs as is reported in ``effective_run_as_principal``."""
+    identity), or clear it, either of which reassigns the rule. An update that only enables or
+    disables the rule (changes ``schedule.enabled`` and nothing else) does not require delegate
+    permission and keeps the current identity. Enabling the rule still requires the current identity
+    to have the access the rule needs to run, or the request is rejected. An update whose mask
+    includes ``run_as_principal`` but supplies no value clears it: the rule then runs as the
+    requester, exactly as when it is omitted on create. Reads return the value as supplied; the
+    identity the rule runs as is reported in ``effective_run_as_principal``."""
 
     runbook: Optional[str] = None
     """Long-form operational guidance carried from the authored rule metadata. Supports up to 4096
     characters. Requests exceeding this limit are rejected. Supports Markdown; analysts and the
     investigation agent follow it when triaging this rule's alerts."""
 
+    schedule: Optional[RuleSchedule] = None
+    """When the rule executes. Required for scheduled rules. A streaming rule accepts only ``enabled``,
+    and an omitted schedule means enabled."""
+
     status: Optional[ResourceStatus] = None
     """Read-only lifecycle status."""
+
+    streaming: Optional[RuleInputStreaming] = None
+    """Native streaming rule input: one source table filtered by one stateless row predicate. Permanent
+    field number; must not be renumbered."""
 
     suppress_until_time: Optional[Timestamp] = None
     """If set, this rule's signals do not open new alerts until the given time."""
@@ -2258,6 +3139,8 @@ class Rule:
             body["severity"] = self.severity
         if self.status:
             body["status"] = self.status.as_dict()
+        if self.streaming:
+            body["streaming"] = self.streaming.as_dict()
         if self.suppress_until_time is not None:
             body["suppress_until_time"] = self.suppress_until_time.ToJsonString()
         if self.timerange:
@@ -2337,6 +3220,8 @@ class Rule:
             body["severity"] = self.severity
         if self.status:
             body["status"] = self.status
+        if self.streaming:
+            body["streaming"] = self.streaming
         if self.suppress_until_time is not None:
             body["suppress_until_time"] = self.suppress_until_time
         if self.timerange:
@@ -2385,6 +3270,7 @@ class Rule:
             schema_name=d.get("schema_name", None),
             severity=d.get("severity", None),
             status=_from_dict(d, "status", ResourceStatus),
+            streaming=_from_dict(d, "streaming", RuleInputStreaming),
             suppress_until_time=_timestamp(d, "suppress_until_time"),
             timerange=_from_dict(d, "timerange", RuleTimeRange),
             update_time=_timestamp(d, "update_time"),
@@ -2656,6 +3542,43 @@ class RuleInputCustomNotebook:
 
 
 @dataclass
+class RuleInputStreaming:
+    """Native V2 streaming input for a detection rule: one Delta table and one stateless row predicate.
+    The complete source row is preserved as event context."""
+
+    source: StreamingSource
+    """Source table whose rows are evaluated."""
+
+    predicate: StreamingPredicate
+    """Row predicate that selects matching rows."""
+
+    def as_dict(self) -> dict:
+        """Serializes the RuleInputStreaming into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.predicate:
+            body["predicate"] = self.predicate.as_dict()
+        if self.source:
+            body["source"] = self.source.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the RuleInputStreaming into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.predicate:
+            body["predicate"] = self.predicate
+        if self.source:
+            body["source"] = self.source
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> RuleInputStreaming:
+        """Deserializes the RuleInputStreaming from a dictionary."""
+        return cls(
+            predicate=_from_dict(d, "predicate", StreamingPredicate), source=_from_dict(d, "source", StreamingSource)
+        )
+
+
+@dataclass
 class RuleMitreMapping:
     """MITRE ATT&CK mapping for a detection rule."""
 
@@ -2796,7 +3719,8 @@ class RuleSchedule:
     """Defines the schedule using a Quartz cron expression."""
 
     enabled: Optional[bool] = None
-    """Sets whether the job is scheduled to run. Defaults to true."""
+    """Deprecated: use the rule's top-level ``enabled``. Whether the rule is active; defaults to true.
+    While both are accepted, the two always hold the same value."""
 
     def as_dict(self) -> dict:
         """Serializes the RuleSchedule into a dictionary suitable for use as a JSON request body."""
@@ -2893,6 +3817,17 @@ class Schedule:
     enabled: Optional[bool] = None
     """Whether the job is scheduled to run. Defaults to true."""
 
+    file_arrival: Optional[FileArrivalSchedule] = None
+    """Run when new files arrive at the datasource's location. Only Auto Loader datasource schedules
+    accept this timing. The source must be a Unity Catalog volume or external location. The request
+    is rejected when Lakewatch finds file events unavailable on that external location. A successful
+    request doesn't prove that file events are delivered. It cannot be combined with
+    ``autoloader.queue_url`` or ``autoloader.aws_secret_scope``. If file events stop working later,
+    the Jobs file arrival trigger lists the folder to decide when to start a run, and Lakewatch
+    raises an alert on the datasource. Exceeding the folder's listing limit fails the check, so no
+    run starts until a check succeeds. Auto Loader keeps discovering files as it did when the
+    datasource was saved, so a run that reads file events can fail until they work again."""
+
     def as_dict(self) -> dict:
         """Serializes the Schedule into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -2906,6 +3841,8 @@ class Schedule:
             body["cron_expression"] = self.cron_expression
         if self.enabled is not None:
             body["enabled"] = self.enabled
+        if self.file_arrival:
+            body["file_arrival"] = self.file_arrival.as_dict()
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -2921,6 +3858,8 @@ class Schedule:
             body["cron_expression"] = self.cron_expression
         if self.enabled is not None:
             body["enabled"] = self.enabled
+        if self.file_arrival:
+            body["file_arrival"] = self.file_arrival
         return body
 
     @classmethod
@@ -2932,6 +3871,7 @@ class Schedule:
             continuous=d.get("continuous", None),
             cron_expression=d.get("cron_expression", None),
             enabled=d.get("enabled", None),
+            file_arrival=_from_dict(d, "file_arrival", FileArrivalSchedule),
         )
 
 
@@ -2987,42 +3927,58 @@ class ServiceNowExportConfig:
 
 
 @dataclass
-class SlackExportConfig:
-    channel: str
-    """Channel the alert is posted to: a channel ID (e.g. ``C0123456789``) or a channel name without
-    the leading ``#`` (e.g. ``soc-alerts``). The value is stored as sent, so a leading ``#``,
-    surrounding whitespace, or a value naming more than one channel is rejected. For private
-    channels, prefer the channel ID — Slack does not guarantee name resolution for those.
-    
-    The Slack app must be a member of the channel and hold the ``chat:write`` scope."""
+class StreamingPredicate:
+    """Stateless row predicate for a streaming detection rule."""
 
-    bot_token_uc_secret: str
-    """Three-level Unity Catalog name (``catalog.schema.secret``) of the secret holding the Slack bot
-    token. Only the name is stored; the token is read when an alert is exported, so rotating the
-    secret takes effect without editing this config."""
+    expression: str
+    """A SQL expression suitable for a WHERE clause, not a SELECT query. Evaluated per input row; only
+    stateless, row-local expressions are accepted."""
 
     def as_dict(self) -> dict:
-        """Serializes the SlackExportConfig into a dictionary suitable for use as a JSON request body."""
+        """Serializes the StreamingPredicate into a dictionary suitable for use as a JSON request body."""
         body = {}
-        if self.bot_token_uc_secret is not None:
-            body["bot_token_uc_secret"] = self.bot_token_uc_secret
-        if self.channel is not None:
-            body["channel"] = self.channel
+        if self.expression is not None:
+            body["expression"] = self.expression
         return body
 
     def as_shallow_dict(self) -> dict:
-        """Serializes the SlackExportConfig into a shallow dictionary of its immediate attributes."""
+        """Serializes the StreamingPredicate into a shallow dictionary of its immediate attributes."""
         body = {}
-        if self.bot_token_uc_secret is not None:
-            body["bot_token_uc_secret"] = self.bot_token_uc_secret
-        if self.channel is not None:
-            body["channel"] = self.channel
+        if self.expression is not None:
+            body["expression"] = self.expression
         return body
 
     @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> SlackExportConfig:
-        """Deserializes the SlackExportConfig from a dictionary."""
-        return cls(bot_token_uc_secret=d.get("bot_token_uc_secret", None), channel=d.get("channel", None))
+    def from_dict(cls, d: Dict[str, Any]) -> StreamingPredicate:
+        """Deserializes the StreamingPredicate from a dictionary."""
+        return cls(expression=d.get("expression", None))
+
+
+@dataclass
+class StreamingSource:
+    """Source Delta table for a streaming detection rule."""
+
+    table: str
+    """Fully-qualified Unity Catalog table in ``catalog.schema.table`` form."""
+
+    def as_dict(self) -> dict:
+        """Serializes the StreamingSource into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.table is not None:
+            body["table"] = self.table
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the StreamingSource into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.table is not None:
+            body["table"] = self.table
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> StreamingSource:
+        """Deserializes the StreamingSource from a dictionary."""
+        return cls(table=d.get("table", None))
 
 
 @dataclass
@@ -3150,6 +4106,12 @@ class UnityCatalogConnection:
     """The start time ingestion uses: the supplied ``start_time``, or the creation time when it was
     omitted. Always populated."""
 
+    ingest_historical_data: Optional[bool] = None
+    """Whether to ingest retained history, supported by ``box_audit_logs`` and
+    ``crowdstrike_event_stream``. New datasources default to false and start at first ingestion;
+    true backfills retained events. Existing datasources without a stored choice keep the
+    connector's default. Cannot be changed after creation."""
+
     start_time: Optional[Timestamp] = None
     """Earliest source event time to ingest. Leave unset to start at creation time, with no history
     backfilled. Rejected if in the future, beyond the connector's history window, or for a connector
@@ -3167,6 +4129,8 @@ class UnityCatalogConnection:
             body["connector"] = self.connector
         if self.effective_start_time is not None:
             body["effective_start_time"] = self.effective_start_time.ToJsonString()
+        if self.ingest_historical_data is not None:
+            body["ingest_historical_data"] = self.ingest_historical_data
         if self.start_time is not None:
             body["start_time"] = self.start_time.ToJsonString()
         return body
@@ -3182,6 +4146,8 @@ class UnityCatalogConnection:
             body["connector"] = self.connector
         if self.effective_start_time is not None:
             body["effective_start_time"] = self.effective_start_time
+        if self.ingest_historical_data is not None:
+            body["ingest_historical_data"] = self.ingest_historical_data
         if self.start_time is not None:
             body["start_time"] = self.start_time
         return body
@@ -3194,6 +4160,7 @@ class UnityCatalogConnection:
             connection_name=d.get("connection_name", None),
             connector=d.get("connector", None),
             effective_start_time=_timestamp(d, "effective_start_time"),
+            ingest_historical_data=d.get("ingest_historical_data", None),
             start_time=_timestamp(d, "start_time"),
         )
 
@@ -3212,7 +4179,9 @@ class WebhookExportConfig:
 
     url: Optional[str] = None
     """Webhook destination the server POSTs payloads to, in plaintext. Userinfo (``user:password@``) is
-    sent as HTTP Basic auth."""
+    sent as HTTP Basic auth, but anyone who can read this config sees it: prefer
+    ``basic_auth_uc_secret``. Userinfo is refused when ``basic_auth_uc_secret`` is set, and may be
+    refused in a workspace that no longer accepts it."""
 
     def as_dict(self) -> dict:
         """Serializes the WebhookExportConfig into a dictionary suitable for use as a JSON request body."""
@@ -3340,7 +4309,9 @@ class LakewatchAPI:
         return Rule.from_dict(res)
 
     def delete_datasource(self, name: str):
-        """Deletes a datasource by its resource name.
+        """Deletes a datasource by its resource name. Lakewatch doesn't drop the tables it wrote. When it deletes
+        a pipeline that ran the datasource, it doesn't ask to keep the pipeline's tables, so they are kept
+        only where deleting a pipeline keeps its tables by default.
 
         :param name: str
 
@@ -3497,6 +4468,26 @@ class LakewatchAPI:
 
         res = self._api.do("GET", f"/api/2.0/lakewatch/{name}", headers=headers)
         return CommonConfig.from_dict(res)
+
+    def get_content_library_rule(self, name: str) -> ContentLibraryRule:
+        """Returns one Content Library rule by name, with every field including ``template``.
+
+        :param name: str
+          Resource name. Format: ``content-library/rules/{content_resource_id}``.
+
+        :returns: :class:`ContentLibraryRule`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/lakewatch/{name}", headers=headers)
+        return ContentLibraryRule.from_dict(res)
 
     def get_datasource(self, name: str) -> Datasource:
         """Returns a single datasource by its resource name.
@@ -3697,6 +4688,43 @@ class LakewatchAPI:
             if "builtin_parsers" in json:
                 for v in json["builtin_parsers"]:
                     yield BuiltinParser.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
+
+    def list_content_library_rules(
+        self, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> Iterator[ContentLibraryRule]:
+        """Lists Content Library rules. List omits ``template``; GetContentLibraryRule always returns it. Rules
+        without valid identifiers are omitted.
+
+        :param page_size: int (optional)
+          Maximum number of rules to return. 0 uses the server default, and a value above 1000 is coerced to
+          1000. The server may return fewer.
+        :param page_token: str (optional)
+          Page token from a previous ListContentLibraryRules response.
+
+        :returns: Iterator over :class:`ContentLibraryRule`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do("GET", "/api/2.0/lakewatch/content-library/rules", query=query, headers=headers)
+            if "content_library_rules" in json:
+                for v in json["content_library_rules"]:
+                    yield ContentLibraryRule.from_dict(v)
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]

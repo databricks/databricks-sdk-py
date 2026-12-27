@@ -39,6 +39,18 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: AsanaConfig
+   :members:
+   :undoc-members:
+
+.. autoclass:: AsanaRuleTriggerTarget
+   :members:
+   :undoc-members:
+
+.. autoclass:: AsanaTaskCreationTarget
+   :members:
+   :undoc-members:
+
 .. autoclass:: AutomaticClusterUpdateSetting
    :members:
    :undoc-members:
@@ -197,6 +209,39 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: CrossWorkspacePolicy
+   :members:
+   :undoc-members:
+
+.. autoclass:: CrossWorkspacePolicyCrossWorkspaceRule
+   :members:
+   :undoc-members:
+
+.. autoclass:: CrossWorkspacePolicyDestinationWorkspaces
+   :members:
+   :undoc-members:
+
+.. py:class:: CrossWorkspacePolicyRestrictionMode
+
+   Controls ingress and egress together; rules apply only in restricted mode.
+
+   .. py:attribute:: COMPATIBILITY_MODE
+      :value: "COMPATIBILITY_MODE"
+
+   .. py:attribute:: FULL_ACCESS
+      :value: "FULL_ACCESS"
+
+   .. py:attribute:: RESTRICTED_ACCESS
+      :value: "RESTRICTED_ACCESS"
+
+.. autoclass:: CrossWorkspacePolicySourceWorkspaces
+   :members:
+   :undoc-members:
+
+.. autoclass:: CrossWorkspacePolicyWorkspaceIdList
+   :members:
+   :undoc-members:
+
 .. autoclass:: CspEnablementAccount
    :members:
    :undoc-members:
@@ -296,6 +341,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: CustomerFacingIngressNetworkPolicyLakebaseRuntimeDestination
+   :members:
+   :undoc-members:
+
+.. autoclass:: CustomerFacingIngressNetworkPolicyManagedClientApplication
    :members:
    :undoc-members:
 
@@ -460,6 +509,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    The kind of destination that notifications are sent to.
 
+   .. py:attribute:: ASANA
+      :value: "ASANA"
+
    .. py:attribute:: DATABRICKS_APP_SLACK
       :value: "DATABRICKS_APP_SLACK"
 
@@ -469,11 +521,17 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: EMAIL
       :value: "EMAIL"
 
+   .. py:attribute:: EVENT_BRIDGE
+      :value: "EVENT_BRIDGE"
+
    .. py:attribute:: MICROSOFT_TEAMS
       :value: "MICROSOFT_TEAMS"
 
    .. py:attribute:: PAGERDUTY
       :value: "PAGERDUTY"
+
+   .. py:attribute:: SERVICE_NOW
+      :value: "SERVICE_NOW"
 
    .. py:attribute:: SLACK
       :value: "SLACK"
@@ -674,6 +732,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: EsmEnablementAccountSetting
+   :members:
+   :undoc-members:
+
+.. autoclass:: EventBridgeConfig
    :members:
    :undoc-members:
 
@@ -918,6 +980,20 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: RevokeTokenResponse
    :members:
    :undoc-members:
+
+.. autoclass:: ServiceNowConfig
+   :members:
+   :undoc-members:
+
+.. py:class:: ServiceNowTableScope
+
+   Scope of the ServiceNow table that a ServiceNow destination posts records to.
+
+   .. py:attribute:: SERVICE_NOW_TABLE_SCOPE_APPLICATION
+      :value: "SERVICE_NOW_TABLE_SCOPE_APPLICATION"
+
+   .. py:attribute:: SERVICE_NOW_TABLE_SCOPE_GLOBAL
+      :value: "SERVICE_NOW_TABLE_SCOPE_GLOBAL"
 
 .. autoclass:: SlackConfig
    :members:

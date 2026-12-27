@@ -26,6 +26,7 @@ from urllib import parse
 
 import requests
 import requests.adapters
+import urllib3
 
 from .._base_client import _BaseClient, _json_default, _StreamingResponse
 from .._property import _cached_property
@@ -843,6 +844,14 @@ def _files_api_file_path(path: str) -> str:
     return escaped[1:] if escaped.startswith("//") else escaped
 
 
+def _workspace_id_header(config: Config) -> dict[str, str]:
+    """The header a unified host routes workspace requests by. Generated methods send it themselves, but FilesExt
+    builds its own requests, so each one to a Databricks host must add it. Presigned cloud URLs must not get it."""
+    if config.workspace_id:
+        return {"X-Databricks-Workspace-Id": config.workspace_id}
+    return {}
+
+
 class _PresignedUrlRequestBuilder:
     """Builds presigned URL requests for file upload operations.
 
@@ -850,9 +859,10 @@ class _PresignedUrlRequestBuilder:
     into a single place.
     """
 
-    def __init__(self, api, hostname: str):
+    def __init__(self, api, hostname: str, config: Config):
         self._api = api
         self._hostname = hostname
+        self._config = config
 
     def build_upload_part_urls(
         self, path: str, session_token: str, start_part_number: int, count: int, expire_time: str
@@ -868,7 +878,7 @@ class _PresignedUrlRequestBuilder:
         response = self._api.do(
             "POST",
             url=f"{self._hostname}/api/2.0/fs/create-upload-part-urls",
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", **_workspace_id_header(self._config)},
             body=body,
         )
         upload_part_urls = response.get("upload_part_urls", [])
@@ -893,6 +903,7 @@ class _PresignedUrlRequestBuilder:
                 "path": path,
                 "expire_time": expire_time,
             },
+            headers=_workspace_id_header(self._config),
         )
         return CreateDownloadUrlResponse.from_dict(response)
 
@@ -1131,6 +1142,7 @@ class FilesExt(files.FilesAPI):
                 url,
                 headers={
                     **self._config.authenticate(),
+                    **_workspace_id_header(self._config),
                     "Accept": "application/json",
                     "User-Agent": self._config.user_agent,
                 },
@@ -1205,10 +1217,8 @@ class FilesExt(files.FilesAPI):
     def _parse_endpoint(self, entry: dict, kind: _ResolvedEndpoint) -> Optional[_Endpoint]:
         scheme = entry.get("scheme")
         hostname = entry.get("hostname")
+        # The listed scheme is used as is: the workspace's endpoint list is the trust root, as the workspace host is.
         if scheme not in _ENDPOINT_SCHEMES or not isinstance(hostname, str) or not hostname:
-            return None
-        # A Files API 3.0 host is reached over the internet with workspace credentials, so it must use TLS.
-        if kind == _ResolvedEndpoint.FILES_API_V3 and scheme != "https":
             return None
         base_url = f"{scheme}://{hostname}"
         # Only a bare host and port that requests sends to as written. Transfers route by the host parsed here, so it
@@ -1223,17 +1233,6 @@ class FilesExt(files.FilesAPI):
             return None
         if not sent_as_written or parsed.netloc != hostname or parsed.username is not None:
             return None
-        host = origin[1]
-        # Plain HTTP carries workspace credentials in the clear. The workspace host may use it only if the SDK is
-        # configured to reach the workspace that way; another host only for Files API 2.0, i.e. the in-cluster
-        # storage proxy.
-        if scheme == "http":
-            workspace_scheme, workspace_host, _ = _origin(self._config.host)
-            if host == workspace_host:
-                if workspace_scheme != "http":
-                    return None
-            elif kind != _ResolvedEndpoint.FILES_API_V2:
-                return None
         # Mirrors the proto getter: an unset optional bool reads as false.
         multipart_upload_supported = entry.get("multipart_upload_supported") is True
         return _Endpoint(kind, base_url, multipart_upload_supported)
@@ -1260,7 +1259,7 @@ class FilesExt(files.FilesAPI):
         builds URLs straight at the endpoint host.
         """
         if endpoint.kind == _ResolvedEndpoint.IO_OFFLOAD:
-            return _PresignedUrlRequestBuilder(self._api, endpoint.base_url)
+            return _PresignedUrlRequestBuilder(self._api, endpoint.base_url, self._config)
         if endpoint.kind == _ResolvedEndpoint.FILES_API_V3:
             return _FilesApiV3RequestBuilder(endpoint.base_url)
         return _StorageProxyRequestBuilder(endpoint.base_url)
@@ -1822,7 +1821,7 @@ class _SingleAttemptApi:
             stream=raw,
             timeout=api_client._http_timeout_seconds,
         )
-        api_client._record_request_log(response, raw=raw or data is not None)
+        api_client._record_request_log(response, raw=raw, raw_request=data is not None)
         error = api_client._error_parser.get_api_error(response)
         if error is not None:
             raise _RequestFailed(error, response.status_code)
@@ -1856,9 +1855,11 @@ class _SingleAttemptApi:
         return self._request("GET", url, headers=headers, raw=True)
 
 
-def _send_multipart_abort(session: requests.Session, url: str, params: dict, timeout: float) -> None:
+def _send_multipart_abort(
+    session: requests.Session, url: str, params: dict, headers: dict[str, str], timeout: float
+) -> None:
     """Aborts a multipart upload session. Best-effort, so sent once."""
-    abort_response = session.request("POST", url, params=params, timeout=timeout)
+    abort_response = session.request("POST", url, params=params, headers=headers, timeout=timeout)
     if not abort_response.ok:
         raise ValueError(abort_response)
 
@@ -1880,8 +1881,33 @@ def _range_headers(byte_range: _ByteRange, if_unmodified_since_opt: Optional[str
     return headers
 
 
+def _stored_bytes(response, chunk_size: Optional[int]) -> Iterator[bytes]:
+    """The body as stored, never decoded: Content-Length, Range and resume offsets count the stored bytes.
+
+    A file stored with a Content-Encoding such as gzip must come back as it was stored. requests' iter_content always
+    decodes, so this reads urllib3's stream with decoding off and raises the requests errors iter_content would, so
+    that a broken stream is still resumed.
+    """
+    raw = getattr(response, "raw", None)
+    if not hasattr(raw, "stream"):
+        # Not a urllib3 response, so nothing decodes the body.
+        return response.iter_content(chunk_size=chunk_size, decode_unicode=False)
+
+    def chunks() -> Iterator[bytes]:
+        try:
+            yield from raw.stream(chunk_size, decode_content=False)
+        except urllib3.exceptions.ProtocolError as e:
+            raise requests.exceptions.ChunkedEncodingError(e)
+        except urllib3.exceptions.ReadTimeoutError as e:
+            raise requests.exceptions.ConnectionError(e)
+        except urllib3.exceptions.SSLError as e:
+            raise requests.exceptions.SSLError(e)
+
+    return chunks()
+
+
 def _range_response(response, chunk_size: Optional[int]) -> _RangeResponse:
-    chunks = response.iter_content(chunk_size=chunk_size, decode_unicode=False)
+    chunks = _stored_bytes(response, chunk_size)
 
     def close() -> None:
         for closable in (chunks, response):
@@ -1963,7 +1989,7 @@ class _PresignedEndpointClient:
         self.name = f"{endpoint.kind.value} at {endpoint.base_url}"
         self.supports_multipart = endpoint.multipart_upload_supported
         self._api = _SingleAttemptApi(ext._api)
-        self._builder = _PresignedUrlRequestBuilder(self._api, endpoint.base_url)
+        self._builder = _PresignedUrlRequestBuilder(self._api, endpoint.base_url, self._config)
         self._download_urls: dict[str, _PresignedDownloadUrls] = {}
         self._lock = Lock()
 
@@ -2068,7 +2094,13 @@ class _PresignedEndpointClient:
         if overwrite_opt is not None:
             query["overwrite"] = overwrite_opt
         response = self._control(
-            lambda: self._api.do("POST", url=FilesExt._files_api_url(self._endpoint, path), query=query), status
+            lambda: self._api.do(
+                "POST",
+                url=FilesExt._files_api_url(self._endpoint, path),
+                query=query,
+                headers=_workspace_id_header(self._config),
+            ),
+            status,
         )
         if isinstance(response, _Failure):
             return response
@@ -2171,7 +2203,7 @@ class _PresignedMultipartSession(_MultipartUploadSession):
                 "POST",
                 url=FilesExt._files_api_url(self._client._endpoint, self._path),
                 query=query,
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", **_workspace_id_header(self._client._config)},
                 body=body,
             ),
             status,
@@ -2184,6 +2216,7 @@ class _PresignedMultipartSession(_MultipartUploadSession):
                 self._ext._authenticated_session(),
                 FilesExt._files_api_url(self._client._endpoint, self._path),
                 {"action": "abort-upload", "upload_type": "multipart", "session_token": self._session_token},
+                _workspace_id_header(self._ext._config),
                 self._ext._config.files_ext_network_transfer_inactivity_timeout_seconds,
             )
         except Exception as ex:
@@ -2228,7 +2261,7 @@ class _FilesApiV2EndpointClient:
         if_unmodified_since_opt: Optional[str],
         expected_length_opt: Optional[int],
     ) -> _RangeResponse:
-        headers = _range_headers(requested, if_unmodified_since_opt)
+        headers = {**_range_headers(requested, if_unmodified_since_opt), **_workspace_id_header(self._config)}
         if self._on_workspace:
             response = self._api.get_stream(url, headers)
             chunk_size = self._ext._api._api_client._streaming_buffer_size
@@ -2270,9 +2303,7 @@ class _FilesApiV2EndpointClient:
         query = {}
         if overwrite_opt is not None:
             query["overwrite"] = overwrite_opt
-        headers = {"Content-Type": "application/octet-stream"}
-        if self._config.workspace_id:
-            headers["X-Databricks-Workspace-Id"] = self._config.workspace_id
+        headers = {"Content-Type": "application/octet-stream", **_workspace_id_header(self._config)}
         url = FilesExt._files_api_url(self._endpoint, path)
 
         def send() -> None:
@@ -2308,7 +2339,13 @@ class _FilesApiV2EndpointClient:
         if overwrite_opt is not None:
             query["overwrite"] = overwrite_opt
         response = self._control(
-            lambda: self._api.do("POST", url=FilesExt._files_api_url(self._endpoint, path), query=query), status
+            lambda: self._api.do(
+                "POST",
+                url=FilesExt._files_api_url(self._endpoint, path),
+                query=query,
+                headers=_workspace_id_header(self._config),
+            ),
+            status,
         )
         if isinstance(response, _Failure):
             return response
@@ -2369,7 +2406,7 @@ class _FilesApiMultipartSession(_MultipartUploadSession):
         response = self._ext._authenticated_session().request(
             "PUT",
             url.url,
-            headers=url.headers,
+            headers={**url.headers, **_workspace_id_header(self._ext._config)},
             data=BytesIO(data),
             timeout=self._ext._config.files_ext_network_transfer_inactivity_timeout_seconds,
         )
@@ -2389,7 +2426,7 @@ class _FilesApiMultipartSession(_MultipartUploadSession):
                 "POST",
                 url=FilesExt._files_api_url(self._client._endpoint, self._path),
                 query=self._client._complete_query(self._session_token),
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", **_workspace_id_header(self._client._config)},
                 body=body,
             ),
             status,
@@ -2402,6 +2439,7 @@ class _FilesApiMultipartSession(_MultipartUploadSession):
                 self._ext._authenticated_session(),
                 FilesExt._files_api_url(self._client._endpoint, self._path),
                 self._client._abort_query(self._session_token),
+                _workspace_id_header(self._ext._config),
                 self._ext._config.files_ext_network_transfer_inactivity_timeout_seconds,
             )
         except Exception as ex:

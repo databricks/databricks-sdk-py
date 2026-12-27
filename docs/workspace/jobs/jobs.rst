@@ -115,7 +115,7 @@
         this request completes.
 
         :param run_id: int
-          This field is required.
+          The canonical identifier of the run to cancel.
 
         :returns:
           Long-running operation waiter for :class:`Run`.
@@ -181,10 +181,10 @@
         :param description: str (optional)
           An optional description for the job. The maximum length is 27700 characters in UTF-8 encoding.
         :param duration_target: str (optional)
-          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Required
-          only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported values:
-          ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run uses the
-          default cost-optimized performance level without additional cost-saving optimizations.
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param edit_mode: :class:`JobEditMode` (optional)
           Edit mode of the job.
 
@@ -251,11 +251,10 @@
           cost-efficiency for the run. The performance target does not apply to tasks that run on Serverless
           GPU compute.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-            duration time. Must provide a duration target.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param queue: :class:`QueueSettings` (optional)
           The queue settings of the job.
         :param run_as: :class:`JobRunAs` (optional)
@@ -284,7 +283,6 @@
         :param triggers: List[:class:`TriggerConfiguration`] (optional)
           List of triggers attached to this job. A run starts when any active trigger evaluates to true.
           Cannot be set in the same request as the legacy ``schedule``, ``trigger``, or ``continuous`` fields.
-          Gated behind the "Multiple Triggers" feature preview.
         :param usage_policy_id: str (optional)
           The id of the user specified usage policy to use for this job. If not specified, a default usage
           policy may be applied when creating or modifying the job. See ``effective_usage_policy_id`` for the
@@ -356,7 +354,8 @@
             # cleanup
             w.jobs.delete(job_id=created_job.job_id)
 
-        Export and retrieve the job run task.
+        Export and retrieve the job run task. Only notebook task runs can be exported. For a multi-task job
+        run, pass the ``run_id`` of the individual notebook task run rather than the ID of the job run.
 
         :param run_id: int
           The canonical identifier for the run. This field is required.
@@ -710,7 +709,8 @@
         and task settings, and can be viewed in the history for the original job run.
 
         :param run_id: int
-          The job run ID of the run to repair. The run must not be in progress.
+          The job run ID of the run to repair. The run must be running or terminated; on a running run, only
+          finished tasks can be repaired.
         :param dbt_commands: List[str] (optional)
           An array of commands to execute for jobs with the dbt task, for example ``"dbt_commands": ["dbt
           deps", "dbt seed", "dbt deps", "dbt seed", "dbt run"]``
@@ -719,10 +719,10 @@
           <https://docs.databricks.com/jobs/job-parameters.html#job-parameter-pushdown>`__ to pass information
           down to tasks.
         :param duration_target: str (optional)
-          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Required
-          only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported values:
-          ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run uses the
-          default cost-optimized performance level without additional cost-saving optimizations.
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param jar_params: List[str] (optional)
           A list of parameters for jobs with Spark JAR tasks, for example ``"jar_params": ["john doe",
           "35"]``. The parameters are used to invoke the main function of the main class specified in the
@@ -734,7 +734,7 @@
           <https://docs.databricks.com/jobs/job-parameters.html#job-parameter-pushdown>`__ to pass information
           down to tasks.
         :param job_parameters: Dict[str,str] (optional)
-          Job-level parameters used in the run. for example ``"param": "overriding_val"``
+          Job-level parameters used in the run, for example ``"param": "overriding_val"``.
         :param latest_repair_id: int (optional)
           The ID of the latest repair. This parameter is not required when repairing a run for the first time,
           but must be provided on subsequent requests to repair the same run.
@@ -758,11 +758,10 @@
           performance or cost-efficiency for the run. This field overrides the performance target defined on
           the job level.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-            duration time. Must provide a duration target.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param pipeline_params: :class:`PipelineParams` (optional)
           Controls whether the pipeline should perform a full refresh
         :param python_named_params: Dict[str,str] (optional)
@@ -932,10 +931,10 @@
           <https://docs.databricks.com/jobs/job-parameters.html#job-parameter-pushdown>`__ to pass information
           down to tasks.
         :param duration_target: str (optional)
-          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Required
-          only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported values:
-          ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run uses the
-          default cost-optimized performance level without additional cost-saving optimizations.
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param idempotency_token: str (optional)
           An optional token to guarantee the idempotency of job run requests. If a run with the provided token
           already exists, the request does not create a new run but returns the ID of the existing run
@@ -985,11 +984,10 @@
           performance or cost-efficiency for the run. This field overrides the performance target defined on
           the job level.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-            duration time. Must provide a duration target.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param pipeline_params: :class:`PipelineParams` (optional)
           Controls whether the pipeline should perform a full refresh
         :param python_named_params: Dict[str,str] (optional)
@@ -1105,10 +1103,10 @@
           The user specified id of the budget policy to use for this one-time run. If not specified, the run
           will be not be attributed to any budget policy.
         :param duration_target: str (optional)
-          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Required
-          only when ``performance_target`` is ``COST_OPTIMIZED``. Must be one of the supported values:
-          ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY`` means the run uses the
-          default cost-optimized performance level without additional cost-saving optimizations.
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param email_notifications: :class:`JobEmailNotifications` (optional)
           An optional set of email addresses notified when the run begins or completes.
         :param environment_variables: List[:class:`JobEnvironmentVariables`] (optional)
@@ -1145,11 +1143,10 @@
           performance or cost-efficiency for the run. The performance target does not apply to tasks that run
           on Serverless GPU compute.
 
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``COST_OPTIMIZED``: Enables lower job costs by optimizing compute for your selected target
-            duration time. Must provide a duration target.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param queue: :class:`QueueSettings` (optional)
           The queue settings of the one-time run.
         :param run_as: :class:`JobRunAs` (optional)

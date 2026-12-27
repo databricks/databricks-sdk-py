@@ -1,5 +1,9 @@
 # Code generated from OpenAPI specs by Databricks SDK Generator. DO NOT EDIT.
-# ruff: noqa: F401, F403, F405, F811
+# ruff: noqa: E402, F401, F403, F405, F811
+
+# Other libraries can install packages under `databricks.sdk`, possibly into
+# another sys.path entry, so search them all.
+__path__ = __import__("pkgutil").extend_path(__path__, __name__)
 
 import json
 import logging
@@ -30,9 +34,11 @@ from databricks.sdk.service import domains as pkg_domains
 from databricks.sdk.service import environments as pkg_environments
 from databricks.sdk.service import files as pkg_files
 from databricks.sdk.service import genieagents as pkg_genieagents
+from databricks.sdk.service import geniemigrate as pkg_geniemigrate
 from databricks.sdk.service import iam as pkg_iam
 from databricks.sdk.service import iamv2 as pkg_iamv2
 from databricks.sdk.service import jobs as pkg_jobs
+from databricks.sdk.service import knowledge as pkg_knowledge
 from databricks.sdk.service import knowledgeassistants as pkg_knowledgeassistants
 from databricks.sdk.service import lakewatch as pkg_lakewatch
 from databricks.sdk.service import marketplace as pkg_marketplace
@@ -55,6 +61,8 @@ from databricks.sdk.service import supervisoragents as pkg_supervisoragents
 from databricks.sdk.service import tags as pkg_tags
 from databricks.sdk.service import vectorsearch as pkg_vectorsearch
 from databricks.sdk.service import workspace as pkg_workspace
+from databricks.sdk.service import workspacefilesv2 as pkg_workspacefilesv2
+from databricks.sdk.service import zeroops as pkg_zeroops
 
 from databricks.sdk.mixins.files import DbfsExt, FilesExt
 from databricks.sdk.mixins.compute import ClustersExt
@@ -146,6 +154,7 @@ from databricks.sdk.service.ml import ForecastingAPI
 from databricks.sdk.service.catalog import FunctionsAPI
 from databricks.sdk.service.dashboards import GenieAPI
 from databricks.sdk.service.genieagents import GenieAgentsAPI
+from databricks.sdk.service.geniemigrate import GenieMigrateAPI
 from databricks.sdk.service.workspace import GitCredentialsAPI
 from databricks.sdk.service.compute import GlobalInitScriptsAPI
 from databricks.sdk.service.catalog import GrantsAPI
@@ -157,6 +166,7 @@ from databricks.sdk.service.compute import InstanceProfilesAPI
 from databricks.sdk.service.settings import IpAccessListsAPI
 from databricks.sdk.service.settings import AccountIpAccessListsAPI
 from databricks.sdk.service.jobs import JobsAPI
+from databricks.sdk.service.knowledge import KnowledgeAPI
 from databricks.sdk.service.knowledgeassistants import KnowledgeAssistantsAPI
 from databricks.sdk.service.dashboards import LakeviewAPI
 from databricks.sdk.service.dashboards import LakeviewEmbeddedAPI
@@ -260,10 +270,12 @@ from databricks.sdk.service.iam import WorkspaceAssignmentAPI
 from databricks.sdk.service.catalog import WorkspaceBindingsAPI
 from databricks.sdk.service.settings import WorkspaceConfAPI
 from databricks.sdk.service.tags import WorkspaceEntityTagAssignmentsAPI
+from databricks.sdk.service.workspacefilesv2 import WorkspaceFilesV2API
 from databricks.sdk.service.iamv2 import WorkspaceIamV2API
 from databricks.sdk.service.settings import WorkspaceNetworkConfigurationAPI
 from databricks.sdk.service.settingsv2 import WorkspaceSettingsV2API
 from databricks.sdk.service.provisioning import WorkspacesAPI
+from databricks.sdk.service.zeroops import ZeroOpsAPI
 from databricks.sdk.service.iam import AccountGroupsAPI
 from databricks.sdk.service.iam import AccountServicePrincipalsAPI
 from databricks.sdk.service.iam import AccountUsersAPI
@@ -272,7 +284,7 @@ from databricks.sdk.service.iam import ServicePrincipalsAPI
 from databricks.sdk.service.iam import UsersAPI
 from databricks.sdk.service.provisioning import Workspace
 from databricks.sdk import azure
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 
 _LOG = logging.getLogger(__name__)
@@ -379,6 +391,8 @@ class WorkspaceClient:
                 http_adapter=http_adapter,
             )
         self._config = config.copy()
+        # ((host, configured workspace_id), numeric ID resolved through /Me)
+        self._resolved_workspace_id: Optional[Tuple[Tuple[Optional[str], Optional[str]], int]] = None
         self._api_client = client.ApiClient(self._config)
         serving_endpoints = ServingEndpointsExt(self._api_client)
         self._access_control = pkg_iam.AccessControlAPI(self._api_client)
@@ -437,6 +451,7 @@ class WorkspaceClient:
         self._functions = pkg_catalog.FunctionsAPI(self._api_client)
         self._genie = pkg_dashboards.GenieAPI(self._api_client)
         self._genie_agents = pkg_genieagents.GenieAgentsAPI(self._api_client)
+        self._genie_migrate = pkg_geniemigrate.GenieMigrateAPI(self._api_client)
         self._git_credentials = pkg_workspace.GitCredentialsAPI(self._api_client)
         self._global_init_scripts = pkg_compute.GlobalInitScriptsAPI(self._api_client)
         self._grants = pkg_catalog.GrantsAPI(self._api_client)
@@ -445,6 +460,7 @@ class WorkspaceClient:
         self._instance_profiles = pkg_compute.InstanceProfilesAPI(self._api_client)
         self._ip_access_lists = pkg_settings.IpAccessListsAPI(self._api_client)
         self._jobs = JobsExt(self._api_client)
+        self._knowledge = pkg_knowledge.KnowledgeAPI(self._api_client)
         self._knowledge_assistants = pkg_knowledgeassistants.KnowledgeAssistantsAPI(self._api_client)
         self._lakeview = pkg_dashboards.LakeviewAPI(self._api_client)
         self._lakeview_embedded = pkg_dashboards.LakeviewEmbeddedAPI(self._api_client)
@@ -528,8 +544,10 @@ class WorkspaceClient:
         self._workspace_bindings = pkg_catalog.WorkspaceBindingsAPI(self._api_client)
         self._workspace_conf = pkg_settings.WorkspaceConfAPI(self._api_client)
         self._workspace_entity_tag_assignments = pkg_tags.WorkspaceEntityTagAssignmentsAPI(self._api_client)
+        self._workspace_files_v2 = pkg_workspacefilesv2.WorkspaceFilesV2API(self._api_client)
         self._workspace_iam_v2 = pkg_iamv2.WorkspaceIamV2API(self._api_client)
         self._workspace_settings_v2 = pkg_settingsv2.WorkspaceSettingsV2API(self._api_client)
+        self._zero_ops = pkg_zeroops.ZeroOpsAPI(self._api_client)
         self._groups = pkg_iam.GroupsAPI(self._api_client)
         self._service_principals = pkg_iam.ServicePrincipalsAPI(self._api_client)
         self._users = pkg_iam.UsersAPI(self._api_client)
@@ -571,7 +589,7 @@ class WorkspaceClient:
 
     @property
     def ai_functions(self) -> pkg_aifunctions.AiFunctionsAPI:
-        """Transform and enrich data with AI on Databricks."""
+        """Transform and enrich data with AI."""
         return self._ai_functions
 
     @property
@@ -825,6 +843,11 @@ class WorkspaceClient:
         return self._genie_agents
 
     @property
+    def genie_migrate(self) -> pkg_geniemigrate.GenieMigrateAPI:
+        """Use the Genie Migrate API to create and manage migration projects and the source files to convert."""
+        return self._genie_migrate
+
+    @property
     def git_credentials(self) -> pkg_workspace.GitCredentialsAPI:
         """Registers personal access token for Databricks to do operations on behalf of the user."""
         return self._git_credentials
@@ -863,6 +886,11 @@ class WorkspaceClient:
     def jobs(self) -> JobsExt:
         """The Jobs API allows you to create, edit, and delete jobs."""
         return self._jobs
+
+    @property
+    def knowledge(self) -> pkg_knowledge.KnowledgeAPI:
+        """Create and manage knowledge pages — business terms and concepts organized by domain and linked to tables, dashboards, notebooks, and other assets so users can discover trusted, governed definitions."""
+        return self._knowledge
 
     @property
     def knowledge_assistants(self) -> pkg_knowledgeassistants.KnowledgeAssistantsAPI:
@@ -1211,7 +1239,7 @@ class WorkspaceClient:
 
     @property
     def vector_search_indexes(self) -> pkg_vectorsearch.VectorSearchIndexesAPI:
-        """**Index**: An efficient representation of your embedding vectors that supports real-time and efficient approximate nearest neighbor (ANN) search queries."""
+        """**Index**: An efficient representation of your data that supports real-time vector (approximate nearest neighbor, ANN), full-text keyword, and hybrid search queries."""
         return self._vector_search_indexes
 
     @property
@@ -1245,6 +1273,11 @@ class WorkspaceClient:
         return self._workspace_entity_tag_assignments
 
     @property
+    def workspace_files_v2(self) -> pkg_workspacefilesv2.WorkspaceFilesV2API:
+        """Lists the objects in a workspace directory, one page at a time."""
+        return self._workspace_files_v2
+
+    @property
     def workspace_iam_v2(self) -> pkg_iamv2.WorkspaceIamV2API:
         """These APIs are used to manage identities and the workspace access of these identities in Databricks."""
         return self._workspace_iam_v2
@@ -1253,6 +1286,11 @@ class WorkspaceClient:
     def workspace_settings_v2(self) -> pkg_settingsv2.WorkspaceSettingsV2API:
         """APIs to manage workspace level settings."""
         return self._workspace_settings_v2
+
+    @property
+    def zero_ops(self) -> pkg_zeroops.ZeroOpsAPI:
+        """Manage Genie ZeroOps Agents."""
+        return self._zero_ops
 
     @property
     def groups(self) -> pkg_iam.GroupsAPI:
@@ -1277,16 +1315,30 @@ class WorkspaceClient:
     def get_workspace_id(self) -> int:
         """Get the workspace ID of the workspace that this client is connected to.
 
-        If ``Config.workspace_id`` is already set (from the databrickscfg profile,
-        the ``DATABRICKS_WORKSPACE_ID`` env var, host metadata, or a ``?o=`` query
-        param), it is returned without an API round-trip. Otherwise the ID is
-        fetched from the ``X-Databricks-Org-Id`` response header on
-        ``/api/2.0/preview/scim/v2/Me``.
+        If ``Config.workspace_id`` is already set to a numeric ID (from the
+        databrickscfg profile, the ``DATABRICKS_WORKSPACE_ID`` env var, host
+        metadata, or a ``?o=`` / ``?w=`` query param), it is returned without an
+        API round-trip. Otherwise the ID is fetched from the
+        ``X-Databricks-Org-Id`` response header on ``/api/2.0/preview/scim/v2/Me``
+        and cached on the client until the host or ``Config.workspace_id`` changes.
         """
-        if self._config.workspace_id:
-            return int(self._config.workspace_id)
-        response = self._api_client.do("GET", "/api/2.0/preview/scim/v2/Me", response_headers=["X-Databricks-Org-Id"])
-        return int(response["X-Databricks-Org-Id"])
+        workspace_id = self._config.workspace_id
+        if workspace_id and workspace_id.isascii() and workspace_id.isdigit():
+            return int(workspace_id)
+        cache_key = (self._config.host, workspace_id)
+        if self._resolved_workspace_id is not None and self._resolved_workspace_id[0] == cache_key:
+            return self._resolved_workspace_id[1]
+        # ?w= can carry a non-numeric workspace identifier. Send it so the server can route the request.
+        # The CLI writes the literal "none" to .databrickscfg when no workspace was selected: it is not an ID.
+        headers = None
+        if workspace_id and workspace_id.lower() != "none":
+            headers = {"X-Databricks-Workspace-Id": workspace_id}
+        response = self._api_client.do(
+            "GET", "/api/2.0/preview/scim/v2/Me", headers=headers, response_headers=["X-Databricks-Org-Id"]
+        )
+        resolved = int(response["X-Databricks-Org-Id"])
+        self._resolved_workspace_id = (cache_key, resolved)
+        return resolved
 
     def __repr__(self):
         return f"WorkspaceClient(host='{self._config.host}', auth_type='{self._config.auth_type}', ...)"

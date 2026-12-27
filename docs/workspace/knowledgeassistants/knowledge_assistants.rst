@@ -31,7 +31,8 @@
 
     .. py:method:: create_knowledge_source(parent: str, knowledge_source: KnowledgeSource) -> KnowledgeSource
 
-        Creates a Knowledge Source under a Knowledge Assistant.
+        Creates a Knowledge Source under a Knowledge Assistant. Set source_type and the matching spec field in
+        the same request.
 
         :param parent: str
           Parent resource where this source will be created. Format:
@@ -164,7 +165,11 @@
         :param parent: str
           Parent resource to list from. Format: knowledge-assistants/{knowledge_assistant_id}
         :param page_size: int (optional)
+          The maximum number of knowledge sources to return. If unspecified, at most 100 knowledge sources
+          will be returned. The maximum value is 100; values above 100 will be coerced to 100.
         :param page_token: str (optional)
+          A page token, received from a previous ``ListKnowledgeSources`` call. Provide this to retrieve the
+          subsequent page. If unspecified, the first page will be returned.
 
         :returns: Iterator over :class:`KnowledgeSource`
         
@@ -183,7 +188,8 @@
 
     .. py:method:: sync_knowledge_sources(name: str)
 
-        Sync all non-index Knowledge Sources for a Knowledge Assistant (index sources do not require sync)
+        Re-runs ingestion for the file-based Knowledge Sources of a Knowledge Assistant (sources with
+        source_type "files" or "file_table"). Index sources do not require a sync.
 
         :param name: str
           The resource name of the Knowledge Assistant. Format: knowledge-assistants/{knowledge_assistant_id}
@@ -231,7 +237,7 @@
 
     .. py:method:: update_knowledge_source(name: str, knowledge_source: KnowledgeSource, update_mask: FieldMask) -> KnowledgeSource
 
-        Updates a Knowledge Source.
+        Updates a Knowledge Source. Only the fields listed in ``update_mask`` are changed.
 
         :param name: str
           The resource name of the Knowledge Source to update. Format:

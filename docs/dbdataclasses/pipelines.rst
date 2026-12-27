@@ -4,6 +4,36 @@ Spark Declarative Pipelines
 These dataclasses are used in the SDK to represent API requests and responses for services in the ``databricks.sdk.service.pipelines`` module.
 
 .. py:currentmodule:: databricks.sdk.service.pipelines
+.. autoclass:: AdobeAnalyticsOptions
+   :members:
+   :undoc-members:
+
+.. py:class:: AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow
+
+   The report's leading time dimension (aggregation grain).
+
+   .. py:attribute:: DAY
+      :value: "DAY"
+
+   .. py:attribute:: HOUR
+      :value: "HOUR"
+
+   .. py:attribute:: MONTH
+      :value: "MONTH"
+
+   .. py:attribute:: QUARTER
+      :value: "QUARTER"
+
+   .. py:attribute:: WEEK
+      :value: "WEEK"
+
+   .. py:attribute:: YEAR
+      :value: "YEAR"
+
+.. autoclass:: AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions
+   :members:
+   :undoc-members:
+
 .. autoclass:: ApiSourceConnectorConfig
    :members:
    :undoc-members:
@@ -76,6 +106,32 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: DataStagingOptions
    :members:
    :undoc-members:
+
+.. autoclass:: Dataset
+   :members:
+   :undoc-members:
+
+.. py:class:: DatasetType
+
+   The type of a pipeline dataset.
+
+   .. py:attribute:: DATASET_TYPE_UNKNOWN
+      :value: "DATASET_TYPE_UNKNOWN"
+
+   .. py:attribute:: MANAGED_TABLE
+      :value: "MANAGED_TABLE"
+
+   .. py:attribute:: MATERIALIZED_VIEW
+      :value: "MATERIALIZED_VIEW"
+
+   .. py:attribute:: STREAMING_TABLE
+      :value: "STREAMING_TABLE"
+
+   .. py:attribute:: TABLE
+      :value: "TABLE"
+
+   .. py:attribute:: VIEW
+      :value: "VIEW"
 
 .. py:class:: DayOfWeek
 
@@ -203,6 +259,42 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: Flow
+   :members:
+   :undoc-members:
+
+.. py:class:: FlowType
+
+   .. py:attribute:: APPEND
+      :value: "APPEND"
+
+   .. py:attribute:: CHANGE
+      :value: "CHANGE"
+
+   .. py:attribute:: COMPLETE
+      :value: "COMPLETE"
+
+   .. py:attribute:: INCREMENTAL
+      :value: "INCREMENTAL"
+
+   .. py:attribute:: MATERIALIZED_VIEW
+      :value: "MATERIALIZED_VIEW"
+
+   .. py:attribute:: REPLACE_WHERE
+      :value: "REPLACE_WHERE"
+
+   .. py:attribute:: SNAPSHOT_CHANGE
+      :value: "SNAPSHOT_CHANGE"
+
+   .. py:attribute:: UNKNOWN
+      :value: "UNKNOWN"
+
+   .. py:attribute:: UPDATE
+      :value: "UPDATE"
+
+   .. py:attribute:: VIEW
+      :value: "VIEW"
+
 .. autoclass:: GetPipelinePermissionLevelsResponse
    :members:
    :undoc-members:
@@ -252,6 +344,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: PERMISSION
       :value: "PERMISSION"
 
+.. autoclass:: GraphElement
+   :members:
+   :undoc-members:
+
 .. autoclass:: IngestionConfig
    :members:
    :undoc-members:
@@ -283,6 +379,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. py:class:: IngestionSourceType
 
    Type of source system that a managed ingestion pipeline reads from.
+
+   .. py:attribute:: ADOBE_ANALYTICS
+      :value: "ADOBE_ANALYTICS"
 
    .. py:attribute:: BIGQUERY
       :value: "BIGQUERY"
@@ -325,6 +424,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: ORACLE
       :value: "ORACLE"
+
+   .. py:attribute:: OUTLOOK
+      :value: "OUTLOOK"
 
    .. py:attribute:: POSTGRESQL
       :value: "POSTGRESQL"
@@ -420,6 +522,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: YEARLY
       :value: "YEARLY"
+
+.. autoclass:: ListGraphElementsResponse
+   :members:
+   :undoc-members:
 
 .. autoclass:: ListPipelineEventsResponse
    :members:
@@ -580,7 +686,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: PipelinePermissionLevel
 
-   Permission level
+   Permission level. ``CAN_EDIT`` is supported only for pipelines stored in folders.
+
+   .. py:attribute:: CAN_EDIT
+      :value: "CAN_EDIT"
 
    .. py:attribute:: CAN_MANAGE
       :value: "CAN_MANAGE"
@@ -709,6 +818,23 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: RepairAction
+
+   Action to be executed for repairing a broken destination table.
+
+   .. py:attribute:: RECONCILE_COMPLETE_SNAPSHOT
+      :value: "RECONCILE_COMPLETE_SNAPSHOT"
+
+   .. py:attribute:: RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR
+      :value: "RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR"
+
+   .. py:attribute:: REPOSITION_CURSOR
+      :value: "REPOSITION_CURSOR"
+
+.. autoclass:: RepairRequest
+   :members:
+   :undoc-members:
+
 .. autoclass:: ReplaceWhereOverride
    :members:
    :undoc-members:
@@ -716,6 +842,17 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: ReportSpec
    :members:
    :undoc-members:
+
+.. autoclass:: RepositionCursorParams
+   :members:
+   :undoc-members:
+
+.. py:class:: RepositionCursorParamsRepositionCursorStrategy
+
+   Strategy for choosing the new CDC cursor position.
+
+   .. py:attribute:: LATEST_AVAILABLE
+      :value: "LATEST_AVAILABLE"
 
 .. autoclass:: RestartWindow
    :members:
@@ -766,6 +903,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: PERMISSION
       :value: "PERMISSION"
+
+.. autoclass:: Sink
+   :members:
+   :undoc-members:
 
 .. autoclass:: SmartsheetOptions
    :members:

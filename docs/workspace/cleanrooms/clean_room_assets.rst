@@ -24,16 +24,21 @@
 
     .. py:method:: create_clean_room_asset_review(clean_room_name: str, asset_type: CleanRoomAssetAssetType, name: str [, jar_analysis_review: Optional[JarAnalysisVersionReview], notebook_review: Optional[NotebookVersionReview]]) -> CreateCleanRoomAssetReviewResponse
 
-        Submit an asset review
+        Submit a review of the latest asset version on behalf of the caller's collaborator. The caller must
+        have the MODIFY CLEAN ROOM privilege. The review etag must match the latest version; reviews of
+        earlier versions are rejected.
 
         :param clean_room_name: str
-          Name of the clean room
+          The name identifies the clean room containing the asset.
         :param asset_type: :class:`CleanRoomAssetAssetType`
-          Asset type. Can either be NOTEBOOK_FILE or JAR_ANALYSIS.
+          Reviews support NOTEBOOK_FILE and JAR_ANALYSIS assets.
         :param name: str
-          Name of the asset
+          The name identifies the asset within the clean room. For notebooks, this is the notebook file name.
         :param jar_analysis_review: :class:`JarAnalysisVersionReview` (optional)
+          The review applies to a JAR_ANALYSIS asset.
         :param notebook_review: :class:`NotebookVersionReview` (optional)
+          The review applies to a NOTEBOOK_FILE asset. Exactly one of notebook_review and jar_analysis_review
+          must be set.
 
         :returns: :class:`CreateCleanRoomAssetReviewResponse`
         

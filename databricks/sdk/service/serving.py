@@ -29,6 +29,10 @@ from databricks.sdk.service._internal import (
 
 _LOG = logging.getLogger("databricks.sdk")
 
+# How long a data plane info lookup waits for a concurrent lookup of the same key before it sends its own. Matches the
+# API client's default retry timeout of 300 seconds.
+_DATA_PLANE_INFO_LOOKUP_WAIT_SECONDS = 300
+
 
 # all definitions in this file are in alphabetical order
 
@@ -2222,8 +2226,9 @@ class PtServedModel:
     **catalog_name.schema_name.model_name**."""
 
     provisioned_model_units: int
-    """The number of model units to be provisioned. Dedicated inference requires positive fixed
-    capacity and does not support scale-to-zero."""
+    """The number of model units to be provisioned. Dedicated inference requires positive capacity and
+    does not support scale-to-zero. It is the fixed capacity, or the minimum capacity when
+    max_provisioned_model_units is set."""
 
     burst_scaling_enabled: Optional[bool] = None
     """Whether burst scaling is enabled. When enabled (default), the endpoint can automatically scale
@@ -2627,17 +2632,28 @@ class ServedEntityInput:
 
     max_provisioned_concurrency: Optional[int] = None
     """The maximum provisioned concurrency that the endpoint can scale up to. Do not use if
-    workload_size is specified."""
+    workload_size is specified. For GPU workloads, use max_replicas instead."""
 
     max_provisioned_throughput: Optional[int] = None
     """The maximum tokens per second that the endpoint can scale up to."""
 
+    max_replicas: Optional[int] = None
+    """The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can
+    scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size
+    is specified. If provisioned concurrency is also set, it must match."""
+
     min_provisioned_concurrency: Optional[int] = None
     """The minimum provisioned concurrency that the endpoint can scale down to. Do not use if
-    workload_size is specified."""
+    workload_size is specified. For GPU workloads, use min_replicas instead."""
 
     min_provisioned_throughput: Optional[int] = None
     """The minimum tokens per second that the endpoint can scale down to."""
+
+    min_replicas: Optional[int] = None
+    """The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can
+    scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly
+    fall below it during startup and recovery. Do not use if workload_size is specified. If
+    provisioned concurrency is also set, it must match."""
 
     name: Optional[str] = None
     """The name of a served entity. It must be unique across an endpoint. A served entity name can
@@ -2649,16 +2665,16 @@ class ServedEntityInput:
     """The number of model units provisioned."""
 
     scale_to_zero_enabled: Optional[bool] = None
-    """Whether the compute resources for the served entity should scale down to zero."""
+    """Whether the compute resources for the served entity should scale down to zero. When enabled, the
+    minimum provisioned concurrency or replicas must be 0 or unset."""
 
     workload_size: Optional[str] = None
-    """The workload size of the served entity. The workload size corresponds to a range of provisioned
-    concurrency that the compute autoscales between. A single unit of provisioned concurrency can
-    process one request at a time. Valid workload sizes are "Small" (4 - 4 provisioned concurrency),
-    "Medium" (8 - 16 provisioned concurrency), and "Large" (16 - 64 provisioned concurrency).
-    Additional custom workload sizes can also be used when available in the workspace. If
-    scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size
-    is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified."""
+    """The workload size of the served entity, which sets the range the compute autoscales between. CPU
+    sizes are in provisioned concurrency, where one unit processes one request at a time: "Small" (4
+    - 4), "Medium" (8 - 16) and "Large" (16 - 64). GPU sizes are in replicas: typically "Small" (1),
+    "Medium" (1 - 4) and "Large" (4 - 8). Additional custom workload sizes can also be used when
+    available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with
+    provisioned concurrency or replicas."""
 
     workload_type: Optional[ServingModelWorkloadType] = None
     """The workload type of the served entity. The workload type selects which type of compute to use
@@ -2686,10 +2702,14 @@ class ServedEntityInput:
             body["max_provisioned_concurrency"] = self.max_provisioned_concurrency
         if self.max_provisioned_throughput is not None:
             body["max_provisioned_throughput"] = self.max_provisioned_throughput
+        if self.max_replicas is not None:
+            body["max_replicas"] = self.max_replicas
         if self.min_provisioned_concurrency is not None:
             body["min_provisioned_concurrency"] = self.min_provisioned_concurrency
         if self.min_provisioned_throughput is not None:
             body["min_provisioned_throughput"] = self.min_provisioned_throughput
+        if self.min_replicas is not None:
+            body["min_replicas"] = self.min_replicas
         if self.name is not None:
             body["name"] = self.name
         if self.provisioned_model_units is not None:
@@ -2721,10 +2741,14 @@ class ServedEntityInput:
             body["max_provisioned_concurrency"] = self.max_provisioned_concurrency
         if self.max_provisioned_throughput is not None:
             body["max_provisioned_throughput"] = self.max_provisioned_throughput
+        if self.max_replicas is not None:
+            body["max_replicas"] = self.max_replicas
         if self.min_provisioned_concurrency is not None:
             body["min_provisioned_concurrency"] = self.min_provisioned_concurrency
         if self.min_provisioned_throughput is not None:
             body["min_provisioned_throughput"] = self.min_provisioned_throughput
+        if self.min_replicas is not None:
+            body["min_replicas"] = self.min_replicas
         if self.name is not None:
             body["name"] = self.name
         if self.provisioned_model_units is not None:
@@ -2749,8 +2773,10 @@ class ServedEntityInput:
             instance_profile_arn=d.get("instance_profile_arn", None),
             max_provisioned_concurrency=d.get("max_provisioned_concurrency", None),
             max_provisioned_throughput=d.get("max_provisioned_throughput", None),
+            max_replicas=d.get("max_replicas", None),
             min_provisioned_concurrency=d.get("min_provisioned_concurrency", None),
             min_provisioned_throughput=d.get("min_provisioned_throughput", None),
+            min_replicas=d.get("min_replicas", None),
             name=d.get("name", None),
             provisioned_model_units=_int64(d, "provisioned_model_units"),
             scale_to_zero_enabled=d.get("scale_to_zero_enabled", None),
@@ -2805,17 +2831,28 @@ class ServedEntityOutput:
 
     max_provisioned_concurrency: Optional[int] = None
     """The maximum provisioned concurrency that the endpoint can scale up to. Do not use if
-    workload_size is specified."""
+    workload_size is specified. For GPU workloads, use max_replicas instead."""
 
     max_provisioned_throughput: Optional[int] = None
     """The maximum tokens per second that the endpoint can scale up to."""
 
+    max_replicas: Optional[int] = None
+    """The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can
+    scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size
+    is specified. If provisioned concurrency is also set, it must match."""
+
     min_provisioned_concurrency: Optional[int] = None
     """The minimum provisioned concurrency that the endpoint can scale down to. Do not use if
-    workload_size is specified."""
+    workload_size is specified. For GPU workloads, use min_replicas instead."""
 
     min_provisioned_throughput: Optional[int] = None
     """The minimum tokens per second that the endpoint can scale down to."""
+
+    min_replicas: Optional[int] = None
+    """The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can
+    scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly
+    fall below it during startup and recovery. Do not use if workload_size is specified. If
+    provisioned concurrency is also set, it must match."""
 
     name: Optional[str] = None
     """The name of a served entity. It must be unique across an endpoint. A served entity name can
@@ -2827,19 +2864,19 @@ class ServedEntityOutput:
     """The number of model units provisioned."""
 
     scale_to_zero_enabled: Optional[bool] = None
-    """Whether the compute resources for the served entity should scale down to zero."""
+    """Whether the compute resources for the served entity should scale down to zero. When enabled, the
+    minimum provisioned concurrency or replicas must be 0 or unset."""
 
     state: Optional[ServedModelState] = None
     """Information corresponding to the state of the served entity."""
 
     workload_size: Optional[str] = None
-    """The workload size of the served entity. The workload size corresponds to a range of provisioned
-    concurrency that the compute autoscales between. A single unit of provisioned concurrency can
-    process one request at a time. Valid workload sizes are "Small" (4 - 4 provisioned concurrency),
-    "Medium" (8 - 16 provisioned concurrency), and "Large" (16 - 64 provisioned concurrency).
-    Additional custom workload sizes can also be used when available in the workspace. If
-    scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size
-    is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified."""
+    """The workload size of the served entity, which sets the range the compute autoscales between. CPU
+    sizes are in provisioned concurrency, where one unit processes one request at a time: "Small" (4
+    - 4), "Medium" (8 - 16) and "Large" (16 - 64). GPU sizes are in replicas: typically "Small" (1),
+    "Medium" (1 - 4) and "Large" (4 - 8). Additional custom workload sizes can also be used when
+    available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with
+    provisioned concurrency or replicas."""
 
     workload_type: Optional[ServingModelWorkloadType] = None
     """The workload type of the served entity. The workload type selects which type of compute to use
@@ -2873,10 +2910,14 @@ class ServedEntityOutput:
             body["max_provisioned_concurrency"] = self.max_provisioned_concurrency
         if self.max_provisioned_throughput is not None:
             body["max_provisioned_throughput"] = self.max_provisioned_throughput
+        if self.max_replicas is not None:
+            body["max_replicas"] = self.max_replicas
         if self.min_provisioned_concurrency is not None:
             body["min_provisioned_concurrency"] = self.min_provisioned_concurrency
         if self.min_provisioned_throughput is not None:
             body["min_provisioned_throughput"] = self.min_provisioned_throughput
+        if self.min_replicas is not None:
+            body["min_replicas"] = self.min_replicas
         if self.name is not None:
             body["name"] = self.name
         if self.provisioned_model_units is not None:
@@ -2916,10 +2957,14 @@ class ServedEntityOutput:
             body["max_provisioned_concurrency"] = self.max_provisioned_concurrency
         if self.max_provisioned_throughput is not None:
             body["max_provisioned_throughput"] = self.max_provisioned_throughput
+        if self.max_replicas is not None:
+            body["max_replicas"] = self.max_replicas
         if self.min_provisioned_concurrency is not None:
             body["min_provisioned_concurrency"] = self.min_provisioned_concurrency
         if self.min_provisioned_throughput is not None:
             body["min_provisioned_throughput"] = self.min_provisioned_throughput
+        if self.min_replicas is not None:
+            body["min_replicas"] = self.min_replicas
         if self.name is not None:
             body["name"] = self.name
         if self.provisioned_model_units is not None:
@@ -2949,8 +2994,10 @@ class ServedEntityOutput:
             instance_profile_arn=d.get("instance_profile_arn", None),
             max_provisioned_concurrency=d.get("max_provisioned_concurrency", None),
             max_provisioned_throughput=d.get("max_provisioned_throughput", None),
+            max_replicas=d.get("max_replicas", None),
             min_provisioned_concurrency=d.get("min_provisioned_concurrency", None),
             min_provisioned_throughput=d.get("min_provisioned_throughput", None),
+            min_replicas=d.get("min_replicas", None),
             name=d.get("name", None),
             provisioned_model_units=_int64(d, "provisioned_model_units"),
             scale_to_zero_enabled=d.get("scale_to_zero_enabled", None),
@@ -3028,7 +3075,8 @@ class ServedEntitySpec:
 @dataclass
 class ServedModelInput:
     scale_to_zero_enabled: bool
-    """Whether the compute resources for the served entity should scale down to zero."""
+    """Whether the compute resources for the served entity should scale down to zero. When enabled, the
+    minimum provisioned concurrency or replicas must be 0 or unset."""
 
     model_name: str
     """The name of the model in Databricks Model Registry to be served or, if the model resides in
@@ -3054,14 +3102,14 @@ class ServedModelInput:
 
     max_provisioned_concurrency: Optional[int] = None
     """The maximum provisioned concurrency that the endpoint can scale up to. Do not use if
-    workload_size is specified."""
+    workload_size is specified. For GPU workloads, use max_replicas instead."""
 
     max_provisioned_throughput: Optional[int] = None
     """The maximum tokens per second that the endpoint can scale up to."""
 
     min_provisioned_concurrency: Optional[int] = None
     """The minimum provisioned concurrency that the endpoint can scale down to. Do not use if
-    workload_size is specified."""
+    workload_size is specified. For GPU workloads, use min_replicas instead."""
 
     min_provisioned_throughput: Optional[int] = None
     """The minimum tokens per second that the endpoint can scale down to."""
@@ -3076,13 +3124,12 @@ class ServedModelInput:
     """The number of model units provisioned."""
 
     workload_size: Optional[str] = None
-    """The workload size of the served entity. The workload size corresponds to a range of provisioned
-    concurrency that the compute autoscales between. A single unit of provisioned concurrency can
-    process one request at a time. Valid workload sizes are "Small" (4 - 4 provisioned concurrency),
-    "Medium" (8 - 16 provisioned concurrency), and "Large" (16 - 64 provisioned concurrency).
-    Additional custom workload sizes can also be used when available in the workspace. If
-    scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size
-    is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified."""
+    """The workload size of the served entity, which sets the range the compute autoscales between. CPU
+    sizes are in provisioned concurrency, where one unit processes one request at a time: "Small" (4
+    - 4), "Medium" (8 - 16) and "Large" (16 - 64). GPU sizes are in replicas: typically "Small" (1),
+    "Medium" (1 - 4) and "Large" (4 - 8). Additional custom workload sizes can also be used when
+    available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with
+    provisioned concurrency or replicas."""
 
     workload_type: Optional[ServedModelInputWorkloadType] = None
     """The workload type of the served entity. The workload type selects which type of compute to use
@@ -3216,11 +3263,11 @@ class ServedModelOutput:
 
     max_provisioned_concurrency: Optional[int] = None
     """The maximum provisioned concurrency that the endpoint can scale up to. Do not use if
-    workload_size is specified."""
+    workload_size is specified. For GPU workloads, use max_replicas instead."""
 
     min_provisioned_concurrency: Optional[int] = None
     """The minimum provisioned concurrency that the endpoint can scale down to. Do not use if
-    workload_size is specified."""
+    workload_size is specified. For GPU workloads, use min_replicas instead."""
 
     model_name: Optional[str] = None
     """The name of the model in Databricks Model Registry to be served or, if the model resides in
@@ -3240,19 +3287,19 @@ class ServedModelOutput:
     """The number of model units provisioned."""
 
     scale_to_zero_enabled: Optional[bool] = None
-    """Whether the compute resources for the served entity should scale down to zero."""
+    """Whether the compute resources for the served entity should scale down to zero. When enabled, the
+    minimum provisioned concurrency or replicas must be 0 or unset."""
 
     state: Optional[ServedModelState] = None
     """Information corresponding to the state of the served entity."""
 
     workload_size: Optional[str] = None
-    """The workload size of the served entity. The workload size corresponds to a range of provisioned
-    concurrency that the compute autoscales between. A single unit of provisioned concurrency can
-    process one request at a time. Valid workload sizes are "Small" (4 - 4 provisioned concurrency),
-    "Medium" (8 - 16 provisioned concurrency), and "Large" (16 - 64 provisioned concurrency).
-    Additional custom workload sizes can also be used when available in the workspace. If
-    scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size
-    is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified."""
+    """The workload size of the served entity, which sets the range the compute autoscales between. CPU
+    sizes are in provisioned concurrency, where one unit processes one request at a time: "Small" (4
+    - 4), "Medium" (8 - 16) and "Large" (16 - 64). GPU sizes are in replicas: typically "Small" (1),
+    "Medium" (1 - 4) and "Large" (4 - 8). Additional custom workload sizes can also be used when
+    available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with
+    provisioned concurrency or replicas."""
 
     workload_type: Optional[ServingModelWorkloadType] = None
     """The workload type of the served entity. The workload type selects which type of compute to use
@@ -4034,8 +4081,8 @@ class ServingModelWorkloadType(Enum):
 @dataclass
 class TelemetryConfig:
     enabled_telemetry_features: Optional[List[TelemetryFeature]] = None
-    """The telemetry signals to enable for this endpoint. If empty or omitted, all signals are enabled;
-    otherwise only the listed signals are enabled."""
+    """The telemetry signals to enable for this endpoint. If empty or omitted, all signals except
+    opt-in ones are enabled; otherwise only the listed signals are enabled."""
 
     inference_table_config: Optional[TelemetryInferenceTableConfig] = None
     """Configuration for inference table payload logging, including sampling."""
@@ -5288,25 +5335,43 @@ class ServingEndpointsDataPlaneAPI:
         self._control_plane_service = control_plane_service
         self._dpts = dpts
         self._data_plane_details = {}
+        # One lock per _data_plane_details key, guarded by _lock.
+        self._data_plane_details_locks = {}
 
     def _data_plane_info_query(self, name: str) -> DataPlaneInfo:
-        key = "query" + "/".join(
-            [
-                str(name),
-            ]
+        key = (
+            "query",
+            str(name),
         )
         with self._lock:
             if key in self._data_plane_details:
                 return self._data_plane_details[key]
-        response = self._control_plane_service.get(
-            name=name,
-        )
-        if response.data_plane_info is None:
-            raise Exception("Resource does not support direct Data Plane access")
-        result = response.data_plane_info.query_info
-        with self._lock:
-            self._data_plane_details[key] = result
-        return result
+            key_lock = self._data_plane_details_locks.setdefault(key, threading.Lock())
+        # Concurrent first calls wait for one control-plane lookup instead of each sending their own, a burst against
+        # the workspace rate limit. Failures are not cached, so the next caller to get the lock looks up again.
+        acquired = key_lock.acquire(timeout=_DATA_PLANE_INFO_LOOKUP_WAIT_SECONDS)
+        try:
+            with self._lock:
+                if key in self._data_plane_details:
+                    return self._data_plane_details[key]
+            if not acquired:
+                # A stuck lookup, for example in a hung credential callback, must not block this call forever.
+                _LOG.debug(
+                    "Looking up data plane info after a concurrent lookup did not finish within "
+                    f"{_DATA_PLANE_INFO_LOOKUP_WAIT_SECONDS} seconds"
+                )
+            response = self._control_plane_service.get(
+                name=name,
+            )
+            if response.data_plane_info is None:
+                raise Exception("Resource does not support direct Data Plane access")
+            result = response.data_plane_info.query_info
+            with self._lock:
+                self._data_plane_details[key] = result
+            return result
+        finally:
+            if acquired:
+                key_lock.release()
 
     def query(
         self,

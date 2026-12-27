@@ -81,6 +81,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: BackfillDateRangeStatus
+   :members:
+   :undoc-members:
+
 .. autoclass:: BackfillFeaturesResponse
    :members:
    :undoc-members:
@@ -88,6 +92,19 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: BackfillOperationMetadata
    :members:
    :undoc-members:
+
+.. py:class:: BackfillOperationMetadataPhase
+
+   Execution phase of a backfill.
+
+   .. py:attribute:: PUBLISHING_ONLINE
+      :value: "PUBLISHING_ONLINE"
+
+   .. py:attribute:: REFRESHING_UPSTREAM
+      :value: "REFRESHING_UPSTREAM"
+
+   .. py:attribute:: WRITING_OFFLINE
+      :value: "WRITING_OFFLINE"
 
 .. py:class:: BackfillOperationMetadataState
 
@@ -117,6 +134,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: BatchCreateMaterializedFeaturesResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: CancelIssueDetectionRunResponse
    :members:
    :undoc-members:
 
@@ -237,6 +258,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: DatePartition
+   :members:
+   :undoc-members:
+
 .. autoclass:: DeclarativeFeature
    :members:
    :undoc-members:
@@ -301,11 +326,19 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: DetectIssuesResponse
+   :members:
+   :undoc-members:
+
 .. autoclass:: DirectMtlsConfig
    :members:
    :undoc-members:
 
 .. autoclass:: DirectSchemas
+   :members:
+   :undoc-members:
+
+.. autoclass:: EntityBinding
    :members:
    :undoc-members:
 
@@ -613,6 +646,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: FeatureBackfillStatus
+   :members:
+   :undoc-members:
+
 .. autoclass:: FeatureFunction
    :members:
    :undoc-members:
@@ -834,6 +871,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: InputReference
+   :members:
+   :undoc-members:
+
 .. autoclass:: InputTag
    :members:
    :undoc-members:
@@ -841,6 +882,26 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: Issue
    :members:
    :undoc-members:
+
+.. autoclass:: IssueDetectionRun
+   :members:
+   :undoc-members:
+
+.. py:class:: IssueDetectionRunState
+
+   The state of an issue detection run. The names follow MLflow's job statuses.
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_CANCELED
+      :value: "ISSUE_DETECTION_RUN_STATE_CANCELED"
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_FAILED
+      :value: "ISSUE_DETECTION_RUN_STATE_FAILED"
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_RUNNING
+      :value: "ISSUE_DETECTION_RUN_STATE_RUNNING"
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_SUCCEEDED
+      :value: "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
 
 .. py:class:: IssueSeverity
 
@@ -1071,6 +1132,14 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: Lookup
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializationDurationWarningNotification
+   :members:
+   :undoc-members:
+
 .. autoclass:: MaterializationFailureNotification
    :members:
    :undoc-members:
@@ -1239,6 +1308,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: OnlineStoreConfig
+   :members:
+   :undoc-members:
+
+.. autoclass:: OnlineStoreConfigServingOptimizations
    :members:
    :undoc-members:
 
@@ -1562,6 +1635,13 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: SawtoothWindowStepPolicy
+
+   Controls how the sawtooth window's refresh step is selected.
+
+   .. py:attribute:: AUTO
+      :value: "AUTO"
+
 .. py:class:: ScalarDataType
 
    Scalar data types for request-time field definitions. Only flat (non-nested) types are supported.
@@ -1674,6 +1754,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: SearchRunsResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: SecondaryKeys
    :members:
    :undoc-members:
 

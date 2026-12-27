@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Optional
 
+from google.protobuf.duration_pb2 import Duration
 from google.protobuf.timestamp_pb2 import Timestamp
 
 import logging
@@ -17,6 +18,7 @@ from databricks.sdk.service._internal import (
     _from_dict,
     _int64,
     _repeated_dict,
+    _repeated_enum,
     _timestamp,
 )
 from databricks.sdk.common.types.fieldmask import FieldMask
@@ -387,6 +389,12 @@ class Endpoint:
     endpoint_status: Optional[EndpointStatus] = None
     """Current lifecycle state of the endpoint, with an optional message that explains it."""
 
+    guidance: Optional[EndpointGuidance] = None
+    """Guidance for this endpoint: the guidance types that can apply to it, when Target QPS was last
+    changed and, when the ``GetEndpoint`` request sets ``include_target_qps_recommendation``, Target
+    QPS recommendations. Returned by ``GetEndpoint`` and ``UpdateEndpoint`` when endpoint guidance
+    is available in the workspace; unset otherwise."""
+
     id: Optional[str] = None
     """System-generated UUID that uniquely identifies the endpoint."""
 
@@ -402,7 +410,8 @@ class Endpoint:
     ``parent`` and ``endpoint_id`` and ignores any value supplied in the request body."""
 
     replica_count: Optional[int] = None
-    """The client-supplied desired number of replicas for the endpoint, applied at create/update time.
+    """Deprecated: use ``target_qps`` to size the endpoint by query throughput instead. The
+    client-supplied desired number of replicas for the endpoint, applied at create/update time.
     Mutually exclusive with ``target_qps``."""
 
     scaling_info: Optional[EndpointScalingInfo] = None
@@ -423,6 +432,11 @@ class Endpoint:
     """ID of the usage policy to apply to the endpoint. The server treats it as the same setting as
     ``budget_policy_id``, so set only one of the two."""
 
+    warnings: Optional[List[EndpointWarning]] = None
+    """Advisory warnings about the endpoint's indexes that can limit its query throughput, covering
+    only the indexes the caller can access. Returned only by ``GetEndpoint`` when the request sets
+    ``include_warnings``, and only for a Standard endpoint with a Target QPS set. Can be empty."""
+
     def as_dict(self) -> dict:
         """Serializes the Endpoint into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -440,6 +454,8 @@ class Endpoint:
             body["endpoint_status"] = self.endpoint_status.as_dict()
         if self.endpoint_type is not None:
             body["endpoint_type"] = self.endpoint_type.value
+        if self.guidance:
+            body["guidance"] = self.guidance.as_dict()
         if self.id is not None:
             body["id"] = self.id
         if self.index_count is not None:
@@ -460,6 +476,8 @@ class Endpoint:
             body["update_time"] = self.update_time.ToJsonString()
         if self.usage_policy_id is not None:
             body["usage_policy_id"] = self.usage_policy_id
+        if self.warnings:
+            body["warnings"] = [v.as_dict() for v in self.warnings]
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -479,6 +497,8 @@ class Endpoint:
             body["endpoint_status"] = self.endpoint_status
         if self.endpoint_type is not None:
             body["endpoint_type"] = self.endpoint_type
+        if self.guidance:
+            body["guidance"] = self.guidance
         if self.id is not None:
             body["id"] = self.id
         if self.index_count is not None:
@@ -499,6 +519,8 @@ class Endpoint:
             body["update_time"] = self.update_time
         if self.usage_policy_id is not None:
             body["usage_policy_id"] = self.usage_policy_id
+        if self.warnings:
+            body["warnings"] = self.warnings
         return body
 
     @classmethod
@@ -512,6 +534,7 @@ class Endpoint:
             effective_budget_policy_id=d.get("effective_budget_policy_id", None),
             endpoint_status=_from_dict(d, "endpoint_status", EndpointStatus),
             endpoint_type=_enum(d, "endpoint_type", EndpointType),
+            guidance=_from_dict(d, "guidance", EndpointGuidance),
             id=d.get("id", None),
             index_count=d.get("index_count", None),
             last_updated_user=d.get("last_updated_user", None),
@@ -522,6 +545,223 @@ class Endpoint:
             throughput_info=_from_dict(d, "throughput_info", EndpointThroughputInfo),
             update_time=_timestamp(d, "update_time"),
             usage_policy_id=d.get("usage_policy_id", None),
+            warnings=_repeated_dict(d, "warnings", EndpointWarning),
+        )
+
+
+@dataclass
+class EndpointGuidance:
+    """Guidance that applies to an AI Search endpoint."""
+
+    applicable_types: Optional[List[GuidanceType]] = None
+    """Guidance types that can apply to this endpoint's type. Empty for Storage Optimized endpoints.
+    When the endpoint's Target QPS can't be read, the Target QPS types (``TARGET_QPS_NOT_SET``,
+    ``RAISE_TARGET_QPS``, ``REDUCE_TARGET_QPS`` and ``NEAR_TARGET_QPS``) are left out."""
+
+    target_qps_increase: Optional[TargetQpsIncreaseRecommendation] = None
+    """A higher or starting Target QPS for the endpoint's recent query traffic. Set only when the
+    request sets ``include_target_qps_recommendation``; best effort, so it can be unset even then."""
+
+    target_qps_recommendation: Optional[TargetQpsRecommendation] = None
+    """A lower Target QPS that would still serve the endpoint's recent peak query traffic. Set only
+    when the request sets ``include_target_qps_recommendation``; best effort, so it can be unset
+    even then."""
+
+    target_qps_update_time: Optional[Timestamp] = None
+    """When Target QPS was last changed. Unset when it has never been changed or the time is not
+    available."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointGuidance into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.applicable_types:
+            body["applicable_types"] = [v.value for v in self.applicable_types]
+        if self.target_qps_increase:
+            body["target_qps_increase"] = self.target_qps_increase.as_dict()
+        if self.target_qps_recommendation:
+            body["target_qps_recommendation"] = self.target_qps_recommendation.as_dict()
+        if self.target_qps_update_time is not None:
+            body["target_qps_update_time"] = self.target_qps_update_time.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointGuidance into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.applicable_types:
+            body["applicable_types"] = self.applicable_types
+        if self.target_qps_increase:
+            body["target_qps_increase"] = self.target_qps_increase
+        if self.target_qps_recommendation:
+            body["target_qps_recommendation"] = self.target_qps_recommendation
+        if self.target_qps_update_time is not None:
+            body["target_qps_update_time"] = self.target_qps_update_time
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointGuidance:
+        """Deserializes the EndpointGuidance from a dictionary."""
+        return cls(
+            applicable_types=_repeated_enum(d, "applicable_types", GuidanceType),
+            target_qps_increase=_from_dict(d, "target_qps_increase", TargetQpsIncreaseRecommendation),
+            target_qps_recommendation=_from_dict(d, "target_qps_recommendation", TargetQpsRecommendation),
+            target_qps_update_time=_timestamp(d, "target_qps_update_time"),
+        )
+
+
+@dataclass
+class EndpointMetric:
+    """An endpoint metric, optionally narrowed by labels or a percentile."""
+
+    name: str
+    """Metric name, such as ``IndexRequestCount`` or ``IndexRequestLatency``. An unknown name fails the
+    request with an error that lists the available names. Not every metric is available on every
+    endpoint; requesting one that isn't fails the request."""
+
+    labels: Optional[List[EndpointMetricLabel]] = None
+    """Labels that restrict the metric to matching series and split it by their values. Endpoint-level
+    metrics, such as ``EndpointHealthStatus``, and peak metrics accept no labels."""
+
+    percentile: Optional[float] = None
+    """Percentile, required for the latency metrics ``IndexRequestLatency`` and
+    ``IndexRequestPhaseLatency``. One of 0.5, 0.75, 0.9, 0.95, or 0.99."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetric into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.labels:
+            body["labels"] = [v.as_dict() for v in self.labels]
+        if self.name is not None:
+            body["name"] = self.name
+        if self.percentile is not None:
+            body["percentile"] = self.percentile
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetric into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.labels:
+            body["labels"] = self.labels
+        if self.name is not None:
+            body["name"] = self.name
+        if self.percentile is not None:
+            body["percentile"] = self.percentile
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetric:
+        """Deserializes the EndpointMetric from a dictionary."""
+        return cls(
+            labels=_repeated_dict(d, "labels", EndpointMetricLabel),
+            name=d.get("name", None),
+            percentile=d.get("percentile", None),
+        )
+
+
+@dataclass
+class EndpointMetricLabel:
+    """A label that narrows and splits an endpoint metric."""
+
+    name: str
+    """Label name, such as ``index_name``, ``request_path``, ``query_type`` or ``response_code``.
+    Supported labels depend on the metric."""
+
+    value: str
+    """In a request, an RE2 regular expression the label value must fully match. The label also splits
+    the result by its values, so ``.+`` returns one series per value. ``operation`` and ``reason``
+    accept only ``.+``, ``.*``, or their values joined by ``|``, such as ``UPDATE|DELETE``. In a
+    response, the label value of the series."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetricLabel into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetricLabel into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetricLabel:
+        """Deserializes the EndpointMetricLabel from a dictionary."""
+        return cls(name=d.get("name", None), value=d.get("value", None))
+
+
+@dataclass
+class EndpointMetricPoint:
+    """One data point of an endpoint metric series."""
+
+    sample_time: Optional[Timestamp] = None
+    """Time of the data point."""
+
+    value: Optional[float] = None
+    """Value of the metric at ``sample_time``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetricPoint into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.sample_time is not None:
+            body["sample_time"] = self.sample_time.ToJsonString()
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetricPoint into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.sample_time is not None:
+            body["sample_time"] = self.sample_time
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetricPoint:
+        """Deserializes the EndpointMetricPoint from a dictionary."""
+        return cls(sample_time=_timestamp(d, "sample_time"), value=d.get("value", None))
+
+
+@dataclass
+class EndpointMetricSeries:
+    """One time series of an endpoint metric."""
+
+    metric: Optional[EndpointMetric] = None
+    """The metric this series was computed for, with the label values that identify the series."""
+
+    points: Optional[List[EndpointMetricPoint]] = None
+    """Data points of the series, in time order."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetricSeries into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.metric:
+            body["metric"] = self.metric.as_dict()
+        if self.points:
+            body["points"] = [v.as_dict() for v in self.points]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetricSeries into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.metric:
+            body["metric"] = self.metric
+        if self.points:
+            body["points"] = self.points
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetricSeries:
+        """Deserializes the EndpointMetricSeries from a dictionary."""
+        return cls(
+            metric=_from_dict(d, "metric", EndpointMetric), points=_repeated_dict(d, "points", EndpointMetricPoint)
         )
 
 
@@ -536,8 +776,8 @@ class EndpointScalingInfo:
 
     estimated_completion_time: Optional[Timestamp] = None
     """Estimated time at which the in-progress scaling change will complete. The estimate may change as
-    the scaling change progresses. Unset when no scaling change is in progress, when no estimate is
-    available, or when the change is delayed (see ``delayed_reason``)."""
+    the scaling change progresses. Unset when no scaling change is in progress, when no current
+    estimate is available, or when the change is delayed (see ``delayed_reason``)."""
 
     index_initialization_percentage: Optional[int] = None
     """Percentage of index initialization completed, from 0 to 100. Set only during the
@@ -624,6 +864,7 @@ class EndpointScalingInfoPhase(Enum):
 
     ADJUSTING_CAPACITY = "ADJUSTING_CAPACITY"
     ESTIMATING = "ESTIMATING"
+    FINALIZING = "FINALIZING"
     INITIALIZING_INDEX = "INITIALIZING_INDEX"
 
 
@@ -778,6 +1019,52 @@ class EndpointType(Enum):
 
 
 @dataclass
+class EndpointWarning:
+    """Advisory warning about an AI Search endpoint: a non-fatal condition that can limit the
+    endpoint's query throughput, such as an index that can't use the network-optimized query route."""
+
+    index_names: Optional[List[str]] = None
+    """Full names of the indexes the warning applies to, limited to indexes the caller can access."""
+
+    message: Optional[str] = None
+    """Human-readable detail about the warning, when available."""
+
+    status_code: Optional[WarningStatusCode] = None
+    """Status code categorizing the warning."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointWarning into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.index_names:
+            body["index_names"] = [v for v in self.index_names]
+        if self.message is not None:
+            body["message"] = self.message
+        if self.status_code is not None:
+            body["status_code"] = self.status_code.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointWarning into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.index_names:
+            body["index_names"] = self.index_names
+        if self.message is not None:
+            body["message"] = self.message
+        if self.status_code is not None:
+            body["status_code"] = self.status_code
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointWarning:
+        """Deserializes the EndpointWarning from a dictionary."""
+        return cls(
+            index_names=d.get("index_names", None),
+            message=d.get("message", None),
+            status_code=_enum(d, "status_code", WarningStatusCode),
+        )
+
+
+@dataclass
 class FacetResultData:
     """Facet aggregation rows returned by a query."""
 
@@ -809,6 +1096,20 @@ class FacetResultData:
     def from_dict(cls, d: Dict[str, Any]) -> FacetResultData:
         """Deserializes the FacetResultData from a dictionary."""
         return cls(facet_array=d.get("facet_array", None), facet_row_count=d.get("facet_row_count", None))
+
+
+class GuidanceType(Enum):
+    """Type of guidance that can apply to an endpoint."""
+
+    EDUCATION = "EDUCATION"
+    EMBEDDING_BOTTLENECK = "EMBEDDING_BOTTLENECK"
+    EXPENSIVE_QUERY_SHAPE = "EXPENSIVE_QUERY_SHAPE"
+    NEAR_TARGET_QPS = "NEAR_TARGET_QPS"
+    PAT_AUTH = "PAT_AUTH"
+    RAISE_TARGET_QPS = "RAISE_TARGET_QPS"
+    REDUCE_TARGET_QPS = "REDUCE_TARGET_QPS"
+    TARGET_QPS_NOT_SET = "TARGET_QPS_NOT_SET"
+    WORKSPACE_ROUTE_LIMIT = "WORKSPACE_ROUTE_LIMIT"
 
 
 @dataclass
@@ -1096,6 +1397,42 @@ class ListIndexesResponse:
     def from_dict(cls, d: Dict[str, Any]) -> ListIndexesResponse:
         """Deserializes the ListIndexesResponse from a dictionary."""
         return cls(indexes=_repeated_dict(d, "indexes", Index), next_page_token=d.get("next_page_token", None))
+
+
+@dataclass
+class MetricsEndpointResponse:
+    """The metric series read for an AI Search endpoint over the requested time range."""
+
+    next_page_token: Optional[str] = None
+    """A token that can be used to get the next page of results. Empty when there are no more results."""
+
+    series: Optional[List[EndpointMetricSeries]] = None
+    """One series for each requested metric and each combination of label values it was split by."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MetricsEndpointResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.series:
+            body["series"] = [v.as_dict() for v in self.series]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MetricsEndpointResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.series:
+            body["series"] = self.series
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MetricsEndpointResponse:
+        """Deserializes the MetricsEndpointResponse from a dictionary."""
+        return cls(
+            next_page_token=d.get("next_page_token", None), series=_repeated_dict(d, "series", EndpointMetricSeries)
+        )
 
 
 class PipelineType(Enum):
@@ -1424,6 +1761,147 @@ class SyncIndexResponse:
         return cls()
 
 
+@dataclass
+class TargetQpsIncreaseRecommendation:
+    """A higher Target QPS for the endpoint's recent traffic, or a starting Target QPS when none is
+    set. Field observations cover the evaluation window: the last 7 days, or since Target QPS last
+    changed if that is later."""
+
+    guidance_type: Optional[GuidanceType] = None
+    """Guidance type this recommendation backs."""
+
+    limit: Optional[TargetQpsIncreaseRecommendationLimit] = None
+    """Why the suggestion is limited."""
+
+    peak_demand_qps: Optional[float] = None
+    """Highest hourly served plus capacity-rejected query rate in the evaluation window, in queries per
+    second. For ``NEAR_TARGET_QPS``, the served query rate only."""
+
+    peak_utilization_percent: Optional[float] = None
+    """Highest hourly endpoint utilization percentage in the evaluation window."""
+
+    rejected_query_count: Optional[int] = None
+    """Capacity-rejected queries in the evaluation window."""
+
+    suggested_target_qps: Optional[int] = None
+    """Suggested Target QPS; unset for ``AT_MAX_TARGET_QPS`` and ``CAPACITY_LIMIT``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the TargetQpsIncreaseRecommendation into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.guidance_type is not None:
+            body["guidance_type"] = self.guidance_type.value
+        if self.limit is not None:
+            body["limit"] = self.limit.value
+        if self.peak_demand_qps is not None:
+            body["peak_demand_qps"] = self.peak_demand_qps
+        if self.peak_utilization_percent is not None:
+            body["peak_utilization_percent"] = self.peak_utilization_percent
+        if self.rejected_query_count is not None:
+            body["rejected_query_count"] = self.rejected_query_count
+        if self.suggested_target_qps is not None:
+            body["suggested_target_qps"] = self.suggested_target_qps
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the TargetQpsIncreaseRecommendation into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.guidance_type is not None:
+            body["guidance_type"] = self.guidance_type
+        if self.limit is not None:
+            body["limit"] = self.limit
+        if self.peak_demand_qps is not None:
+            body["peak_demand_qps"] = self.peak_demand_qps
+        if self.peak_utilization_percent is not None:
+            body["peak_utilization_percent"] = self.peak_utilization_percent
+        if self.rejected_query_count is not None:
+            body["rejected_query_count"] = self.rejected_query_count
+        if self.suggested_target_qps is not None:
+            body["suggested_target_qps"] = self.suggested_target_qps
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> TargetQpsIncreaseRecommendation:
+        """Deserializes the TargetQpsIncreaseRecommendation from a dictionary."""
+        return cls(
+            guidance_type=_enum(d, "guidance_type", GuidanceType),
+            limit=_enum(d, "limit", TargetQpsIncreaseRecommendationLimit),
+            peak_demand_qps=d.get("peak_demand_qps", None),
+            peak_utilization_percent=d.get("peak_utilization_percent", None),
+            rejected_query_count=_int64(d, "rejected_query_count"),
+            suggested_target_qps=_int64(d, "suggested_target_qps"),
+        )
+
+
+class TargetQpsIncreaseRecommendationLimit(Enum):
+    """Why the suggestion stops short of the traffic, or why there is none."""
+
+    AT_MAX_TARGET_QPS = "AT_MAX_TARGET_QPS"
+    CAPACITY_LIMIT = "CAPACITY_LIMIT"
+    MAX_TARGET_QPS = "MAX_TARGET_QPS"
+    STEP_LIMIT = "STEP_LIMIT"
+
+
+@dataclass
+class TargetQpsRecommendation:
+    """A lower Target QPS that would still serve the endpoint's recent peak query traffic."""
+
+    level: Optional[TargetQpsRecommendationRecommendationLevel] = None
+    """Severity of this recommendation."""
+
+    peak_qps: Optional[float] = None
+    """Highest hourly query rate over the last 7 days, in queries per second."""
+
+    peak_utilization_percent: Optional[float] = None
+    """Highest hourly endpoint utilization percentage over the last 7 days."""
+
+    suggested_target_qps: Optional[int] = None
+    """Suggested Target QPS."""
+
+    def as_dict(self) -> dict:
+        """Serializes the TargetQpsRecommendation into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.level is not None:
+            body["level"] = self.level.value
+        if self.peak_qps is not None:
+            body["peak_qps"] = self.peak_qps
+        if self.peak_utilization_percent is not None:
+            body["peak_utilization_percent"] = self.peak_utilization_percent
+        if self.suggested_target_qps is not None:
+            body["suggested_target_qps"] = self.suggested_target_qps
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the TargetQpsRecommendation into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.level is not None:
+            body["level"] = self.level
+        if self.peak_qps is not None:
+            body["peak_qps"] = self.peak_qps
+        if self.peak_utilization_percent is not None:
+            body["peak_utilization_percent"] = self.peak_utilization_percent
+        if self.suggested_target_qps is not None:
+            body["suggested_target_qps"] = self.suggested_target_qps
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> TargetQpsRecommendation:
+        """Deserializes the TargetQpsRecommendation from a dictionary."""
+        return cls(
+            level=_enum(d, "level", TargetQpsRecommendationRecommendationLevel),
+            peak_qps=d.get("peak_qps", None),
+            peak_utilization_percent=d.get("peak_utilization_percent", None),
+            suggested_target_qps=_int64(d, "suggested_target_qps"),
+        )
+
+
+class TargetQpsRecommendationRecommendationLevel(Enum):
+    """Severity of a Target QPS recommendation."""
+
+    INFO = "INFO"
+    WARNING = "WARNING"
+
+
 class ThroughputChangeRequestState(Enum):
     """State of the most recent throughput change request issued against a Storage Optimized endpoint.
     Surfaced on ``EndpointThroughputInfo.change_request_state``."""
@@ -1471,6 +1949,13 @@ class UpsertDataResponse:
         return cls(
             result=_from_dict(d, "result", DataModificationResult), status=_enum(d, "status", DataModificationStatus)
         )
+
+
+class WarningStatusCode(Enum):
+    """Status code categorizing an advisory warning surfaced on an AI Search endpoint."""
+
+    ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE = "ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE"
+    ENDPOINT_HAS_MANAGED_INDEX = "ENDPOINT_HAS_MANAGED_INDEX"
 
 
 class AiSearchAPI:
@@ -1586,15 +2071,33 @@ class AiSearchAPI:
 
         self._api.do("DELETE", f"/api/2.0/ai-search/{name}", headers=headers)
 
-    def get_endpoint(self, name: str) -> Endpoint:
+    def get_endpoint(
+        self,
+        name: str,
+        *,
+        include_target_qps_recommendation: Optional[bool] = None,
+        include_warnings: Optional[bool] = None,
+    ) -> Endpoint:
         """Get details for a single AI Search endpoint.
 
         :param name: str
           Full resource name of the endpoint. Format: ``workspaces/{workspace_id}/endpoints/{endpoint_id}``
+        :param include_target_qps_recommendation: bool (optional)
+          Whether to add Target QPS recommendations (``guidance.target_qps_recommendation`` and
+          ``guidance.target_qps_increase``) to the endpoint's guidance. Recommendations are computed only for
+          some Standard endpoints.
+        :param include_warnings: bool (optional)
+          Whether to compute and return the endpoint's ``warnings``; see ``Endpoint.warnings`` for when they
+          are returned. Defaults to false because computing warnings adds work to the request.
 
         :returns: :class:`Endpoint`
         """
 
+        query = {}
+        if include_target_qps_recommendation is not None:
+            query["include_target_qps_recommendation"] = include_target_qps_recommendation
+        if include_warnings is not None:
+            query["include_warnings"] = include_warnings
         headers = {
             "Accept": "application/json",
         }
@@ -1603,7 +2106,7 @@ class AiSearchAPI:
         if cfg.workspace_id:
             headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
 
-        res = self._api.do("GET", f"/api/2.0/ai-search/{name}", headers=headers)
+        res = self._api.do("GET", f"/api/2.0/ai-search/{name}", query=query, headers=headers)
         return Endpoint.from_dict(res)
 
     def get_index(self, name: str) -> Index:
@@ -1702,6 +2205,80 @@ class AiSearchAPI:
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]
+
+    def metrics_endpoint(
+        self,
+        name: str,
+        start_time: Timestamp,
+        metrics: List[EndpointMetric],
+        *,
+        end_time: Optional[Timestamp] = None,
+        granularity: Optional[Duration] = None,
+        page_size: Optional[int] = None,
+        page_token: Optional[str] = None,
+    ) -> Iterator[EndpointMetricSeries]:
+        """Read the metrics of an AI Search endpoint over a time range. A series for an index is returned only if
+        the caller can access that index: series for indexes the caller cannot access or that no longer exist
+        are omitted, and so can series for an index created in the last minute. Series whose ``index_name`` is
+        ``UNKNOWN`` or empty are returned. The request fails if access cannot be determined. Series not split
+        by ``index_name`` cover every index on the endpoint. Series are returned in pages, ordered by metric
+        name, percentile and labels.
+
+        :param name: str
+          Full resource name of the endpoint. Format: ``workspaces/{workspace_id}/endpoints/{endpoint_id}``
+        :param start_time: Timestamp
+          Start of the time range, rounded down to the minute. Must be within the last 169 hours.
+        :param metrics: List[:class:`EndpointMetric`]
+          Metrics to read. Must not be empty. Each entry names a metric and optionally narrows it with labels
+          or a percentile.
+        :param end_time: Timestamp (optional)
+          End of the time range, rounded down to the minute. Defaults to the current time. Must be later than
+          ``start_time``.
+        :param granularity: Duration (optional)
+          Requested interval between data points, in whole seconds. Defaults to 60 seconds, which is also the
+          minimum. The server may return a finer or coarser interval, such as one point per hour for peak
+          metrics; read the interval from the returned points.
+        :param page_size: int (optional)
+          Maximum number of series to return in one page. Must not be negative. Defaults to 100; values above
+          10000 are reduced to 10000.
+        :param page_token: str (optional)
+          Page token from a previous response. If not provided, returns the first page. All other request
+          fields except ``page_size`` must match the request that returned the token. Later pages keep the end
+          time of the first page, so a read without ``end_time`` covers one time range across pages.
+
+        :returns: Iterator over :class:`EndpointMetricSeries`
+        """
+
+        body = {}
+        if end_time is not None:
+            body["end_time"] = end_time.ToJsonString()
+        if granularity is not None:
+            body["granularity"] = granularity.ToJsonString()
+        if metrics is not None:
+            body["metrics"] = [v.as_dict() for v in metrics]
+        if page_size is not None:
+            body["page_size"] = page_size
+        if page_token is not None:
+            body["page_token"] = page_token
+        if start_time is not None:
+            body["start_time"] = start_time.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do("POST", f"/api/2.0/ai-search/{name}/metrics", body=body, headers=headers)
+            if "series" in json:
+                for v in json["series"]:
+                    yield EndpointMetricSeries.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            body["page_token"] = json["next_page_token"]
 
     def query_index(
         self,
@@ -1897,7 +2474,8 @@ class AiSearchAPI:
         :param update_mask: FieldMask
           Comma-separated list of ``Endpoint`` fields to update. The updatable fields are
           ``budget_policy_id``, ``usage_policy_id``, ``custom_tags``, ``replica_count``, and ``target_qps``.
-          The server rejects nested paths and unknown fields.
+          ``target_qps`` cannot be updated together with ``replica_count`` or with ``throughput_info`` that
+          requests replicas. The server rejects nested paths and unknown fields.
 
         :returns: :class:`Endpoint`
         """

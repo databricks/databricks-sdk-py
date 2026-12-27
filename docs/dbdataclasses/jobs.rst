@@ -67,6 +67,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: NORMAL
       :value: "NORMAL"
 
+   .. py:attribute:: PREEMPTABLE
+      :value: "PREEMPTABLE"
+
 .. py:class:: AlertEvaluationState
 
    Same alert evaluation state as in redash-v2/api/proto/alertsv2/alerts.proto
@@ -233,6 +236,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: GPU_1X_H100
       :value: "GPU_1X_H100"
+
+   .. py:attribute:: GPU_1X_RTX6000
+      :value: "GPU_1X_RTX6000"
 
    .. py:attribute:: GPU_8X_B300
       :value: "GPU_8X_B300"
@@ -488,6 +494,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: IncrementalRefreshConfig
+   :members:
+   :undoc-members:
+
 .. autoclass:: Job
    :members:
    :undoc-members:
@@ -604,7 +614,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: JobPermissionLevel
 
-   Permission level
+   Permission level. ``CAN_EDIT`` is supported only for jobs stored in folders. The Submit Run API does not support ``CAN_EDIT``.
+
+   .. py:attribute:: CAN_EDIT
+      :value: "CAN_EDIT"
 
    .. py:attribute:: CAN_MANAGE
       :value: "CAN_MANAGE"
@@ -748,6 +761,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    PerformanceTarget defines how performant (lower latency) or cost efficient the execution of run on serverless compute should be. The performance mode on the job or pipeline should map to a performance setting that is passed to Cluster Manager (see cluster-common PerformanceTarget).
 
+   .. py:attribute:: COST_OPTIMIZED
+      :value: "COST_OPTIMIZED"
+
    .. py:attribute:: PERFORMANCE_OPTIMIZED
       :value: "PERFORMANCE_OPTIMIZED"
 
@@ -833,6 +849,32 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: QueueSettings
    :members:
    :undoc-members:
+
+.. py:class:: RefreshGranularity
+
+   Granularity for incremental refresh windows.
+
+   .. py:attribute:: REFRESH_GRANULARITY_DAY
+      :value: "REFRESH_GRANULARITY_DAY"
+
+   .. py:attribute:: REFRESH_GRANULARITY_MONTH
+      :value: "REFRESH_GRANULARITY_MONTH"
+
+   .. py:attribute:: REFRESH_GRANULARITY_QUARTER
+      :value: "REFRESH_GRANULARITY_QUARTER"
+
+   .. py:attribute:: REFRESH_GRANULARITY_YEAR
+      :value: "REFRESH_GRANULARITY_YEAR"
+
+.. py:class:: RefreshPolicyMode
+
+   The refresh policy mode for incremental refresh.
+
+   .. py:attribute:: REFRESH_POLICY_MODE_HYBRID
+      :value: "REFRESH_POLICY_MODE_HYBRID"
+
+   .. py:attribute:: REFRESH_POLICY_MODE_IMPORT_ONLY
+      :value: "REFRESH_POLICY_MODE_IMPORT_ONLY"
 
 .. autoclass:: RepairHistoryItem
    :members:
@@ -1120,6 +1162,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
       :value: "UNKNOWN"
 
 .. autoclass:: SqlConditionConfiguration
+   :members:
+   :undoc-members:
+
+.. autoclass:: SqlConditionFile
    :members:
    :undoc-members:
 
@@ -1436,6 +1482,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
       :value: "SUCCESS"
 
 .. autoclass:: TriggerConfiguration
+   :members:
+   :undoc-members:
+
+.. autoclass:: TriggerConfigurationOverrides
    :members:
    :undoc-members:
 

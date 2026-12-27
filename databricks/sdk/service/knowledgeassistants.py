@@ -29,24 +29,27 @@ _LOG = logging.getLogger("databricks.sdk")
 
 @dataclass
 class Example:
-    """An example associated with a Knowledge Assistant. Contains a question and guidelines for how the
-    assistant should respond."""
+    """An example associated with a Knowledge Assistant. An example is a sample question with
+    guidelines for answering it. The assistant uses its examples to steer how it answers matching
+    questions."""
 
     question: str
-    """The example question."""
+    """The sample question the example teaches the assistant to answer."""
 
     create_time: Optional[Timestamp] = None
     """Timestamp when this example was created."""
 
     example_id: Optional[str] = None
-    """The universally unique identifier (UUID) of the example."""
+    """The universally unique identifier (UUID) of the example. It is the last segment of ``name``."""
 
     guidelines: Optional[List[str]] = None
-    """Guidelines for answering the question. Optional — examples may be created with just a
-    question; the front-end form does not require guidelines."""
+    """Guidelines for answering the question. Guidelines are optional: an example can be created with
+    just a question."""
 
     name: Optional[str] = None
-    """Full resource name: knowledge-assistants/{knowledge_assistant_id}/examples/{example_id}"""
+    """The resource name of the example. Format:
+    knowledge-assistants/{knowledge_assistant_id}/examples/{example_id} The server assigns the name
+    when the example is created."""
 
     update_time: Optional[Timestamp] = None
     """Timestamp when this example was last updated."""
@@ -581,10 +584,10 @@ class KnowledgeAssistantState(Enum):
 
 @dataclass
 class KnowledgeSource:
-    """KnowledgeSource represents a source of knowledge for the KnowledgeAssistant. Used in
-    create/update requests and returned in Get/List responses. Note: REQUIRED annotations below
-    represent create-time requirements. For updates, required fields are determined by the update
-    mask."""
+    """A source of knowledge that a Knowledge Assistant uses to answer questions. The supported source
+    types are a Vector Search index, a Unity Catalog volume path containing files, and a Unity
+    Catalog table containing file content. The REQUIRED annotations on the fields describe
+    create-time requirements; for updates, the fields listed in update_mask determine what changes."""
 
     display_name: str
     """Human-readable display name of the knowledge source. Required when creating a Knowledge Source.
@@ -595,29 +598,37 @@ class KnowledgeSource:
     Knowledge Source, optional unless included in update_mask."""
 
     source_type: str
-    """The type of the source: "index", "files", or "file_table". Required when creating a Knowledge
-    Source. When updating a Knowledge Source, this field is ignored."""
+    """The type of the source: "index", "files", or "file_table". It must match the spec field that is
+    set in the same request. Required when creating a Knowledge Source. When updating a Knowledge
+    Source, this field is ignored."""
 
     create_time: Optional[Timestamp] = None
     """Timestamp when this knowledge source was created."""
 
     file_table: Optional[FileTableSpec] = None
+    """Specification for a Unity Catalog table that contains file content."""
 
     files: Optional[FilesSpec] = None
+    """Specification for a Unity Catalog volume path that contains files."""
 
     id: Optional[str] = None
+    """The ID of the knowledge source. It is the last segment of ``name``."""
 
     index: Optional[IndexSpec] = None
+    """Specification for a Vector Search index source."""
 
     knowledge_cutoff_time: Optional[Timestamp] = None
-    """Timestamp representing the cutoff before which content in this knowledge source is being
-    ingested."""
+    """The ingestion cutoff: the timestamp through which content in this knowledge source has been
+    ingested. The server sets this field as ingestion progresses; it is not the time the source was
+    created."""
 
     name: Optional[str] = None
     """Full resource name:
     knowledge-assistants/{knowledge_assistant_id}/knowledge-sources/{knowledge_source_id}"""
 
     state: Optional[KnowledgeSourceState] = None
+    """The ingestion state of the knowledge source. The server sets this field as it ingests the
+    source's content."""
 
     def as_dict(self) -> dict:
         """Serializes the KnowledgeSource into a dictionary suitable for use as a JSON request body."""
@@ -771,6 +782,8 @@ class ListKnowledgeSourcesResponse:
     knowledge_sources: Optional[List[KnowledgeSource]] = None
 
     next_page_token: Optional[str] = None
+    """A token that can be sent as ``page_token`` to retrieve the next page. If this field is omitted,
+    there are no subsequent pages."""
 
     def as_dict(self) -> dict:
         """Serializes the ListKnowledgeSourcesResponse into a dictionary suitable for use as a JSON request body."""
@@ -855,7 +868,8 @@ class KnowledgeAssistantsAPI:
         return KnowledgeAssistant.from_dict(res)
 
     def create_knowledge_source(self, parent: str, knowledge_source: KnowledgeSource) -> KnowledgeSource:
-        """Creates a Knowledge Source under a Knowledge Assistant.
+        """Creates a Knowledge Source under a Knowledge Assistant. Set source_type and the matching spec field in
+        the same request.
 
         :param parent: str
           Parent resource where this source will be created. Format:
@@ -1132,7 +1146,11 @@ class KnowledgeAssistantsAPI:
         :param parent: str
           Parent resource to list from. Format: knowledge-assistants/{knowledge_assistant_id}
         :param page_size: int (optional)
+          The maximum number of knowledge sources to return. If unspecified, at most 100 knowledge sources
+          will be returned. The maximum value is 100; values above 100 will be coerced to 100.
         :param page_token: str (optional)
+          A page token, received from a previous ``ListKnowledgeSources`` call. Provide this to retrieve the
+          subsequent page. If unspecified, the first page will be returned.
 
         :returns: Iterator over :class:`KnowledgeSource`
         """
@@ -1193,7 +1211,8 @@ class KnowledgeAssistantsAPI:
         return KnowledgeAssistantPermissions.from_dict(res)
 
     def sync_knowledge_sources(self, name: str):
-        """Sync all non-index Knowledge Sources for a Knowledge Assistant (index sources do not require sync)
+        """Re-runs ingestion for the file-based Knowledge Sources of a Knowledge Assistant (sources with
+        source_type "files" or "file_table"). Index sources do not require a sync.
 
         :param name: str
           The resource name of the Knowledge Assistant. Format: knowledge-assistants/{knowledge_assistant_id}
@@ -1286,7 +1305,7 @@ class KnowledgeAssistantsAPI:
     def update_knowledge_source(
         self, name: str, knowledge_source: KnowledgeSource, update_mask: FieldMask
     ) -> KnowledgeSource:
-        """Updates a Knowledge Source.
+        """Updates a Knowledge Source. Only the fields listed in ``update_mask`` are changed.
 
         :param name: str
           The resource name of the Knowledge Source to update. Format:

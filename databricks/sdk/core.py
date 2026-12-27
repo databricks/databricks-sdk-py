@@ -11,7 +11,7 @@ from ._base_client import _BaseClient
 from .config import *
 from .credentials_provider import *
 from .errors import DatabricksError, _ErrorCustomizer
-from .oauth import retrieve_token
+from .oauth import _token_request_timeout, retrieve_token
 
 __all__ = ["Config", "DatabricksError"]
 
@@ -67,6 +67,7 @@ class ApiClient:
             token_url=self._cfg.host + OIDC_TOKEN_PATH,
             params=params,
             headers=headers,
+            timeout=_token_request_timeout(self._cfg.http_timeout_seconds),
         )
 
     def do(

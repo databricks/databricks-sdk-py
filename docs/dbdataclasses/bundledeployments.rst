@@ -4,6 +4,14 @@ Bundle Deployments
 These dataclasses are used in the SDK to represent API requests and responses for services in the ``databricks.sdk.service.bundledeployments`` module.
 
 .. py:currentmodule:: databricks.sdk.service.bundledeployments
+.. autoclass:: BatchUpdateOperationsResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: CheckEnrollmentsResponse
+   :members:
+   :undoc-members:
+
 .. autoclass:: DashboardMetadata
    :members:
    :undoc-members:
@@ -227,6 +235,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: UpdateOperationRequest
+   :members:
+   :undoc-members:
+
 .. autoclass:: Version
    :members:
    :undoc-members:
@@ -246,6 +258,29 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: VERSION_COMPLETE_SUCCESS
       :value: "VERSION_COMPLETE_SUCCESS"
+
+.. autoclass:: VersionSource
+   :members:
+   :undoc-members:
+
+.. py:class:: VersionSourceKind
+
+   The kind of client that created a version.
+
+   .. py:attribute:: VERSION_SOURCE_KIND_AUTO_DEPLOY
+      :value: "VERSION_SOURCE_KIND_AUTO_DEPLOY"
+
+   .. py:attribute:: VERSION_SOURCE_KIND_CI_CD
+      :value: "VERSION_SOURCE_KIND_CI_CD"
+
+   .. py:attribute:: VERSION_SOURCE_KIND_CLI_INTERACTIVE
+      :value: "VERSION_SOURCE_KIND_CLI_INTERACTIVE"
+
+   .. py:attribute:: VERSION_SOURCE_KIND_WORKSPACE_UI
+      :value: "VERSION_SOURCE_KIND_WORKSPACE_UI"
+
+   .. py:attribute:: VERSION_SOURCE_KIND_ZERO_OPS
+      :value: "VERSION_SOURCE_KIND_ZERO_OPS"
 
 .. py:class:: VersionStatus
 

@@ -1002,7 +1002,8 @@ class ListRestrictedSharingGroupsResponse:
     there are no subsequent pages."""
 
     restricted_sharing_groups: Optional[List[RestrictedSharingGroup]] = None
-    """The restricted sharing groups in the workspace."""
+    """The restricted sharing groups in the workspace. Only groups that still belong to the caller's
+    account are returned."""
 
     def as_dict(self) -> dict:
         """Serializes the ListRestrictedSharingGroupsResponse into a dictionary suitable for use as a JSON request body."""
@@ -1891,12 +1892,13 @@ class ResourceMeta:
 
 @dataclass
 class RestrictedSharingGroup:
-    """A RestrictedSharingGroup is a workspace group whose members cannot grant or revoke permissions
-    on workspace assets while they have assumed the group or one of its child groups. Users acting
-    as themselves are not affected."""
+    """A RestrictedSharingGroup is a group on the workspace's restrict sharing list. The group must
+    belong to the caller's account. A user or service principal acting as the group, or as a group
+    nested under it, can't share workspace assets owned by that group. Users and service principals
+    acting as their own identities aren't affected."""
 
     group_display_name: Optional[str] = None
-    """The display name of the restricted workspace group."""
+    """The display name of the restricted group."""
 
     name: Optional[str] = None
     """The resource name of the restricted sharing group. Format:
@@ -1904,8 +1906,8 @@ class RestrictedSharingGroup:
     ``restricted-sharing-groups/123``"""
 
     restricted_sharing_group_id: Optional[str] = None
-    """The id of the restricted workspace group: the numeric id of an existing and non-system workspace
-    group."""
+    """The numeric id of the restricted group. The group must belong to the caller's account and can't
+    be a system group."""
 
     def as_dict(self) -> dict:
         """Serializes the RestrictedSharingGroup into a dictionary suitable for use as a JSON request body."""
@@ -3408,8 +3410,8 @@ class AssumeGroupAPI:
           The restricted sharing group to create. It has no client-set fields; the group is identified by
           restricted_sharing_group_id.
         :param restricted_sharing_group_id: str
-          The id of the workspace group to restrict: the numeric id of an existing and non-system workspace
-          group.
+          The numeric id of the group to restrict. The group must belong to the caller's account and can't be
+          a system group.
 
         :returns: :class:`RestrictedSharingGroup`
         """

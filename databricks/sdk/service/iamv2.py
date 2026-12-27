@@ -29,8 +29,8 @@ _LOG = logging.getLogger("databricks.sdk")
 
 @dataclass
 class DirectGroupMember:
-    """A user, service principal, or group that's a direct member of a group. To address a membership,
-    put its resource name in the URL: ``GET
+    """A user, service principal, or group in your Databricks account that's a direct member of a
+    group. To address a membership, put its resource name in the URL: ``GET
     /api/2.0/identity/accounts/{account_id}/groups/{group_id}/direct-members/{principal_id}`` in
     account APIs, or ``GET /api/2.0/identity/groups/{group_id}/direct-members/{principal_id}`` in
     workspace APIs."""
@@ -48,7 +48,8 @@ class DirectGroupMember:
     """The Databricks ID of the group."""
 
     membership_source: Optional[GroupMembershipSource] = None
-    """Where the membership comes from."""
+    """Where the membership comes from: added in Databricks (in the UI, through the API, or through
+    SCIM provisioning), or synced from your IdP by automatic identity management."""
 
     name: Optional[str] = None
     """The resource name of the membership, in one of these formats:
@@ -714,6 +715,43 @@ class ListIdentityVisibilityFiltersResponse:
 
 
 @dataclass
+class ListMeTransitiveParentGroupsResponse:
+    """Response to listing the principal's transitive parent groups."""
+
+    me_transitive_parent_groups: Optional[List[MeTransitiveParentGroup]] = None
+    """The direct and inherited parent groups visible in the current request context."""
+
+    next_page_token: Optional[str] = None
+    """A token for the next page. Omitted when there are no more groups."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListMeTransitiveParentGroupsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.me_transitive_parent_groups:
+            body["me_transitive_parent_groups"] = [v.as_dict() for v in self.me_transitive_parent_groups]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListMeTransitiveParentGroupsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.me_transitive_parent_groups:
+            body["me_transitive_parent_groups"] = self.me_transitive_parent_groups
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListMeTransitiveParentGroupsResponse:
+        """Deserializes the ListMeTransitiveParentGroupsResponse from a dictionary."""
+        return cls(
+            me_transitive_parent_groups=_repeated_dict(d, "me_transitive_parent_groups", MeTransitiveParentGroup),
+            next_page_token=d.get("next_page_token", None),
+        )
+
+
+@dataclass
 class ListServicePrincipalsResponse:
     """A page of service principals."""
 
@@ -892,6 +930,144 @@ class ListWorkspaceAssignmentsResponse:
         return cls(
             next_page_token=d.get("next_page_token", None),
             workspace_assignments=_repeated_dict(d, "workspace_assignments", WorkspaceAssignment),
+        )
+
+
+@dataclass
+class Me:
+    """This API allows retrieving information about the current user, service principal, or group whose
+    permissions are being used to make the request."""
+
+    display_name: Optional[str] = None
+    """The user's given and family names joined with a space, when available. This field is absent for
+    groups and service principals."""
+
+    group: Optional[Group] = None
+    """The principal is a group."""
+
+    identity_attributes: Optional[Dict[str, List[any]]] = None
+    """Identity attributes for a user or service principal, with each key mapped to a list of strings.
+    Includes allowed predefined and custom attributes with stored values. Unset attributes are
+    omitted; groups have an empty map. Country uses an ISO 3166-1 alpha-2 code, and manager contains
+    the IdP-provided value without user resolution."""
+
+    name: Optional[str] = None
+    """The Me resource name, in the format accounts/{account_id}/me on an account host or me on a
+    workspace host."""
+
+    service_principal: Optional[ServicePrincipal] = None
+    """The principal is a service principal."""
+
+    user: Optional[User] = None
+    """The principal is a user."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Me into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.group:
+            body["group"] = self.group.as_dict()
+        if self.identity_attributes:
+            body["identity_attributes"] = self.identity_attributes
+        if self.name is not None:
+            body["name"] = self.name
+        if self.service_principal:
+            body["service_principal"] = self.service_principal.as_dict()
+        if self.user:
+            body["user"] = self.user.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Me into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.display_name is not None:
+            body["display_name"] = self.display_name
+        if self.group:
+            body["group"] = self.group
+        if self.identity_attributes:
+            body["identity_attributes"] = self.identity_attributes
+        if self.name is not None:
+            body["name"] = self.name
+        if self.service_principal:
+            body["service_principal"] = self.service_principal
+        if self.user:
+            body["user"] = self.user
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Me:
+        """Deserializes the Me from a dictionary."""
+        return cls(
+            display_name=d.get("display_name", None),
+            group=_from_dict(d, "group", Group),
+            identity_attributes=d.get("identity_attributes", None),
+            name=d.get("name", None),
+            service_principal=_from_dict(d, "service_principal", ServicePrincipal),
+            user=_from_dict(d, "user", User),
+        )
+
+
+@dataclass
+class MeTransitiveParentGroup:
+    """A direct or inherited parent group of the principal in the current request context."""
+
+    account_id: Optional[str] = None
+    """The account ID of the parent group."""
+
+    external_id: Optional[str] = None
+    """The external ID of the parent group in the customer's identity provider, if present."""
+
+    group_id: Optional[str] = None
+    """The internal ID of the parent group."""
+
+    group_name: Optional[str] = None
+    """The name of the parent group."""
+
+    name: Optional[str] = None
+    """The parent group resource name, in the format
+    accounts/{account_id}/me/transitive-parent-groups/{group_id} on an account host or
+    me/transitive-parent-groups/{group_id} on a workspace host."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MeTransitiveParentGroup into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.account_id is not None:
+            body["account_id"] = self.account_id
+        if self.external_id is not None:
+            body["external_id"] = self.external_id
+        if self.group_id is not None:
+            body["group_id"] = self.group_id
+        if self.group_name is not None:
+            body["group_name"] = self.group_name
+        if self.name is not None:
+            body["name"] = self.name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MeTransitiveParentGroup into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.account_id is not None:
+            body["account_id"] = self.account_id
+        if self.external_id is not None:
+            body["external_id"] = self.external_id
+        if self.group_id is not None:
+            body["group_id"] = self.group_id
+        if self.group_name is not None:
+            body["group_name"] = self.group_name
+        if self.name is not None:
+            body["name"] = self.name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MeTransitiveParentGroup:
+        """Deserializes the MeTransitiveParentGroup from a dictionary."""
+        return cls(
+            account_id=d.get("account_id", None),
+            external_id=d.get("external_id", None),
+            group_id=d.get("group_id", None),
+            group_name=d.get("group_name", None),
+            name=d.get("name", None),
         )
 
 
@@ -1143,8 +1319,9 @@ class State(Enum):
 
 @dataclass
 class TransitiveParentGroup:
-    """A group that a principal belongs to, either directly or through another group. To list a
-    principal's parent groups, put the principal's resource name in the URL: ``GET
+    """A group in your Databricks account that a principal belongs to, either directly or through
+    another group. To list a principal's parent groups, put the principal's resource name in the
+    URL: ``GET
     /api/2.0/identity/accounts/{account_id}/principals/{principal_id}/transitive-parent-groups`` in
     account APIs, or ``GET /api/2.0/identity/principals/{principal_id}/transitive-parent-groups`` in
     workspace APIs."""
@@ -1334,6 +1511,7 @@ class WorkspaceAccessDetail:
     """The details of a principal's access to a workspace."""
 
     access_type: Optional[WorkspaceAccessDetailAccessType] = None
+    """Whether access is direct or inherited through a group."""
 
     account_id: Optional[str] = None
     """The account ID parent of the workspace where the principal has access."""
@@ -1353,6 +1531,7 @@ class WorkspaceAccessDetail:
     """The internal ID of the principal (user/sp/group) in Databricks."""
 
     principal_type: Optional[PrincipalType] = None
+    """Whether the principal is a user, service principal, or group."""
 
     status: Optional[State] = None
     """The activity status of the principal in the workspace. Not applicable for groups at the moment."""
@@ -1580,6 +1759,7 @@ class WorkspaceAssignmentDetail:
     principal to read its entitlements."""
 
     principal_type: Optional[PrincipalType] = None
+    """Whether the principal is a user, service principal, or group."""
 
     workspace_id: Optional[int] = None
     """The workspace ID where the principal is assigned."""
@@ -2063,6 +2243,18 @@ class AccountIamV2API:
         IdP. If the group isn't in your account yet, it's added. Requires automatic identity management. If
         your account has group visibility filters, the group must match them.
 
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
+
         :param name: str
           The resource name of the external group, in the format
           ``accounts/{account_id}/external-groups/{external_group_id}``.
@@ -2082,6 +2274,18 @@ class AccountIamV2API:
         memberships from your IdP. If the service principal isn't in your account yet, it's added. Requires
         automatic identity management with Microsoft Entra ID as your IdP.
 
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
+
         :param name: str
           The resource name of the external service principal, in the format
           ``accounts/{account_id}/external-service-principals/{external_service_principal_id}``.
@@ -2100,6 +2304,18 @@ class AccountIamV2API:
         """Gets a user by their ID in your identity provider (IdP) and syncs their details and group memberships
         from your IdP. If the user isn't in your account yet, they're added. Requires automatic identity
         management.
+
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
 
         :param name: str
           The resource name of the external user, in the format
@@ -2147,6 +2363,39 @@ class AccountIamV2API:
 
         res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
         return IdentityVisibilityFilter.from_dict(res)
+
+    def get_me(self, name: str) -> Me:
+        """Gets the principal's identity.
+
+        :param name: str
+          The Me resource name: accounts/{account_id}/me.
+
+        :returns: :class:`Me`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
+        return Me.from_dict(res)
+
+    def get_me_transitive_parent_group(self, name: str) -> MeTransitiveParentGroup:
+        """Gets one direct or inherited parent group of the principal. Returns a NOT_FOUND error if the group is
+        not a direct or inherited parent group of the principal.
+
+        :param name: str
+          The parent group name: accounts/{account_id}/me/transitive-parent-groups/{group_id}.
+
+        :returns: :class:`MeTransitiveParentGroup`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
+        return MeTransitiveParentGroup.from_dict(res)
 
     def get_service_principal(self, name: str) -> ServicePrincipal:
         """Gets a service principal by its Databricks ID.
@@ -2255,7 +2504,12 @@ class AccountIamV2API:
         self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> Iterator[DirectGroupMember]:
         """Lists the direct members of a group, sorted by display name, with where each membership comes from.
-        Members in your identity provider who haven't been added to Databricks aren't included.
+        Results combine memberships added in Databricks (in the UI, through the API, or through SCIM
+        provisioning) with, if automatic identity management is on and the group has an ``external_id``,
+        memberships from your identity provider (IdP). Only members in your Databricks account are returned:
+        an IdP member of the group appears only if that user, service principal, or group has been added to
+        Databricks. Nested groups aren't expanded. To get the full membership, list the direct members of each
+        member group.
 
         :param parent: str
           The resource name of the group, in the format ``accounts/{account_id}/groups/{group_id}``.
@@ -2367,6 +2621,43 @@ class AccountIamV2API:
                 return
             query["page_token"] = json["next_page_token"]
 
+    def list_me_transitive_parent_groups(
+        self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> Iterator[MeTransitiveParentGroup]:
+        """Lists direct and inherited parent groups for the principal.
+
+        :param parent: str
+          The parent Me view: accounts/{account_id}/me.
+        :param page_size: int (optional)
+          Omitted or zero defaults to 1,000. Values above 1,000 are clamped to 1,000. Negative values return
+          an INVALID_PARAMETER_VALUE error.
+        :param page_token: str (optional)
+          Cursor from a prior page. Use it with the same parent and request context to continue the listing;
+          the page size may change between requests.
+
+        :returns: Iterator over :class:`MeTransitiveParentGroup`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        while True:
+            json = self._api.do(
+                "GET", f"/api/2.0/identity/{parent}/transitive-parent-groups", query=query, headers=headers
+            )
+            if "me_transitive_parent_groups" in json:
+                for v in json["me_transitive_parent_groups"]:
+                    yield MeTransitiveParentGroup.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
+
     def list_service_principals(
         self,
         parent: str,
@@ -2417,8 +2708,11 @@ class AccountIamV2API:
         self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> ListTransitiveParentGroupsResponse:
         """Lists every group that a user, service principal, or group belongs to, directly or through other
-        groups, sorted by Databricks ID. If automatic identity management is on, the principal's group
-        memberships are synced from your identity provider first.
+        groups, sorted by Databricks ID. Results combine memberships from every source: added in the UI,
+        through the API, through SCIM provisioning, or synced from your identity provider (IdP) by automatic
+        identity management. Only groups that exist in your Databricks account are returned, not every group
+        that the principal belongs to in your IdP. If automatic identity management is on, only the
+        principal's own group memberships are refreshed from your IdP before the list is read.
 
         :param parent: str
           The user, service principal, or group whose parent groups to list, in the format
@@ -2575,6 +2869,18 @@ class AccountIamV2API:
         IdP. If the group isn't in your account yet, it's added. Requires automatic identity management. If
         your account has group visibility filters, the group must match them.
 
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
+
         :param external_id: str
           The ID of the group in your IdP.
 
@@ -2602,6 +2908,18 @@ class AccountIamV2API:
         memberships from your IdP. If the service principal isn't in your account yet, it's added. Requires
         automatic identity management with Microsoft Entra ID as your IdP.
 
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
+
         :param external_id: str
           The ID of the service principal in your IdP.
 
@@ -2628,6 +2946,18 @@ class AccountIamV2API:
         """Gets a user by their ID in your identity provider (IdP) and syncs their details and group memberships
         from your IdP. If the user isn't in your account yet, they're added. Requires automatic identity
         management.
+
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
 
         :param external_id: str
           The ID of the user in your IdP.
@@ -3182,6 +3512,18 @@ class WorkspaceIamV2API:
         automatic identity management. If your account has group visibility filters, the group must match
         them.
 
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
+
         :param name: str
           The resource name of the external group, in the format ``external-groups/{external_group_id}``.
 
@@ -3203,6 +3545,18 @@ class WorkspaceIamV2API:
         """Gets a service principal by its ID in your identity provider (IdP) and syncs its details and group
         memberships from your IdP. If the service principal isn't in the account that contains this workspace
         yet, it's added. Requires automatic identity management with Microsoft Entra ID as your IdP.
+
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
 
         :param name: str
           The resource name of the external service principal, in the format
@@ -3226,6 +3580,18 @@ class WorkspaceIamV2API:
         """Gets a user by their ID in your identity provider (IdP) and syncs their details and group memberships
         from your IdP. If the user isn't in the account that contains this workspace yet, they're added.
         Requires automatic identity management.
+
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
 
         :param name: str
           The resource name of the external user, in the format ``external-users/{external_user_id}``.
@@ -3263,6 +3629,47 @@ class WorkspaceIamV2API:
 
         res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
         return Group.from_dict(res)
+
+    def get_me_proxy(self, name: str) -> Me:
+        """Gets the principal's identity in the current workspace.
+
+        :param name: str
+          The Me resource name: me.
+
+        :returns: :class:`Me`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
+        return Me.from_dict(res)
+
+    def get_me_transitive_parent_group_proxy(self, name: str) -> MeTransitiveParentGroup:
+        """Gets one direct or inherited parent group of the principal in the current workspace. Returns a
+        NOT_FOUND error if the group is not a direct or inherited parent group.
+
+        :param name: str
+          The parent group name: me/transitive-parent-groups/{group_id}.
+
+        :returns: :class:`MeTransitiveParentGroup`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/identity/{name}", headers=headers)
+        return MeTransitiveParentGroup.from_dict(res)
 
     def get_service_principal_proxy(self, name: str) -> ServicePrincipal:
         """Gets a service principal in the account that contains this workspace by its Databricks ID.
@@ -3405,8 +3812,12 @@ class WorkspaceIamV2API:
         self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> Iterator[DirectGroupMember]:
         """Lists the direct members of a group in the account that contains this workspace, sorted by display
-        name, with where each membership comes from. Members in your identity provider who haven't been added
-        to Databricks aren't included.
+        name, with where each membership comes from. Results combine memberships added in Databricks (in the
+        UI, through the API, or through SCIM provisioning) with, if automatic identity management is on and
+        the group has an ``external_id``, memberships from your identity provider (IdP). Only members in your
+        Databricks account are returned: an IdP member of the group appears only if that user, service
+        principal, or group has been added to Databricks. Nested groups aren't expanded. To get the full
+        membership, list the direct members of each member group.
 
         :param parent: str
           The resource name of the group, in the format ``groups/{group_id}``.
@@ -3493,6 +3904,47 @@ class WorkspaceIamV2API:
                 return
             query["page_token"] = json["next_page_token"]
 
+    def list_me_transitive_parent_groups_proxy(
+        self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> Iterator[MeTransitiveParentGroup]:
+        """Lists direct and inherited parent groups for the principal in the current workspace.
+
+        :param parent: str
+          The parent Me view: me.
+        :param page_size: int (optional)
+          Omitted or zero defaults to 1,000. Values above 1,000 are clamped to 1,000. Negative values return
+          an INVALID_PARAMETER_VALUE error.
+        :param page_token: str (optional)
+          Cursor from a prior page. Use it with the same parent and request context to continue the listing;
+          the page size may change between requests.
+
+        :returns: Iterator over :class:`MeTransitiveParentGroup`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do(
+                "GET", f"/api/2.0/identity/{parent}/transitive-parent-groups", query=query, headers=headers
+            )
+            if "me_transitive_parent_groups" in json:
+                for v in json["me_transitive_parent_groups"]:
+                    yield MeTransitiveParentGroup.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
+
     def list_service_principals_proxy(
         self,
         *,
@@ -3550,9 +4002,12 @@ class WorkspaceIamV2API:
         self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> ListTransitiveParentGroupsResponse:
         """Lists every group that a user, service principal, or group belongs to, directly or through other
-        groups, in the account that contains this workspace. Results are sorted by Databricks ID. If automatic
-        identity management is on, the principal's group memberships are synced from your identity provider
-        first.
+        groups, in the account that contains this workspace. Results are sorted by Databricks ID and combine
+        memberships from every source: added in the UI, through the API, through SCIM provisioning, or synced
+        from your identity provider (IdP) by automatic identity management. Only groups that exist in your
+        Databricks account are returned, not every group that the principal belongs to in your IdP. If
+        automatic identity management is on, only the principal's own group memberships are refreshed from
+        your IdP before the list is read.
 
         :param parent: str
           The user, service principal, or group whose parent groups to list, in the format
@@ -3722,6 +4177,18 @@ class WorkspaceIamV2API:
         automatic identity management. If your account has group visibility filters, the group must match
         them.
 
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
+
         :param external_id: str
           The ID of the group in your IdP.
 
@@ -3747,6 +4214,18 @@ class WorkspaceIamV2API:
         """Gets a service principal by its ID in your identity provider (IdP) and syncs its details and group
         memberships from your IdP. If the service principal isn't in the account that contains this workspace
         yet, it's added. Requires automatic identity management with Microsoft Entra ID as your IdP.
+
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
 
         :param external_id: str
           The ID of the service principal in your IdP.
@@ -3775,6 +4254,18 @@ class WorkspaceIamV2API:
         """Gets a user by their ID in your identity provider (IdP) and syncs their details and group memberships
         from your IdP. If the user isn't in the account that contains this workspace yet, they're added.
         Requires automatic identity management.
+
+        To control how fresh the synced data is, send a ``Cache-Control`` request header:
+
+        - ``no-cache`` syncs from your IdP before the call returns.
+        - ``max-age=<n>, max-stale=0`` syncs from your IdP before the call returns if the last sync is more
+          than ``<n>`` seconds old.
+
+        Without the header, the call skips the sync if the last sync is within the default freshness window.
+        Databricks might sync more often than you request. If you send ``max-age`` without ``max-stale=0``,
+        the call can return the data from the last sync and sync in the background. Databricks ignores other
+        ``Cache-Control`` directives. A forced sync makes the call wait for your IdP. A forced sync on every
+        call adds load on your IdP and can hit rate limits.
 
         :param external_id: str
           The ID of the user in your IdP.

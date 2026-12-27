@@ -9,6 +9,7 @@ from datetime import timedelta
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Callable, Optional
 
+from google.protobuf.duration_pb2 import Duration
 from google.protobuf.timestamp_pb2 import Timestamp
 
 import time
@@ -17,6 +18,7 @@ import logging
 
 from ..errors import OperationFailed
 from databricks.sdk.service._internal import (
+    _duration,
     _enum,
     _from_dict,
     _int64,
@@ -62,6 +64,19 @@ class AccessRequestDestinations:
     securable_type: Optional[str] = None
     """The type of the securable, repeated from **securable** as a plain string."""
 
+    url_configuration: Optional[UrlConfiguration] = None
+    """The access request URLs shared by every workspace in the metastore. Only set when the securable
+    is a metastore. These URLs are used when neither the requested securable nor its parents have an
+    explicit destination or a default owner email destination, and they take precedence over
+    metastore destinations.
+    
+    A **dynamic_url** and default owner email destinations cannot both be on: saving one turns the
+    other off. Saving a **dynamic_url** while they are on requires a metastore admin.
+    
+    Setting this field removes the metastore destinations in this workspace. The first save also
+    removes the metastore URL destinations of other workspaces. Once set, the configuration can be
+    cleared but not removed."""
+
     def as_dict(self) -> dict:
         """Serializes the AccessRequestDestinations into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -77,6 +92,8 @@ class AccessRequestDestinations:
             body["securable"] = self.securable.as_dict()
         if self.securable_type is not None:
             body["securable_type"] = self.securable_type
+        if self.url_configuration:
+            body["url_configuration"] = self.url_configuration.as_dict()
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -94,6 +111,8 @@ class AccessRequestDestinations:
             body["securable"] = self.securable
         if self.securable_type is not None:
             body["securable_type"] = self.securable_type
+        if self.url_configuration:
+            body["url_configuration"] = self.url_configuration
         return body
 
     @classmethod
@@ -106,6 +125,7 @@ class AccessRequestDestinations:
             full_name=d.get("full_name", None),
             securable=_from_dict(d, "securable", Securable),
             securable_type=d.get("securable_type", None),
+            url_configuration=_from_dict(d, "url_configuration", UrlConfiguration),
         )
 
 
@@ -417,7 +437,7 @@ class AccountsUpdateStorageCredentialResponse:
 @dataclass
 class ArtifactAllowlistInfo:
     artifact_matchers: Optional[List[ArtifactMatcher]] = None
-    """A list of allowed artifact match patterns."""
+    """A list of allowed artifact match patterns. The server caps the number of patterns in the list."""
 
     created_at: Optional[int] = None
     """Time at which this artifact allowlist was set, in epoch milliseconds."""
@@ -468,10 +488,14 @@ class ArtifactAllowlistInfo:
 @dataclass
 class ArtifactMatcher:
     artifact: str
-    """The artifact path or maven coordinate"""
+    """The artifact to allow, at most 1044 characters. For INIT_SCRIPT and LIBRARY_JAR, use a cloud
+    storage URI with an s3, abfss or gs scheme, such as s3://bucket/init-scripts/. For
+    LIBRARY_MAVEN, use a Maven coordinate in the form groupId, groupId:artifactId or
+    groupId:artifactId:version."""
 
     match_type: MatchType
-    """The pattern matching type of the artifact"""
+    """The pattern matching type of the artifact. Only PREFIX_MATCH is supported, which allows any
+    artifact that starts with the artifact value."""
 
     def as_dict(self) -> dict:
         """Serializes the ArtifactMatcher into a dictionary suitable for use as a JSON request body."""
@@ -1383,6 +1407,11 @@ class CatalogType(Enum):
     SYSTEM_CATALOG = "SYSTEM_CATALOG"
 
 
+class CleanRoomSecureConnectEnablementEnum(Enum):
+    DISABLED = "DISABLED"
+    ENABLED = "ENABLED"
+
+
 @dataclass
 class CloudflareApiToken:
     """The Cloudflare API token configuration. Read more at
@@ -1744,7 +1773,7 @@ class ConnectionDependency:
     """A connection that is dependent on a SQL object."""
 
     connection_name: Optional[str] = None
-    """Full name of the dependent connection, in the form of **connection_name**."""
+    """Name of the dependent connection: connection_name or catalog.schema.connection_name."""
 
     def as_dict(self) -> dict:
         """Serializes the ConnectionDependency into a dictionary suitable for use as a JSON request body."""
@@ -1957,10 +1986,12 @@ class ConnectionType(Enum):
     BIGQUERY = "BIGQUERY"
     CONFLUENCE = "CONFLUENCE"
     DATABRICKS = "DATABRICKS"
+    DBT_PLATFORM = "DBT_PLATFORM"
     DYNAMICS365 = "DYNAMICS365"
     GA4_RAW_DATA = "GA4_RAW_DATA"
     GITHUB = "GITHUB"
     GLUE = "GLUE"
+    GOOGLE_ADS = "GOOGLE_ADS"
     HIVE_METASTORE = "HIVE_METASTORE"
     HTTP = "HTTP"
     HUBSPOT = "HUBSPOT"
@@ -2347,8 +2378,8 @@ class CreateFunction:
     set it."""
 
     routine_dependencies: Optional[DependencyList] = None
-    """Function dependencies. For external UDFs, dependencies may contain only credential, secret, or
-    volume objects."""
+    """Function dependencies. For external UDFs, dependencies may contain only credential, secret,
+    volume, or connection objects."""
 
     sql_path: Optional[str] = None
     """List of schemas whose objects can be referenced without qualification."""
@@ -2497,7 +2528,7 @@ class CreateFunctionSqlDataAccess(Enum):
 @dataclass
 class CreateMetastoreAssignment:
     workspace_id: int
-    """A workspace ID."""
+    """The ID of the workspace to assign the metastore to."""
 
     metastore_id: str
     """The unique ID of the metastore."""
@@ -3186,6 +3217,11 @@ class DeltaSharingScopeEnum(Enum):
     INTERNAL_AND_EXTERNAL = "INTERNAL_AND_EXTERNAL"
 
 
+class DeltaSharingSecureConnectEnablementEnum(Enum):
+    NEW_RECIPIENTS_ENABLED = "NEW_RECIPIENTS_ENABLED"
+    PER_RECIPIENT_ENABLEMENT = "PER_RECIPIENT_ENABLEMENT"
+
+
 @dataclass
 class DenyOptions:
     privileges: List[str]
@@ -3218,12 +3254,16 @@ class Dependency:
     **function**, **connection**, **credential**, **volume**, or **secret**."""
 
     connection: Optional[ConnectionDependency] = None
+    """A dependency on a Unity Catalog connection."""
 
     credential: Optional[CredentialDependency] = None
+    """A dependency on a Unity Catalog credential."""
 
     function: Optional[FunctionDependency] = None
+    """A dependency on a Unity Catalog function."""
 
     table: Optional[TableDependency] = None
+    """A dependency on a Unity Catalog table."""
 
     def as_dict(self) -> dict:
         """Serializes the Dependency into a dictionary suitable for use as a JSON request body."""
@@ -3586,7 +3626,9 @@ class EntityTagAssignment:
     """The key of the tag"""
 
     entity_type: str
-    """The type of the entity to which the tag is assigned."""
+    """The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+    strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+    "mcp-services"."""
 
     source_type: Optional[TagAssignmentSourceType] = None
     """The source type of the tag assignment, e.g., user-assigned or system-assigned"""
@@ -4711,16 +4753,19 @@ class ForeignKeyConstraint:
     """The name of the constraint."""
 
     child_columns: List[str]
-    """Column names for this constraint."""
+    """The names of the columns in this table that reference the parent table."""
 
     parent_table: str
-    """The full name of the parent constraint."""
+    """The full name of the parent table that the foreign key references, in the form
+    ``catalog.schema.table``."""
 
     parent_columns: List[str]
-    """Column names for this constraint."""
+    """The names of the referenced columns in the parent table, matched by position to
+    ``child_columns``. Each parent column must have the same type as its child column."""
 
     rely: Optional[bool] = None
-    """True if the constraint is RELY, false or unset if NORELY."""
+    """True if the constraint is RELY, false or unset if NORELY. With RELY, the query optimizer can
+    assume that the constraint holds and use it to rewrite queries."""
 
     def as_dict(self) -> dict:
         """Serializes the ForeignKeyConstraint into a dictionary suitable for use as a JSON request body."""
@@ -4953,8 +4998,8 @@ class FunctionInfo:
     can only browse the function."""
 
     routine_dependencies: Optional[DependencyList] = None
-    """Function dependencies. For external UDFs, dependencies may contain only credential, secret, or
-    volume objects."""
+    """Function dependencies. For external UDFs, dependencies may contain only credential, secret,
+    volume, or connection objects."""
 
     schema_name: Optional[str] = None
     """Name of parent Schema relative to its parent Catalog."""
@@ -5680,7 +5725,7 @@ class GenerateTemporaryVolumeCredentialResponse:
 @dataclass
 class GetCatalogWorkspaceBindingsResponse:
     workspaces: Optional[List[int]] = None
-    """A list of workspace IDs"""
+    """The IDs of the workspaces that are bound to the catalog."""
 
     def as_dict(self) -> dict:
         """Serializes the GetCatalogWorkspaceBindingsResponse into a dictionary suitable for use as a JSON request body."""
@@ -5704,6 +5749,13 @@ class GetCatalogWorkspaceBindingsResponse:
 
 @dataclass
 class GetMetastoreSummaryResponse:
+    clean_room_secure_connect_enablement: Optional[CleanRoomSecureConnectEnablementEnum] = None
+    """Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new
+    clean rooms. A clean room recipient set to ``ENABLED`` uses SecureConnect regardless of this
+    setting, but setting it to ``DISABLED`` does not opt it out. Share-level settings can override
+    it. Unset behaves as ``DISABLED``. Returned unset for accounts where this setting is not
+    supported."""
+
     cloud: Optional[str] = None
     """Cloud vendor of the metastore home shard (e.g., ``aws``, ``azure``, ``gcp``)."""
 
@@ -5725,6 +5777,12 @@ class GetMetastoreSummaryResponse:
 
     delta_sharing_scope: Optional[DeltaSharingScopeEnum] = None
     """The scope of Delta Sharing enabled for the metastore."""
+
+    delta_sharing_secure_connect_enablement: Optional[DeltaSharingSecureConnectEnablementEnum] = None
+    """The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+    recipients, created on the metastore. Changing it does not affect existing recipients. Unset
+    behaves as ``PER_RECIPIENT_ENABLEMENT``. Returned unset for accounts where this setting is not
+    supported."""
 
     external_access_enabled: Optional[bool] = None
     """Whether to allow non-DBR clients to directly access entities under the metastore."""
@@ -5766,6 +5824,8 @@ class GetMetastoreSummaryResponse:
     def as_dict(self) -> dict:
         """Serializes the GetMetastoreSummaryResponse into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement.value
         if self.cloud is not None:
             body["cloud"] = self.cloud
         if self.created_at is not None:
@@ -5782,6 +5842,8 @@ class GetMetastoreSummaryResponse:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope.value
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement.value
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.global_metastore_id is not None:
@@ -5811,6 +5873,8 @@ class GetMetastoreSummaryResponse:
     def as_shallow_dict(self) -> dict:
         """Serializes the GetMetastoreSummaryResponse into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement
         if self.cloud is not None:
             body["cloud"] = self.cloud
         if self.created_at is not None:
@@ -5827,6 +5891,8 @@ class GetMetastoreSummaryResponse:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.global_metastore_id is not None:
@@ -5857,6 +5923,9 @@ class GetMetastoreSummaryResponse:
     def from_dict(cls, d: Dict[str, Any]) -> GetMetastoreSummaryResponse:
         """Deserializes the GetMetastoreSummaryResponse from a dictionary."""
         return cls(
+            clean_room_secure_connect_enablement=_enum(
+                d, "clean_room_secure_connect_enablement", CleanRoomSecureConnectEnablementEnum
+            ),
             cloud=d.get("cloud", None),
             created_at=_int64(d, "created_at"),
             created_by=d.get("created_by", None),
@@ -5866,6 +5935,9 @@ class GetMetastoreSummaryResponse:
                 d, "delta_sharing_recipient_token_lifetime_in_seconds"
             ),
             delta_sharing_scope=_enum(d, "delta_sharing_scope", DeltaSharingScopeEnum),
+            delta_sharing_secure_connect_enablement=_enum(
+                d, "delta_sharing_secure_connect_enablement", DeltaSharingSecureConnectEnablementEnum
+            ),
             external_access_enabled=d.get("external_access_enabled", None),
             global_metastore_id=d.get("global_metastore_id", None),
             metastore_id=d.get("metastore_id", None),
@@ -6047,6 +6119,11 @@ class InferenceTableConfig:
     ``schemas/{catalog}.{schema}``. Required when configuring an inference table. After the
     inference table is created, this field cannot be changed."""
 
+    disabled: Optional[bool] = None
+    """Whether payload logging is disabled. Logging is enabled by default. Set this to ``true`` to
+    pause logging without deleting the inference table or its configuration. ``parent`` remains
+    required when logging is disabled."""
+
     is_deleted: Optional[bool] = None
     """Whether the referenced inference table has been deleted. The configuration remains visible so
     you can identify the broken dependency. Payload logging cannot continue until the table is
@@ -6065,6 +6142,8 @@ class InferenceTableConfig:
     def as_dict(self) -> dict:
         """Serializes the InferenceTableConfig into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.disabled is not None:
+            body["disabled"] = self.disabled
         if self.is_deleted is not None:
             body["is_deleted"] = self.is_deleted
         if self.parent is not None:
@@ -6078,6 +6157,8 @@ class InferenceTableConfig:
     def as_shallow_dict(self) -> dict:
         """Serializes the InferenceTableConfig into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.disabled is not None:
+            body["disabled"] = self.disabled
         if self.is_deleted is not None:
             body["is_deleted"] = self.is_deleted
         if self.parent is not None:
@@ -6092,6 +6173,7 @@ class InferenceTableConfig:
     def from_dict(cls, d: Dict[str, Any]) -> InferenceTableConfig:
         """Deserializes the InferenceTableConfig from a dictionary."""
         return cls(
+            disabled=d.get("disabled", None),
             is_deleted=d.get("is_deleted", None),
             parent=d.get("parent", None),
             table=d.get("table", None),
@@ -7305,10 +7387,21 @@ class McpServiceConfigSourceConnection:
     updated."""
 
     options: Optional[Dict[str, str]] = None
-    """Options needed to build the U2M authorize request, returned as a flat map. When set, it
-    includes: ``authorization_endpoint`` (OAuth authorize URL), ``token_endpoint`` (token-exchange
-    URL), ``oauth_scope`` (space-separated scopes to request), ``client_id`` (OAuth client id), and
-    ``oauth_provider`` (the OAuth provider)."""
+    """Read-only, non-secret connection options returned as a flat map. May include
+    ``authorization_endpoint`` (OAuth authorize URL), ``token_endpoint`` (token-exchange URL),
+    ``oauth_scope`` (space-separated scopes), ``client_id`` (OAuth client ID), and
+    ``oauth_provider`` (the OAuth provider) for the U2M authorize request. Enterprise-managed
+    authorization (EMA) also uses these keys:
+    
+    - ``ema_enabled``: saved enablement, as the string ``"true"`` or ``"false"``.
+    - ``aud_tenant``: configured enterprise audience.
+    - ``idp_connection_id``: UUID of the identity provider bound to a live backing connection.
+    - ``idp_connection_name``: current public name of that IdP; omitted if the IdP is deleted or its
+      name cannot be resolved, even when its UUID remains.
+    - ``ema_supported``: ``"true"`` when a non-browse GetMcpService reports EMA as available;
+      omitted from other responses and when EMA is unavailable. Unset or inapplicable keys are
+      omitted. Configure EMA through the UC Connection API; these options are read-only on MCP
+      services."""
 
     def as_dict(self) -> dict:
         """Serializes the McpServiceConfigSourceConnection into a dictionary suitable for use as a JSON request body."""
@@ -7450,6 +7543,14 @@ class MetastoreAssignment:
 
 @dataclass
 class MetastoreInfo:
+    clean_room_secure_connect_enablement: Optional[CleanRoomSecureConnectEnablementEnum] = None
+    """Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new
+    clean rooms. A clean room recipient set to ``ENABLED`` uses SecureConnect regardless of this
+    setting, but setting it to ``DISABLED`` does not opt it out. Share-level settings can override
+    it. Unset behaves as ``DISABLED``. Returned unset for accounts where this setting is not
+    supported. On those accounts, requests that set ``ENABLED`` can be rejected; otherwise the
+    setting is ignored."""
+
     cloud: Optional[str] = None
     """Cloud vendor of the metastore home shard (e.g., ``aws``, ``azure``, ``gcp``)."""
 
@@ -7471,6 +7572,13 @@ class MetastoreInfo:
 
     delta_sharing_scope: Optional[DeltaSharingScopeEnum] = None
     """The scope of Delta Sharing enabled for the metastore."""
+
+    delta_sharing_secure_connect_enablement: Optional[DeltaSharingSecureConnectEnablementEnum] = None
+    """The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+    recipients, created on the metastore. Changing it does not affect existing recipients. Unset
+    behaves as ``PER_RECIPIENT_ENABLEMENT``. Returned unset for accounts where this setting is not
+    supported. On those accounts, requests that set ``NEW_RECIPIENTS_ENABLED`` can be rejected;
+    otherwise the setting is ignored."""
 
     external_access_enabled: Optional[bool] = None
     """Whether to allow non-DBR clients to directly access entities under the metastore."""
@@ -7512,6 +7620,8 @@ class MetastoreInfo:
     def as_dict(self) -> dict:
         """Serializes the MetastoreInfo into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement.value
         if self.cloud is not None:
             body["cloud"] = self.cloud
         if self.created_at is not None:
@@ -7528,6 +7638,8 @@ class MetastoreInfo:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope.value
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement.value
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.global_metastore_id is not None:
@@ -7557,6 +7669,8 @@ class MetastoreInfo:
     def as_shallow_dict(self) -> dict:
         """Serializes the MetastoreInfo into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement
         if self.cloud is not None:
             body["cloud"] = self.cloud
         if self.created_at is not None:
@@ -7573,6 +7687,8 @@ class MetastoreInfo:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.global_metastore_id is not None:
@@ -7603,6 +7719,9 @@ class MetastoreInfo:
     def from_dict(cls, d: Dict[str, Any]) -> MetastoreInfo:
         """Deserializes the MetastoreInfo from a dictionary."""
         return cls(
+            clean_room_secure_connect_enablement=_enum(
+                d, "clean_room_secure_connect_enablement", CleanRoomSecureConnectEnablementEnum
+            ),
             cloud=d.get("cloud", None),
             created_at=_int64(d, "created_at"),
             created_by=d.get("created_by", None),
@@ -7612,6 +7731,9 @@ class MetastoreInfo:
                 d, "delta_sharing_recipient_token_lifetime_in_seconds"
             ),
             delta_sharing_scope=_enum(d, "delta_sharing_scope", DeltaSharingScopeEnum),
+            delta_sharing_secure_connect_enablement=_enum(
+                d, "delta_sharing_secure_connect_enablement", DeltaSharingSecureConnectEnablementEnum
+            ),
             external_access_enabled=d.get("external_access_enabled", None),
             global_metastore_id=d.get("global_metastore_id", None),
             metastore_id=d.get("metastore_id", None),
@@ -9317,6 +9439,10 @@ class ModelServiceConfigRoutingConfig:
 
 @dataclass
 class ModelVersionInfo:
+    """A numbered version of a registered model in Unity Catalog. A model version is identified by the
+    full name of its parent registered model and its version number, or by an alias that points to
+    it. See https://docs.databricks.com/aws/en/machine-learning/manage-model-lifecycle/."""
+
     aliases: Optional[List[RegisteredModelAlias]] = None
     """List of aliases associated with the model version"""
 
@@ -9327,6 +9453,7 @@ class ModelVersionInfo:
     """The comment attached to the model version"""
 
     created_at: Optional[int] = None
+    """Time at which the model version was created, in epoch milliseconds."""
 
     created_by: Optional[str] = None
     """The identifier of the user who created the model version"""
@@ -9366,6 +9493,7 @@ class ModelVersionInfo:
     """The storage location on the cloud under which model version data files are stored"""
 
     updated_at: Optional[int] = None
+    """Time at which the model version was last updated, in epoch milliseconds."""
 
     updated_by: Optional[str] = None
     """The identifier of the user who updated the model version last time"""
@@ -10658,8 +10786,7 @@ class PermissionsChange:
     """The set of privileges to add."""
 
     principal: Optional[str] = None
-    """The principal whose privileges we are changing. Only one of principal or principal_id should be
-    specified, never both at the same time."""
+    """The principal whose privileges we are changing."""
 
     remove: Optional[List[Privilege]] = None
     """The set of privileges to remove."""
@@ -10853,13 +10980,25 @@ class PolicyInfo:
     """Full name of the securable on which the policy is defined. Required on create."""
 
     on_securable_type: Optional[SecurableType] = None
-    """Type of the securable on which the policy is defined. Only ``CATALOG``, ``SCHEMA`` and ``TABLE``
-    are supported at this moment. Required on create."""
+    """Type of the securable on which the policy is defined. Supported types depend on ``policy_type``:
+    
+    - Row filter and column mask policies support ``METASTORE``, ``CATALOG``, ``SCHEMA`` and
+      ``TABLE``.
+    - Grant and deny policies support ``METASTORE``, ``CATALOG``, ``SCHEMA``, ``MODEL``,
+      ``MODEL_SERVICE``, ``MODEL_PROVIDER_SERVICE``, ``MCP_SERVICE``, ``AGENT_SERVICE`` and
+      ``SKILL``.
+    - Service policies support ``METASTORE``, ``CATALOG``, ``SCHEMA``, ``MODEL_SERVICE``,
+      ``MODEL_PROVIDER_SERVICE`` and ``MCP_SERVICE``. Required on create."""
 
     row_filter: Optional[RowFilterOptions] = None
     """Options for row filter policies. Valid only if ``policy_type`` is ``POLICY_TYPE_ROW_FILTER``.
     Required on create and optional on update. When specified on update, the new options will
     replace the existing options as a whole."""
+
+    service: Optional[ServiceOptions] = None
+    """Options for service policies. Valid only if ``policy_type`` is ``POLICY_TYPE_SERVICE``. Required
+    on create and optional on update. When specified on update, the new options will replace the
+    existing options as a whole."""
 
     updated_at: Optional[int] = None
     """Time at which the policy was last modified, in epoch milliseconds. Output only."""
@@ -10905,6 +11044,8 @@ class PolicyInfo:
             body["policy_type"] = self.policy_type.value
         if self.row_filter:
             body["row_filter"] = self.row_filter.as_dict()
+        if self.service:
+            body["service"] = self.service.as_dict()
         if self.to_principals:
             body["to_principals"] = [v for v in self.to_principals]
         if self.updated_at is not None:
@@ -10950,6 +11091,8 @@ class PolicyInfo:
             body["policy_type"] = self.policy_type
         if self.row_filter:
             body["row_filter"] = self.row_filter
+        if self.service:
+            body["service"] = self.service
         if self.to_principals:
             body["to_principals"] = self.to_principals
         if self.updated_at is not None:
@@ -10980,6 +11123,7 @@ class PolicyInfo:
             on_securable_type=_enum(d, "on_securable_type", SecurableType),
             policy_type=_enum(d, "policy_type", PolicyType),
             row_filter=_from_dict(d, "row_filter", RowFilterOptions),
+            service=_from_dict(d, "service", ServiceOptions),
             to_principals=d.get("to_principals", None),
             updated_at=_int64(d, "updated_at"),
             updated_by=d.get("updated_by", None),
@@ -10992,6 +11136,7 @@ class PolicyType(Enum):
     POLICY_TYPE_DENY = "POLICY_TYPE_DENY"
     POLICY_TYPE_GRANT = "POLICY_TYPE_GRANT"
     POLICY_TYPE_ROW_FILTER = "POLICY_TYPE_ROW_FILTER"
+    POLICY_TYPE_SERVICE = "POLICY_TYPE_SERVICE"
 
 
 @dataclass
@@ -11000,13 +11145,17 @@ class PrimaryKeyConstraint:
     """The name of the constraint."""
 
     child_columns: List[str]
-    """Column names for this constraint."""
+    """The names of the primary key columns, in key order. Each column must exist in the table and must
+    not be nullable."""
 
     rely: Optional[bool] = None
-    """True if the constraint is RELY, false or unset if NORELY."""
+    """True if the constraint is RELY, false or unset if NORELY. With RELY, the query optimizer can
+    assume that the constraint holds and use it to rewrite queries."""
 
     timeseries_columns: Optional[List[str]] = None
-    """Column names that represent a timeseries."""
+    """The primary key column that orders the rows as a time series, as declared with the
+    ``TIMESERIES`` keyword in SQL. At most one column is allowed. It must be one of
+    ``child_columns`` and have type ``BIGINT``, ``DATE``, ``TIMESTAMP`` or ``STRING``."""
 
     def as_dict(self) -> dict:
         """Serializes the PrimaryKeyConstraint into a dictionary suitable for use as a JSON request body."""
@@ -11131,6 +11280,7 @@ class Privilege(Enum):
     USE_CATALOG = "USE_CATALOG"
     USE_CONNECTION = "USE_CONNECTION"
     USE_MARKETPLACE_ASSETS = "USE_MARKETPLACE_ASSETS"
+    USE_PATH = "USE_PATH"
     USE_PROVIDER = "USE_PROVIDER"
     USE_RECIPIENT = "USE_RECIPIENT"
     USE_SCHEMA = "USE_SCHEMA"
@@ -11143,8 +11293,7 @@ class Privilege(Enum):
 @dataclass
 class PrivilegeAssignment:
     principal: Optional[str] = None
-    """The principal (user email address or group name). For deleted principals, ``principal`` is empty
-    while ``principal_id`` is populated."""
+    """The principal (user email address or group name)."""
 
     privileges: Optional[List[Privilege]] = None
     """The privileges assigned to the principal."""
@@ -11240,8 +11389,10 @@ class ProvisioningStatus:
 
 @dataclass
 class QuotaInfo:
+    """A usage count and limit for one resource quota, identified by its parent and its quota name."""
+
     last_refreshed_at: Optional[int] = None
-    """The timestamp that indicates when the quota count was last updated."""
+    """The time, in epoch milliseconds, when the quota count was last updated."""
 
     parent_full_name: Optional[str] = None
     """Name of the parent resource. Returns metastore ID if the parent is a metastore."""
@@ -11250,13 +11401,14 @@ class QuotaInfo:
     """The quota parent securable type."""
 
     quota_count: Optional[int] = None
-    """The current usage of the resource quota."""
+    """The number of resources counted against the quota. The count is refreshed asynchronously, so it
+    can lag behind recent changes."""
 
     quota_limit: Optional[int] = None
-    """The current limit of the resource quota."""
+    """The maximum number of resources allowed under the quota."""
 
     quota_name: Optional[str] = None
-    """The name of the quota."""
+    """The name of the quota: the lowercase securable type followed by "-quota"."""
 
     def as_dict(self) -> dict:
         """Serializes the QuotaInfo into a dictionary suitable for use as a JSON request body."""
@@ -11761,6 +11913,21 @@ class SchemaInfo:
     schema_id: Optional[str] = None
     """The unique identifier (UUID) that the server assigns to the schema when it is created."""
 
+    secret_storage: Optional[SchemaInfoSchemaSecretStorage] = None
+    """Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+    defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create. A
+    full GetSchema returns the external binding or a recorded explicit MANAGED selection. It omits
+    an implicit managed default.
+    
+    On update, omitting this field preserves the binding. An empty object or
+    STORAGE_TYPE_UNSPECIFIED without a connection name resets storage to the managed default. To
+    request managed storage explicitly, set storage_type to STORAGE_TYPE_MANAGED. Switching from
+    managed to external checks that the schema's secret store is empty. After switching between
+    external connections, earlier imports can remain visible until reconciliation. Switching to
+    managed hides imported Unity Catalog entries. Reads can remove those entries, and remaining
+    entries can prevent switching back. Reimport creates new entries with new IDs, so direct grants
+    must be reapplied. Values remain in the external secret manager."""
+
     storage_location: Optional[str] = None
     """The server derives this full storage location URL for managed tables and volumes within the
     schema from storage_root and the schema ID. It is absent when the schema has no storage root of
@@ -11812,6 +11979,8 @@ class SchemaInfo:
             body["properties"] = self.properties
         if self.schema_id is not None:
             body["schema_id"] = self.schema_id
+        if self.secret_storage:
+            body["secret_storage"] = self.secret_storage.as_dict()
         if self.storage_location is not None:
             body["storage_location"] = self.storage_location
         if self.storage_root is not None:
@@ -11855,6 +12024,8 @@ class SchemaInfo:
             body["properties"] = self.properties
         if self.schema_id is not None:
             body["schema_id"] = self.schema_id
+        if self.secret_storage:
+            body["secret_storage"] = self.secret_storage
         if self.storage_location is not None:
             body["storage_location"] = self.storage_location
         if self.storage_root is not None:
@@ -11886,11 +12057,58 @@ class SchemaInfo:
             owner=d.get("owner", None),
             properties=d.get("properties", None),
             schema_id=d.get("schema_id", None),
+            secret_storage=_from_dict(d, "secret_storage", SchemaInfoSchemaSecretStorage),
             storage_location=d.get("storage_location", None),
             storage_root=d.get("storage_root", None),
             updated_at=_int64(d, "updated_at"),
             updated_by=d.get("updated_by", None),
         )
+
+
+@dataclass
+class SchemaInfoSchemaSecretStorage:
+    """Configures how secrets in a schema are stored."""
+
+    connection_name: Optional[str] = None
+    """To bind external storage, set storage_type to STORAGE_TYPE_EXTERNAL and supply the
+    secret-manager connection name. Omit the name for managed storage. Reads return the connection's
+    current name when available. Updates resolve a supplied name at update time."""
+
+    storage_type: Optional[SchemaInfoSchemaSecretStorageStorageType] = None
+    """Whether secrets are managed by Databricks or imported from an external secret manager."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SchemaInfoSchemaSecretStorage into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.connection_name is not None:
+            body["connection_name"] = self.connection_name
+        if self.storage_type is not None:
+            body["storage_type"] = self.storage_type.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SchemaInfoSchemaSecretStorage into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.connection_name is not None:
+            body["connection_name"] = self.connection_name
+        if self.storage_type is not None:
+            body["storage_type"] = self.storage_type
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SchemaInfoSchemaSecretStorage:
+        """Deserializes the SchemaInfoSchemaSecretStorage from a dictionary."""
+        return cls(
+            connection_name=d.get("connection_name", None),
+            storage_type=_enum(d, "storage_type", SchemaInfoSchemaSecretStorageStorageType),
+        )
+
+
+class SchemaInfoSchemaSecretStorageStorageType(Enum):
+    """Identifies where the schema's secrets are stored."""
+
+    STORAGE_TYPE_EXTERNAL = "STORAGE_TYPE_EXTERNAL"
+    STORAGE_TYPE_MANAGED = "STORAGE_TYPE_MANAGED"
 
 
 @dataclass
@@ -11909,10 +12127,9 @@ class Secret:
     """The name of the schema where the secret resides."""
 
     value: str
-    """The secret value to store. This field is input-only and is not returned in responses — use the
-    **effective_value** field (via GetSecret with **include_value** set to true) to read the secret
-    value. The maximum size is 60 KiB (pre-encryption). Accepted content includes passwords, tokens,
-    keys, and other sensitive credential data."""
+    """The secret value to store, such as a password, token, or key. It is never returned in responses.
+    To read it, call GetSecret with **include_value** set to true and use the **effective_value**
+    field. The maximum size is 60 KiB before encryption."""
 
     comment: Optional[str] = None
     """User-provided free-form text description of the secret."""
@@ -11944,8 +12161,8 @@ class Secret:
     """Unique identifier of the metastore hosting the secret."""
 
     owner: Optional[str] = None
-    """The owner of the secret. Defaults to the creating principal on creation. Can be updated to
-    transfer ownership of the secret to another principal."""
+    """The owner of the secret. It cannot be set when creating a secret and defaults to the creating
+    principal. Set it in UpdateSecret to transfer ownership of the secret to another principal."""
 
     update_time: Optional[Timestamp] = None
     """The time at which this secret was last updated."""
@@ -12289,6 +12506,580 @@ class SecurableType(Enum):
 
 
 @dataclass
+class ServiceOptions:
+    """LINT.IfChange(service_policy_limits) Configuration of a service policy, which evaluates requests
+    to and responses from model services, model provider services, and MCP services. Exactly one of
+    ``builtin``, ``custom``, or ``external`` is required."""
+
+    mode: ServiceOptionsMode
+    """Whether policy outcomes are enforced or only recorded."""
+
+    builtin: Optional[ServiceOptionsBuiltin] = None
+    """A Databricks-provided policy."""
+
+    conversation_window: Optional[ServiceOptionsConversationWindow] = None
+    """Conversation history made available to the policy evaluator. Supported only for policies on
+    model services and model provider services, and requires the PRE_CALL phase unless the policy is
+    external. Not supported for sensitive-data or HALLUCINATION policies.
+    
+    How the window applies depends on the policy:
+    
+    - LLM judges (built-in and custom) evaluate the windowed conversation in PRE_CALL. In POST_CALL
+      they evaluate only the response.
+    - External policies receive the model request trimmed to the window, in both phases.
+    - SQL and Python functions receive the windowed conversation in ``event.context.conversation``,
+      in both phases. The rest of ``event`` is not trimmed.
+    
+    If unset, the entire conversation is made available, the same as an empty window."""
+
+    custom: Optional[ServiceOptionsCustom] = None
+    """A user-defined policy, such as a Unity Catalog function or an LLM judge with your prompt."""
+
+    external: Optional[ServiceOptionsExternal] = None
+    """A policy evaluated by a partner or another external provider."""
+
+    phases: Optional[List[ServiceOptionsExecutionPhase]] = None
+    """Invocation phases in which the policy runs. Required for every policy except SQL and Python
+    function policies, which always run in both PRE_CALL and POST_CALL and distinguish them with
+    ``event.type``; for those, leave it unset or specify both."""
+
+    rank: Optional[int] = None
+    """Order in which policies that apply to the same invocation run, from 1 to 100. Lower ranks run
+    first on the request and last on the response. If unset, the policy runs after all ranked
+    policies on the request and before them on the response."""
+
+    stream_mode: Optional[ServiceOptionsStreamMode] = None
+    """How POST_CALL policies are evaluated on streamed responses. If unset, responses use full
+    response evaluation (FULLY_BUFFERED) and do not stream. Applies when the policy and request
+    support streaming evaluation. Not supported for policies on MCP services."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptions into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.builtin:
+            body["builtin"] = self.builtin.as_dict()
+        if self.conversation_window:
+            body["conversation_window"] = self.conversation_window.as_dict()
+        if self.custom:
+            body["custom"] = self.custom.as_dict()
+        if self.external:
+            body["external"] = self.external.as_dict()
+        if self.mode is not None:
+            body["mode"] = self.mode.value
+        if self.phases:
+            body["phases"] = [v.value for v in self.phases]
+        if self.rank is not None:
+            body["rank"] = self.rank
+        if self.stream_mode is not None:
+            body["stream_mode"] = self.stream_mode.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptions into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.builtin:
+            body["builtin"] = self.builtin
+        if self.conversation_window:
+            body["conversation_window"] = self.conversation_window
+        if self.custom:
+            body["custom"] = self.custom
+        if self.external:
+            body["external"] = self.external
+        if self.mode is not None:
+            body["mode"] = self.mode
+        if self.phases:
+            body["phases"] = self.phases
+        if self.rank is not None:
+            body["rank"] = self.rank
+        if self.stream_mode is not None:
+            body["stream_mode"] = self.stream_mode
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptions:
+        """Deserializes the ServiceOptions from a dictionary."""
+        return cls(
+            builtin=_from_dict(d, "builtin", ServiceOptionsBuiltin),
+            conversation_window=_from_dict(d, "conversation_window", ServiceOptionsConversationWindow),
+            custom=_from_dict(d, "custom", ServiceOptionsCustom),
+            external=_from_dict(d, "external", ServiceOptionsExternal),
+            mode=_enum(d, "mode", ServiceOptionsMode),
+            phases=_repeated_enum(d, "phases", ServiceOptionsExecutionPhase),
+            rank=d.get("rank", None),
+            stream_mode=_enum(d, "stream_mode", ServiceOptionsStreamMode),
+        )
+
+
+class ServiceOptionsAction(Enum):
+    """Action taken when a service policy detects a violation."""
+
+    ASK = "ASK"
+    BLOCK = "BLOCK"
+    MASK = "MASK"
+
+
+@dataclass
+class ServiceOptionsBuiltin:
+    """A Databricks-provided policy. Exactly one option is required."""
+
+    llm_judge: Optional[ServiceOptionsBuiltinLlmJudge] = None
+    """A Databricks-provided LLM judge."""
+
+    sensitive_data: Optional[ServiceOptionsBuiltinSensitiveData] = None
+    """Deterministic sensitive-data detection."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltin into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.llm_judge:
+            body["llm_judge"] = self.llm_judge.as_dict()
+        if self.sensitive_data:
+            body["sensitive_data"] = self.sensitive_data.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltin into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.llm_judge:
+            body["llm_judge"] = self.llm_judge
+        if self.sensitive_data:
+            body["sensitive_data"] = self.sensitive_data
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsBuiltin:
+        """Deserializes the ServiceOptionsBuiltin from a dictionary."""
+        return cls(
+            llm_judge=_from_dict(d, "llm_judge", ServiceOptionsBuiltinLlmJudge),
+            sensitive_data=_from_dict(d, "sensitive_data", ServiceOptionsBuiltinSensitiveData),
+        )
+
+
+@dataclass
+class ServiceOptionsBuiltinLlmJudge:
+    """A Databricks-provided LLM judge that checks requests or responses for a guardrail."""
+
+    guardrail: ServiceOptionsBuiltinLlmJudgeGuardrail
+    """Databricks-provided guardrail to run."""
+
+    model_service_name: str
+    """Resource name of the model service that evaluates the request or response, in the form
+    ``model-services/{catalog}.{schema}.{model_service}``."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the referenced model service has been deleted or can no longer be found. If its name can
+    no longer be determined, ``model_service_name`` is empty."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinLlmJudge into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.guardrail is not None:
+            body["guardrail"] = self.guardrail.value
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.model_service_name is not None:
+            body["model_service_name"] = self.model_service_name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinLlmJudge into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.guardrail is not None:
+            body["guardrail"] = self.guardrail
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.model_service_name is not None:
+            body["model_service_name"] = self.model_service_name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsBuiltinLlmJudge:
+        """Deserializes the ServiceOptionsBuiltinLlmJudge from a dictionary."""
+        return cls(
+            guardrail=_enum(d, "guardrail", ServiceOptionsBuiltinLlmJudgeGuardrail),
+            is_deleted=d.get("is_deleted", None),
+            model_service_name=d.get("model_service_name", None),
+        )
+
+
+class ServiceOptionsBuiltinLlmJudgeGuardrail(Enum):
+    """Databricks-provided guardrails."""
+
+    HALLUCINATION = "HALLUCINATION"
+    JAILBREAK = "JAILBREAK"
+    UNSAFE_CONTENT = "UNSAFE_CONTENT"
+
+
+@dataclass
+class ServiceOptionsBuiltinSensitiveData:
+    """Detects selected categories of sensitive data in requests or responses."""
+
+    classifiers: List[ServiceOptionsBuiltinSensitiveDataClassifier]
+    """One to 15 data classifiers to apply. Classifier names must be unique. A PATCH request that
+    selects only ``service.builtin.sensitive_data.action`` in the update mask can omit this field.
+    The policy keeps its stored classifiers."""
+
+    action: ServiceOptionsAction
+    """Action taken when a selected data category is detected: BLOCK, MASK, or ASK. ASK is supported
+    only for MCP services and only in the PRE_CALL phase."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinSensitiveData into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.action is not None:
+            body["action"] = self.action.value
+        if self.classifiers:
+            body["classifiers"] = [v.as_dict() for v in self.classifiers]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinSensitiveData into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.action is not None:
+            body["action"] = self.action
+        if self.classifiers:
+            body["classifiers"] = self.classifiers
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsBuiltinSensitiveData:
+        """Deserializes the ServiceOptionsBuiltinSensitiveData from a dictionary."""
+        return cls(
+            action=_enum(d, "action", ServiceOptionsAction),
+            classifiers=_repeated_dict(d, "classifiers", ServiceOptionsBuiltinSensitiveDataClassifier),
+        )
+
+
+@dataclass
+class ServiceOptionsBuiltinSensitiveDataClassifier:
+    """A data classifier that detects one category of sensitive data."""
+
+    classifier_name: str
+    """Resource name of a built-in data classifier, in the form
+    ``classifiers/system.data_classification.{classifier}``, such as
+    ``classifiers/system.data_classification.us_ssn``. The classifier name must be lowercase."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinSensitiveDataClassifier into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.classifier_name is not None:
+            body["classifier_name"] = self.classifier_name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsBuiltinSensitiveDataClassifier into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.classifier_name is not None:
+            body["classifier_name"] = self.classifier_name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsBuiltinSensitiveDataClassifier:
+        """Deserializes the ServiceOptionsBuiltinSensitiveDataClassifier from a dictionary."""
+        return cls(classifier_name=d.get("classifier_name", None))
+
+
+@dataclass
+class ServiceOptionsConversationWindow:
+    """Limits the conversation history supplied to the policy evaluator."""
+
+    max_turns: Optional[int] = None
+    """Maximum number of recent conversation turns made available to the evaluator, from 1 to 100.
+    Unset means the entire conversation."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsConversationWindow into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.max_turns is not None:
+            body["max_turns"] = self.max_turns
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsConversationWindow into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.max_turns is not None:
+            body["max_turns"] = self.max_turns
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsConversationWindow:
+        """Deserializes the ServiceOptionsConversationWindow from a dictionary."""
+        return cls(max_turns=d.get("max_turns", None))
+
+
+@dataclass
+class ServiceOptionsCustom:
+    """A user-defined policy. Exactly one of ``llm_judge``, ``sql_function``, or ``python_function`` is
+    required."""
+
+    llm_judge: Optional[ServiceOptionsCustomLlmJudge] = None
+    """A Unity Catalog model service that evaluates requests or responses against your prompt."""
+
+    python_function: Optional[ServiceOptionsCustomPythonFunction] = None
+    """A Python Unity Catalog function."""
+
+    sql_function: Optional[ServiceOptionsCustomSqlFunction] = None
+    """A SQL Unity Catalog function."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustom into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.llm_judge:
+            body["llm_judge"] = self.llm_judge.as_dict()
+        if self.python_function:
+            body["python_function"] = self.python_function.as_dict()
+        if self.sql_function:
+            body["sql_function"] = self.sql_function.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustom into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.llm_judge:
+            body["llm_judge"] = self.llm_judge
+        if self.python_function:
+            body["python_function"] = self.python_function
+        if self.sql_function:
+            body["sql_function"] = self.sql_function
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsCustom:
+        """Deserializes the ServiceOptionsCustom from a dictionary."""
+        return cls(
+            llm_judge=_from_dict(d, "llm_judge", ServiceOptionsCustomLlmJudge),
+            python_function=_from_dict(d, "python_function", ServiceOptionsCustomPythonFunction),
+            sql_function=_from_dict(d, "sql_function", ServiceOptionsCustomSqlFunction),
+        )
+
+
+@dataclass
+class ServiceOptionsCustomLlmJudge:
+    """A Unity Catalog model service that evaluates requests or responses against your prompt."""
+
+    model_service_name: str
+    """Resource name of the model service that evaluates the request or response, in the form
+    ``model-services/{catalog}.{schema}.{model_service}``."""
+
+    prompt: str
+    """Policy prompt evaluated by the LLM judge. Must not exceed 8 KiB."""
+
+    action: ServiceOptionsAction
+    """Action taken when the judge detects a violation: BLOCK or ASK. ASK is supported only for MCP
+    services and only in the PRE_CALL phase."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the referenced model service has been deleted or can no longer be found. If its name can
+    no longer be determined, ``model_service_name`` is empty."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomLlmJudge into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.action is not None:
+            body["action"] = self.action.value
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.model_service_name is not None:
+            body["model_service_name"] = self.model_service_name
+        if self.prompt is not None:
+            body["prompt"] = self.prompt
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomLlmJudge into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.action is not None:
+            body["action"] = self.action
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.model_service_name is not None:
+            body["model_service_name"] = self.model_service_name
+        if self.prompt is not None:
+            body["prompt"] = self.prompt
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsCustomLlmJudge:
+        """Deserializes the ServiceOptionsCustomLlmJudge from a dictionary."""
+        return cls(
+            action=_enum(d, "action", ServiceOptionsAction),
+            is_deleted=d.get("is_deleted", None),
+            model_service_name=d.get("model_service_name", None),
+            prompt=d.get("prompt", None),
+        )
+
+
+@dataclass
+class ServiceOptionsCustomPythonFunction:
+    """A Python Unity Catalog function that evaluates the policy event."""
+
+    function_name: str
+    """Resource name of the existing Python Unity Catalog function, in the form
+    ``functions/{catalog}.{schema}.{function}``."""
+
+    config: Optional[Dict[str, str]] = None
+    """Configuration supplied to the Python function as its ``config`` argument. Up to 32 entries with
+    keys of up to 256 characters; the serialized configuration must not exceed 8 KiB."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the referenced function has been deleted or can no longer be found. If its name can no
+    longer be determined, ``function_name`` is empty."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomPythonFunction into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.config:
+            body["config"] = self.config
+        if self.function_name is not None:
+            body["function_name"] = self.function_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomPythonFunction into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.config:
+            body["config"] = self.config
+        if self.function_name is not None:
+            body["function_name"] = self.function_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsCustomPythonFunction:
+        """Deserializes the ServiceOptionsCustomPythonFunction from a dictionary."""
+        return cls(
+            config=d.get("config", None),
+            function_name=d.get("function_name", None),
+            is_deleted=d.get("is_deleted", None),
+        )
+
+
+@dataclass
+class ServiceOptionsCustomSqlFunction:
+    """A SQL Unity Catalog function that evaluates the policy event. Model-service events expose
+    ``context.message``; MCP-service events expose ``context.tool``."""
+
+    function_name: str
+    """Resource name of the existing Unity Catalog function, in the form
+    ``functions/{catalog}.{schema}.{function}``. The function must take one VARIANT parameter
+    (``event``) or two (``event``, ``config``) and return VARIANT or STRUCT."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the referenced function has been deleted or can no longer be found. If its name can no
+    longer be determined, ``function_name`` is empty."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomSqlFunction into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.function_name is not None:
+            body["function_name"] = self.function_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsCustomSqlFunction into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.function_name is not None:
+            body["function_name"] = self.function_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsCustomSqlFunction:
+        """Deserializes the ServiceOptionsCustomSqlFunction from a dictionary."""
+        return cls(function_name=d.get("function_name", None), is_deleted=d.get("is_deleted", None))
+
+
+class ServiceOptionsExecutionPhase(Enum):
+    """Point in the service invocation at which the policy runs."""
+
+    POST_CALL = "POST_CALL"
+    PRE_CALL = "PRE_CALL"
+
+
+@dataclass
+class ServiceOptionsExternal:
+    """A policy evaluated by an external provider, called through a Unity Catalog connection."""
+
+    connection_name: str
+    """Resource name of the Unity Catalog connection used to call the external provider, in the form
+    ``connections/{catalog}.{schema}.{connection}``."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the referenced connection has been deleted or can no longer be found. If its name can no
+    longer be determined, ``connection_name`` is empty."""
+
+    path: Optional[str] = None
+    """Subpath appended to the connection's base URL. If unset, ``/`` is used."""
+
+    policy_config: Optional[str] = None
+    """Provider-specific configuration supplied on every evaluation, as a JSON object."""
+
+    timeout: Optional[Duration] = None
+    """Maximum external evaluation time, from 1ms to 10s. If unset, 5 seconds is used."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceOptionsExternal into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.connection_name is not None:
+            body["connection_name"] = self.connection_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.path is not None:
+            body["path"] = self.path
+        if self.policy_config is not None:
+            body["policy_config"] = self.policy_config
+        if self.timeout is not None:
+            body["timeout"] = self.timeout.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceOptionsExternal into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.connection_name is not None:
+            body["connection_name"] = self.connection_name
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.path is not None:
+            body["path"] = self.path
+        if self.policy_config is not None:
+            body["policy_config"] = self.policy_config
+        if self.timeout is not None:
+            body["timeout"] = self.timeout
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceOptionsExternal:
+        """Deserializes the ServiceOptionsExternal from a dictionary."""
+        return cls(
+            connection_name=d.get("connection_name", None),
+            is_deleted=d.get("is_deleted", None),
+            path=d.get("path", None),
+            policy_config=d.get("policy_config", None),
+            timeout=_duration(d, "timeout"),
+        )
+
+
+class ServiceOptionsMode(Enum):
+    """Whether policy outcomes affect the invocation or are only recorded."""
+
+    ENFORCE = "ENFORCE"
+    LOG = "LOG"
+
+
+class ServiceOptionsStreamMode(Enum):
+    """Streaming evaluation modes for POST_CALL policies."""
+
+    FULLY_BUFFERED = "FULLY_BUFFERED"
+    WINDOWED_SYNC = "WINDOWED_SYNC"
+
+
+@dataclass
 class Skill:
     """A Skill is an agentskills.io bundle registered in Unity Catalog. Clients transfer bundle bytes
     through the Files API. FinalizeSkill reads the uploaded SKILL.md and projects its frontmatter
@@ -12299,24 +13090,23 @@ class Skill:
     component of the Skill resource name. Unset until FinalizeSkill succeeds."""
 
     comment: Optional[str] = None
-    """User-provided comment for the skill. Free-text, user-editable via UpdateSkill (listed in its
-    ``update_mask``). DISTINCT from ``description``, which is the server-parsed, OUTPUT_ONLY
-    SKILL.md frontmatter value: ``comment`` is the customer's own annotation and is preserved across
-    bundle re-uploads. When ``comment`` is in the update mask, omitting it clears the field, while
-    an explicitly empty string is retained."""
+    """User-provided comment for the skill, which you can change with UpdateSkill. It is separate from
+    ``description``, which the server reads from the SKILL.md frontmatter, and it is preserved
+    across bundle re-uploads and FinalizeSkill. When ``comment`` is in the update mask, omitting it
+    clears the field, while an explicitly empty string is retained."""
 
     create_time: Optional[Timestamp] = None
     """Time the skill was created."""
 
     created_by: Optional[str] = None
-    """Creator identity."""
+    """Username or service principal application ID of the principal that created the skill."""
 
     description: Optional[str] = None
     """Description from the most recently successfully finalized SKILL.md. Unset until FinalizeSkill
     succeeds."""
 
     effective_owner: Optional[str] = None
-    """Owner of the skill."""
+    """Username, group name, or service principal application ID of the skill owner."""
 
     etag: Optional[str] = None
     """Optimistic concurrency token returned on every read. To make an Update or Delete conditional,
@@ -12327,19 +13117,19 @@ class Skill:
     """Time of the most recent successful FinalizeSkill. Unset until one succeeds."""
 
     metastore_id: Optional[str] = None
-    """Metastore hosting the skill."""
+    """Unique identifier of the metastore that contains the skill."""
 
     name: Optional[str] = None
     """Resource name of the skill. Format: ``skills/{catalog}.{schema}.{skill}``. Each ``{...}``
-    component is capped at 255 characters individually. Server-derived on Create from ``parent`` +
-    ``skill_id``; required and immutable on Update/Get/Delete."""
+    component is capped at 255 characters individually. The server derives the name on Create from
+    ``parent`` and ``skill_id``; it is required and immutable on Update, Get, and Delete."""
 
     update_time: Optional[Timestamp] = None
     """Time of the most recent Skill metadata mutation. Uploading bundle files alone does not change
     this value."""
 
     updated_by: Optional[str] = None
-    """Identity of the last updater."""
+    """Username or service principal application ID of the principal that last updated the skill."""
 
     def as_dict(self) -> dict:
         """Serializes the Skill into a dictionary suitable for use as a JSON request body."""
@@ -12717,13 +13507,18 @@ class SystemType(Enum):
 @dataclass
 class TableConstraint:
     """A table constraint, as defined by *one* of the following fields being set:
-    **primary_key_constraint**, **foreign_key_constraint**, **named_table_constraint**."""
+    **primary_key_constraint**, **foreign_key_constraint**, **named_table_constraint**. Constraints
+    are informational: Databricks stores them as table metadata and does not enforce them on the
+    data. A constraint name must be unique among the constraints in the table's schema."""
 
     foreign_key_constraint: Optional[ForeignKeyConstraint] = None
+    """A foreign key constraint that references a key of a parent table."""
 
     named_table_constraint: Optional[NamedTableConstraint] = None
+    """A constraint that is identified only by its name."""
 
     primary_key_constraint: Optional[PrimaryKeyConstraint] = None
+    """A primary key constraint. A table can have at most one primary key."""
 
     def as_dict(self) -> dict:
         """Serializes the TableConstraint into a dictionary suitable for use as a JSON request body."""
@@ -12825,7 +13620,7 @@ class TableInfo:
     through the BROWSE privilege when include_browse is enabled in the request."""
 
     catalog_name: Optional[str] = None
-    """Name of parent catalog."""
+    """Name of parent catalog. Required for creation using catalog and schema names."""
 
     columns: Optional[List[ColumnInfo]] = None
     """The array of **ColumnInfo** definitions of the table's columns."""
@@ -12889,7 +13684,8 @@ class TableInfo:
     https://docs.databricks.com/aws/en/tables/row-and-column-filters for details."""
 
     schema_name: Optional[str] = None
-    """Name of parent schema relative to its parent catalog."""
+    """Name of parent schema relative to its parent catalog. Required for creation using catalog and
+    schema names."""
 
     securable_kind_manifest: Optional[SecurableKindManifest] = None
     """SecurableKindManifest of table, including capabilities the table has."""
@@ -13460,6 +14256,14 @@ class UnassignResponse:
 
 @dataclass
 class UpdateAccountsMetastore:
+    clean_room_secure_connect_enablement: Optional[CleanRoomSecureConnectEnablementEnum] = None
+    """Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new
+    clean rooms. A clean room recipient set to ``ENABLED`` uses SecureConnect regardless of this
+    setting, but setting it to ``DISABLED`` does not opt it out. Share-level settings can override
+    it. Unset behaves as ``DISABLED``. Returned unset for accounts where this setting is not
+    supported. On those accounts, requests that set ``ENABLED`` can be rejected; otherwise the
+    setting is ignored."""
+
     delta_sharing_organization_name: Optional[str] = None
     """The organization name of a Delta Sharing entity, to be used in Databricks-to-Databricks Delta
     Sharing as the official name."""
@@ -13469,6 +14273,13 @@ class UpdateAccountsMetastore:
 
     delta_sharing_scope: Optional[DeltaSharingScopeEnum] = None
     """The scope of Delta Sharing enabled for the metastore."""
+
+    delta_sharing_secure_connect_enablement: Optional[DeltaSharingSecureConnectEnablementEnum] = None
+    """The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+    recipients, created on the metastore. Changing it does not affect existing recipients. Unset
+    behaves as ``PER_RECIPIENT_ENABLEMENT``. Returned unset for accounts where this setting is not
+    supported. On those accounts, requests that set ``NEW_RECIPIENTS_ENABLED`` can be rejected;
+    otherwise the setting is ignored."""
 
     external_access_enabled: Optional[bool] = None
     """Whether to allow non-DBR clients to directly access entities under the metastore."""
@@ -13485,6 +14296,8 @@ class UpdateAccountsMetastore:
     def as_dict(self) -> dict:
         """Serializes the UpdateAccountsMetastore into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement.value
         if self.delta_sharing_organization_name is not None:
             body["delta_sharing_organization_name"] = self.delta_sharing_organization_name
         if self.delta_sharing_recipient_token_lifetime_in_seconds is not None:
@@ -13493,6 +14306,8 @@ class UpdateAccountsMetastore:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope.value
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement.value
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.owner is not None:
@@ -13506,6 +14321,8 @@ class UpdateAccountsMetastore:
     def as_shallow_dict(self) -> dict:
         """Serializes the UpdateAccountsMetastore into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = self.clean_room_secure_connect_enablement
         if self.delta_sharing_organization_name is not None:
             body["delta_sharing_organization_name"] = self.delta_sharing_organization_name
         if self.delta_sharing_recipient_token_lifetime_in_seconds is not None:
@@ -13514,6 +14331,8 @@ class UpdateAccountsMetastore:
             )
         if self.delta_sharing_scope is not None:
             body["delta_sharing_scope"] = self.delta_sharing_scope
+        if self.delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = self.delta_sharing_secure_connect_enablement
         if self.external_access_enabled is not None:
             body["external_access_enabled"] = self.external_access_enabled
         if self.owner is not None:
@@ -13528,11 +14347,17 @@ class UpdateAccountsMetastore:
     def from_dict(cls, d: Dict[str, Any]) -> UpdateAccountsMetastore:
         """Deserializes the UpdateAccountsMetastore from a dictionary."""
         return cls(
+            clean_room_secure_connect_enablement=_enum(
+                d, "clean_room_secure_connect_enablement", CleanRoomSecureConnectEnablementEnum
+            ),
             delta_sharing_organization_name=d.get("delta_sharing_organization_name", None),
             delta_sharing_recipient_token_lifetime_in_seconds=_int64(
                 d, "delta_sharing_recipient_token_lifetime_in_seconds"
             ),
             delta_sharing_scope=_enum(d, "delta_sharing_scope", DeltaSharingScopeEnum),
+            delta_sharing_secure_connect_enablement=_enum(
+                d, "delta_sharing_secure_connect_enablement", DeltaSharingSecureConnectEnablementEnum
+            ),
             external_access_enabled=d.get("external_access_enabled", None),
             owner=d.get("owner", None),
             privilege_model_version=d.get("privilege_model_version", None),
@@ -13660,7 +14485,7 @@ class UpdateAssignmentResponse:
 @dataclass
 class UpdateCatalogWorkspaceBindingsResponse:
     workspaces: Optional[List[int]] = None
-    """A list of workspace IDs"""
+    """The IDs of the workspaces that are bound to the catalog."""
 
     def as_dict(self) -> dict:
         """Serializes the UpdateCatalogWorkspaceBindingsResponse into a dictionary suitable for use as a JSON request body."""
@@ -13685,14 +14510,14 @@ class UpdateCatalogWorkspaceBindingsResponse:
 @dataclass
 class UpdateMetastoreAssignment:
     workspace_id: int
-    """A workspace ID."""
+    """The ID of the workspace whose metastore assignment is being updated."""
 
     default_catalog_name: Optional[str] = None
     """The name of the default catalog in the metastore. This field is deprecated. Please use "Default
     Namespace API" to configure the default catalog for a Databricks workspace."""
 
     metastore_id: Optional[str] = None
-    """The unique ID of the metastore."""
+    """The unique ID of the metastore. Omit it to keep the current metastore."""
 
     def as_dict(self) -> dict:
         """Serializes the UpdateMetastoreAssignment into a dictionary suitable for use as a JSON request body."""
@@ -13861,6 +14686,70 @@ class UpdateWorkspaceBindingsResponse:
     def from_dict(cls, d: Dict[str, Any]) -> UpdateWorkspaceBindingsResponse:
         """Deserializes the UpdateWorkspaceBindingsResponse from a dictionary."""
         return cls(bindings=_repeated_dict(d, "bindings", WorkspaceBinding))
+
+
+@dataclass
+class UrlConfiguration:
+    """Access request URLs shared by every workspace in a metastore."""
+
+    dynamic_url: Optional[str] = None
+    """The URL template for access requests on catalogs and the securables inside them, such as
+    schemas, tables, volumes, functions, and registered models. Placeholders are replaced with
+    percent-encoded values from the requested securable: ``{catalog}`` with the catalog name
+    (``main``), ``{catalog.schema}`` with the catalog and schema names (``main.sales``),
+    ``{catalog.schema.object}`` with the full name (``main.sales.orders``), ``{securable_type}``
+    with the securable type (``TABLE``), and ``{securable_id}`` with the securable ID. Name
+    placeholders leave out levels the securable does not have, so ``{catalog.schema.object}`` is
+    ``main.sales`` for a schema. When the deepest name placeholder stops above the requested
+    securable, such as ``{catalog.schema}`` for a table, ``{securable_type}`` and ``{securable_id}``
+    describe that parent. If the filled-in URL is longer than 4,096 characters, the **redirect_url**
+    is used instead.
+    
+    Must start with ``http://`` or ``https://``, contain only printable ASCII characters without
+    spaces or backslashes, and be at most 2,048 characters. Braces are only allowed around a
+    placeholder."""
+
+    redirect_url: Optional[str] = None
+    """The URL for access requests on the metastore and on securables outside catalogs, such as
+    external locations, connections, and credentials. Also used for catalogs and the securables
+    inside them when **dynamic_url** is not set or cannot produce a valid URL. Must start with
+    ``http://`` or ``https://``, contain only printable ASCII characters without spaces or
+    backslashes, and be at most 2,048 characters."""
+
+    syntax_version: Optional[int] = None
+    """The version of the placeholder syntax used in **dynamic_url**. The only supported version is
+    ``1``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the UrlConfiguration into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.dynamic_url is not None:
+            body["dynamic_url"] = self.dynamic_url
+        if self.redirect_url is not None:
+            body["redirect_url"] = self.redirect_url
+        if self.syntax_version is not None:
+            body["syntax_version"] = self.syntax_version
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the UrlConfiguration into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.dynamic_url is not None:
+            body["dynamic_url"] = self.dynamic_url
+        if self.redirect_url is not None:
+            body["redirect_url"] = self.redirect_url
+        if self.syntax_version is not None:
+            body["syntax_version"] = self.syntax_version
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> UrlConfiguration:
+        """Deserializes the UrlConfiguration from a dictionary."""
+        return cls(
+            dynamic_url=d.get("dynamic_url", None),
+            redirect_url=d.get("redirect_url", None),
+            syntax_version=d.get("syntax_version", None),
+        )
 
 
 @dataclass
@@ -14172,11 +15061,15 @@ class VolumeType(Enum):
 
 @dataclass
 class WorkspaceBinding:
+    """A binding between a workspace and a securable. When the isolation mode of the securable is
+    ``ISOLATED``, only bound workspaces can access it."""
+
     workspace_id: int
-    """Required"""
+    """The ID of the workspace that the binding applies to."""
 
     binding_type: Optional[WorkspaceBindingBindingType] = None
-    """One of READ_WRITE/READ_ONLY. Default is READ_WRITE."""
+    """One of READ_WRITE/READ_ONLY. Default is READ_WRITE. Only catalogs support
+    ``BINDING_TYPE_READ_ONLY``; other securable types accept only ``BINDING_TYPE_READ_WRITE``."""
 
     def as_dict(self) -> dict:
         """Serializes the WorkspaceBinding into a dictionary suitable for use as a JSON request body."""
@@ -14805,14 +15698,16 @@ class AiGatewayAPI:
         ``USE_CATALOG`` on the parent catalog.
 
         :param skill: :class:`Skill`
-          The skill to create. ``comment`` is the only accepted client input and may be omitted. Do not set
-          ``name``; the server derives it from ``parent`` and ``skill_id``.
+          The skill to create. ``comment`` is the only accepted client input and may be omitted. CreateSkill
+          rejects ``owner``; use UpdateSkill with ``owner`` in the ``update_mask`` to transfer ownership. Do
+          not set ``name``; the server derives it from ``parent`` and ``skill_id``.
         :param parent: str
           Name of the parent schema. Format: ``schemas/{catalog}.{schema}``. Each ``{...}`` component is
           capped at 255 characters individually.
         :param skill_id: str
-          Name for the skill, e.g. "basic-math". The server normalizes this identifier to lowercase. It is
-          independent of the bundle name read from SKILL.md.
+          Name of the skill within the parent schema. The name must not contain periods, spaces, forward
+          slashes, percent signs, or control characters, and it is stored in lowercase. It is independent of
+          the bundle name read from SKILL.md.
 
         :returns: :class:`Skill`
         """
@@ -15323,10 +16218,8 @@ class AiGatewayAPI:
 
         :param parent: str
           Name of the parent schema. Format: ``schemas/{catalog}.{schema}``. Each ``{...}`` component is
-          capped at 255 characters individually.
-
-          Required: skill listing is schema-scoped, so ``parent`` must be set; an unset or empty ``parent`` is
-          rejected with INVALID_PARAMETER_VALUE.
+          capped at 255 characters individually. Required: skill listing is schema-scoped, so ``parent`` must
+          be set; an unset or empty ``parent`` is rejected with INVALID_PARAMETER_VALUE.
         :param page_size: int (optional)
           Maximum number of skills to return. Defaults to 200 when unset or 0; the maximum is 200. Use
           ``page_token`` to retrieve additional pages.
@@ -15438,10 +16331,11 @@ class AiGatewayAPI:
           (``model-provider-services/{catalog}.{schema}.{model_provider_service}``); only fields listed in
           ``update_mask`` are applied.
         :param update_mask: FieldMask
-          Fields to update. Use ``config`` to replace the entire configuration. The replacement must include
-          every required field; any optional field you omit is cleared. To preserve sibling fields, use one or
-          more granular paths: ``comment``; ``config.provider`` to replace the active provider-specific value
-          (for example, ``config.openai``; the mask path remains ``config.provider``);
+          Fields to update. Use ``config`` to replace the configuration's supported fields. The replacement
+          must include every required field. Omitted optional fields in the published schema are cleared,
+          except for the authentication binding behavior described below. To preserve sibling fields, use
+          granular paths: ``comment``; ``config.provider`` to replace the active provider-specific value (for
+          example, ``config.openai``; the mask path remains ``config.provider``);
           ``config.allow_all_targets``, ``config.targets``, ``config.forward_headers``,
           ``config.forward_query_parameters``, ``config.forward_unmanaged_paths``, ``config.rate_limits``,
           ``config.pricing.default_discount_basis_points``, or ``config.inference_table``. For a pricing
@@ -15449,7 +16343,9 @@ class AiGatewayAPI:
           ``pricing`` clears it. ``config.pricing`` is not a supported mask path. The provider type is
           immutable. A ``config`` or ``config.provider`` replacement that carries no authentication material
           preserves the existing authentication binding; input-only plaintext does not need to be read back
-          and re-sent.
+          and re-sent for metadata-only updates. When destination credential re-entry enforcement is enabled,
+          changing the destination while retaining an owned bearer Connection requires explicitly re-entering
+          the credential in the provider configuration. Re-entering the same credential is allowed.
         :param etag: str (optional)
           Optimistic concurrency token from the most recent read. When set, the update succeeds only if the
           resource has not changed. Leave unset for an unconditional update. For REST requests, URL-encode the
@@ -15500,11 +16396,12 @@ class AiGatewayAPI:
           (``model-services/{catalog}.{schema}.{model_service}``); only fields listed in ``update_mask`` are
           applied.
         :param update_mask: FieldMask
-          Fields to update. Use ``config`` to replace the entire configuration. The replacement must include
-          every required field; any optional field you omit is cleared. To preserve sibling fields, use one or
-          more granular paths: ``comment``, ``config.routing.destinations``,
-          ``config.routing.fallback.destinations``, ``config.rate_limits``, or ``config.inference_table``.
-          Intermediate paths such as ``config.routing`` and ``config.routing.fallback`` are not supported.
+          Fields to update. Use ``config`` to replace the configuration's supported fields. The replacement
+          must include every required field. Omitted optional fields in the published schema are cleared. To
+          preserve sibling fields, use one or more granular paths: ``comment``,
+          ``config.routing.destinations``, ``config.routing.fallback.destinations``, ``config.rate_limits``,
+          or ``config.inference_table``. Intermediate paths such as ``config.routing`` and
+          ``config.routing.fallback`` are not supported.
         :param etag: str (optional)
           Optimistic concurrency token from the most recent read. When set, the update succeeds only if the
           resource has not changed. Leave unset for an unconditional update. For REST requests, URL-encode the
@@ -15532,10 +16429,9 @@ class AiGatewayAPI:
         return ModelService.from_dict(res)
 
     def update_skill(self, name: str, skill: Skill, update_mask: FieldMask, *, etag: Optional[str] = None) -> Skill:
-        """Updates a skill. Only fields named in ``update_mask`` are changed; currently only ``comment`` is
-        supported. The resource name is immutable. Optionally supply an ``etag`` to make the update
-        conditional on the skill not having changed since it was read. Bundle files, grants, tags, and
-        ownership are unchanged.
+        """Updates a skill. Only fields named in ``update_mask`` are changed; currently ``comment`` is supported.
+        The resource name is immutable. Optionally supply an ``etag`` to make the update conditional on the
+        skill not having changed since it was read. Bundle files, grants, and tags are unchanged.
 
         To update the bundle, add, overwrite (``overwrite=true``), or delete files under
         ``/Skills/{catalog}/{schema}/{skill}/`` with the Files API, then call FinalizeSkill. Changing bundle
@@ -15547,14 +16443,14 @@ class AiGatewayAPI:
 
         :param name: str
           Resource name of the skill. Format: ``skills/{catalog}.{schema}.{skill}``. Each ``{...}`` component
-          is capped at 255 characters individually. Server-derived on Create from ``parent`` + ``skill_id``;
-          required and immutable on Update/Get/Delete.
+          is capped at 255 characters individually. The server derives the name on Create from ``parent`` and
+          ``skill_id``; it is required and immutable on Update, Get, and Delete.
         :param skill: :class:`Skill`
           The skill with the updated field values. ``name`` identifies the resource
           (``skills/{catalog}.{schema}.{skill}``); only fields listed in ``update_mask`` are applied.
         :param update_mask: FieldMask
-          Fields to update; validated against ``skill``. REQUIRED, matching the sibling Update RPCs.
-          ``comment`` is the only mutable field.
+          Comma-separated list of ``skill`` fields to update. ``comment`` is the only field that can be
+          updated.
         :param etag: str (optional)
           Optimistic concurrency token from the most recent read. When set, the update succeeds only if the
           resource has not changed. Leave unset for an unconditional update. For REST requests, URL-encode the
@@ -15590,8 +16486,9 @@ class ArtifactAllowlistsAPI:
         self._api = api_client
 
     def get(self, artifact_type: ArtifactType) -> ArtifactAllowlistInfo:
-        """Get the artifact allowlist of a certain artifact type. The caller must be a metastore admin or have
-        the **MANAGE ALLOWLIST** privilege on the metastore.
+        """Get the artifact allowlist of a certain artifact type. If no allowlist is set for the artifact type,
+        the response contains no artifact matchers. The caller must be a metastore admin or have the **MANAGE
+        ALLOWLIST** privilege on the metastore.
 
         :param artifact_type: :class:`ArtifactType`
           The artifact type of the allowlist.
@@ -15626,7 +16523,7 @@ class ArtifactAllowlistsAPI:
         :param artifact_type: :class:`ArtifactType`
           The artifact type of the allowlist.
         :param artifact_matchers: List[:class:`ArtifactMatcher`]
-          A list of allowed artifact match patterns.
+          A list of allowed artifact match patterns. The server caps the number of patterns in the list.
         :param created_at: int (optional)
           Time at which this artifact allowlist was set, in epoch milliseconds.
         :param created_by: str (optional)
@@ -16652,7 +17549,9 @@ class EntityTagAssignmentsAPI:
         <https://docs.databricks.com/aws/en/admin/tag-policies/manage-permissions>`__.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param tag_key: str
@@ -16679,7 +17578,9 @@ class EntityTagAssignmentsAPI:
         """Gets a tag assignment for an Unity Catalog entity by tag key.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param tag_key: str
@@ -16713,7 +17614,9 @@ class EntityTagAssignmentsAPI:
         which is the only indication that the end of results has been reached.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param max_results: int (optional)
@@ -16767,7 +17670,9 @@ class EntityTagAssignmentsAPI:
         <https://docs.databricks.com/aws/en/admin/tag-policies/manage-permissions>`__.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param tag_key: str
@@ -17703,9 +18608,11 @@ class GrantsAPI:
         absent, which is the only indication that the end of results has been reached.
 
         :param securable_type: str
-          Type of securable.
+          Type of the securable, such as ``catalog``, ``schema``, ``table`` or ``volume``. The value is
+          case-insensitive.
         :param full_name: str
-          Full name of securable.
+          Full name of the securable. Tables, views, volumes and functions use the three-level name
+          ``catalog.schema.object``; a metastore uses its metastore ID.
         :param max_results: int (optional)
           Specifies the maximum number of privileges to return (page length). Every PrivilegeAssignment
           present in a single page response is guaranteed to contain all the privileges granted on the
@@ -17961,13 +18868,16 @@ class GrantsAPI:
         """Updates the permissions for a securable.
 
         :param securable_type: str
-          Type of securable.
+          Type of the securable, such as ``catalog``, ``schema``, ``table`` or ``volume``. The value is
+          case-insensitive.
         :param full_name: str
-          Full name of securable.
+          Full name of the securable. Tables, views, volumes and functions use the three-level name
+          ``catalog.schema.object``; a metastore uses its metastore ID.
         :param changes: List[:class:`PermissionsChange`] (optional)
           Array of permissions change objects.
         :param omit_permissions_in_response: bool (optional)
-          Optional, default false. Specifies whether all the permissions should be returned in the response.
+          Whether to omit the privilege assignments from the response. When false, the response lists all
+          direct privilege assignments on the securable after the update.
 
         :returns: :class:`UpdatePermissionsResponse`
         """
@@ -18014,7 +18924,7 @@ class MetastoresAPI:
         admin.
 
         :param workspace_id: int
-          A workspace ID.
+          The ID of the workspace to assign the metastore to.
         :param metastore_id: str
           The unique ID of the metastore.
         :param default_catalog_name: str
@@ -18087,7 +18997,8 @@ class MetastoresAPI:
         return MetastoreInfo.from_dict(res)
 
     def current(self) -> MetastoreAssignment:
-        """Gets the metastore assignment for the workspace being accessed.
+        """Gets the metastore assignment for the workspace being accessed. The response contains the workspace ID
+        and the ID of the assigned metastore.
 
 
         :returns: :class:`MetastoreAssignment`
@@ -18221,12 +19132,13 @@ class MetastoresAPI:
         return GetMetastoreSummaryResponse.from_dict(res)
 
     def unassign(self, workspace_id: int, metastore_id: str):
-        """Deletes a metastore assignment. The caller must be an account administrator.
+        """Deletes a metastore assignment, which unassigns the workspace from its metastore. The metastore itself
+        is not deleted. The caller must be an account administrator.
 
         :param workspace_id: int
-          A workspace ID.
+          The ID of the workspace to unassign from its metastore.
         :param metastore_id: str
-          Query for the ID of the metastore to delete.
+          The ID of the metastore to unassign from the workspace.
 
 
         """
@@ -18276,9 +19188,11 @@ class MetastoresAPI:
         self,
         id: str,
         *,
+        clean_room_secure_connect_enablement: Optional[CleanRoomSecureConnectEnablementEnum] = None,
         delta_sharing_organization_name: Optional[str] = None,
         delta_sharing_recipient_token_lifetime_in_seconds: Optional[int] = None,
         delta_sharing_scope: Optional[DeltaSharingScopeEnum] = None,
+        delta_sharing_secure_connect_enablement: Optional[DeltaSharingSecureConnectEnablementEnum] = None,
         external_access_enabled: Optional[bool] = None,
         new_name: Optional[str] = None,
         owner: Optional[str] = None,
@@ -18290,6 +19204,12 @@ class MetastoresAPI:
 
         :param id: str
           Unique ID of the metastore.
+        :param clean_room_secure_connect_enablement: :class:`CleanRoomSecureConnectEnablementEnum` (optional)
+          Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new clean
+          rooms. A clean room recipient set to ``ENABLED`` uses SecureConnect regardless of this setting, but
+          setting it to ``DISABLED`` does not opt it out. Share-level settings can override it. Unset behaves
+          as ``DISABLED``. Returned unset for accounts where this setting is not supported. On those accounts,
+          requests that set ``ENABLED`` can be rejected; otherwise the setting is ignored.
         :param delta_sharing_organization_name: str (optional)
           The organization name of a Delta Sharing entity, to be used in Databricks-to-Databricks Delta
           Sharing as the official name.
@@ -18297,6 +19217,12 @@ class MetastoresAPI:
           The lifetime of delta sharing recipient token in seconds.
         :param delta_sharing_scope: :class:`DeltaSharingScopeEnum` (optional)
           The scope of Delta Sharing enabled for the metastore.
+        :param delta_sharing_secure_connect_enablement: :class:`DeltaSharingSecureConnectEnablementEnum` (optional)
+          The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+          recipients, created on the metastore. Changing it does not affect existing recipients. Unset behaves
+          as ``PER_RECIPIENT_ENABLEMENT``. Returned unset for accounts where this setting is not supported. On
+          those accounts, requests that set ``NEW_RECIPIENTS_ENABLED`` can be rejected; otherwise the setting
+          is ignored.
         :param external_access_enabled: bool (optional)
           Whether to allow non-DBR clients to directly access entities under the metastore.
         :param new_name: str (optional)
@@ -18312,6 +19238,8 @@ class MetastoresAPI:
         """
 
         body = {}
+        if clean_room_secure_connect_enablement is not None:
+            body["clean_room_secure_connect_enablement"] = clean_room_secure_connect_enablement.value
         if delta_sharing_organization_name is not None:
             body["delta_sharing_organization_name"] = delta_sharing_organization_name
         if delta_sharing_recipient_token_lifetime_in_seconds is not None:
@@ -18320,6 +19248,8 @@ class MetastoresAPI:
             )
         if delta_sharing_scope is not None:
             body["delta_sharing_scope"] = delta_sharing_scope.value
+        if delta_sharing_secure_connect_enablement is not None:
+            body["delta_sharing_secure_connect_enablement"] = delta_sharing_secure_connect_enablement.value
         if external_access_enabled is not None:
             body["external_access_enabled"] = external_access_enabled
         if new_name is not None:
@@ -18347,16 +19277,16 @@ class MetastoresAPI:
     ):
         """Updates a metastore assignment. This operation can be used to update **metastore_id** or
         **default_catalog_name** for a specified Workspace, if the Workspace is already assigned a metastore.
-        The caller must be an account admin to update **metastore_id**; otherwise, the caller can be a
-        Workspace admin.
+        Fields that you omit keep their current values. The caller must be an account admin to update
+        **metastore_id**; otherwise, the caller can be a Workspace admin.
 
         :param workspace_id: int
-          A workspace ID.
+          The ID of the workspace whose metastore assignment is being updated.
         :param default_catalog_name: str (optional)
           The name of the default catalog in the metastore. This field is deprecated. Please use "Default
           Namespace API" to configure the default catalog for a Databricks workspace.
         :param metastore_id: str (optional)
-          The unique ID of the metastore.
+          The unique ID of the metastore. Omit it to keep the current metastore.
 
 
         """
@@ -18398,7 +19328,8 @@ class ModelVersionsAPI:
         **USE_SCHEMA** privilege on the parent schema.
 
         :param full_name: str
-          The three-level (fully qualified) name of the model version
+          The three-level (fully qualified) name of the parent registered model, in the form
+          ``catalog_name.schema_name.model_name``.
         :param version: int
           The integer version number of the model version
 
@@ -18428,7 +19359,8 @@ class ModelVersionsAPI:
         privilege on the parent catalog and the **USE_SCHEMA** privilege on the parent schema.
 
         :param full_name: str
-          The three-level (fully qualified) name of the model version
+          The three-level (fully qualified) name of the parent registered model, in the form
+          ``catalog_name.schema_name.model_name``.
         :param version: int
           The integer version number of the model version
         :param include_aliases: bool (optional)
@@ -18593,7 +19525,8 @@ class ModelVersionsAPI:
         Currently only the comment of the model version can be updated.
 
         :param full_name: str
-          The three-level (fully qualified) name of the model version
+          The three-level (fully qualified) name of the parent registered model, in the form
+          ``catalog_name.schema_name.model_name``.
         :param version: int
           The integer version number of the model version
         :param aliases: List[:class:`RegisteredModelAlias`] (optional)
@@ -18603,6 +19536,7 @@ class ModelVersionsAPI:
         :param comment: str (optional)
           The comment attached to the model version
         :param created_at: int (optional)
+          Time at which the model version was created, in epoch milliseconds.
         :param created_by: str (optional)
           The identifier of the user who created the model version
         :param id: str (optional)
@@ -18630,6 +19564,7 @@ class ModelVersionsAPI:
         :param storage_location: str (optional)
           The storage location on the cloud under which model version data files are stored
         :param updated_at: int (optional)
+          Time at which the model version was last updated, in epoch milliseconds.
         :param updated_by: str (optional)
           The identifier of the user who updated the model version last time
 
@@ -18965,14 +19900,16 @@ class PoliciesAPI:
         :param name: str
           Required. The name of the policy to update.
         :param policy_info: :class:`PolicyInfo`
-          Optional fields to update. This is the request body for updating a policy. Use ``update_mask`` field
-          to specify which fields in the request is to be updated.
+          Optional fields to update. This is the request body for updating a policy. Use the ``update_mask``
+          field to specify which fields in the request are updated.
 
-          - If ``update_mask`` is empty or "*", all specified fields will be updated.
-          - If ``update_mask`` is specified, only the fields specified in the ``update_mask`` will be updated.
-            If a field is specified in ``update_mask`` and not set in the request, the field will be cleared.
-            Users can use the update mask to explicitly unset optional fields such as ``exception_principals``
-            and ``when_condition``.
+          - If ``update_mask`` is unset, only the fields set in the request are updated.
+          - If ``update_mask`` is empty, none of the request is applied.
+          - If ``update_mask`` is "*", the request must set ``for_securable_type``, ``policy_type`` and
+            ``to_principals``. Fields the request leaves out keep their stored values.
+          - If ``update_mask`` lists fields, only those fields are updated. A listed ``comment``,
+            ``except_principals``, ``when_condition`` or ``match_columns`` that the request leaves out is
+            cleared.
         :param update_mask: str (optional)
           Optional. The update mask field for specifying user intentions on which fields to update in the
           request.
@@ -19669,7 +20606,8 @@ class RegisteredModelsAPI:
         :param full_name: str
           The three-level (fully qualified) name of the registered model
         :param alias: str
-          The name of the alias
+          The name of the alias, at most 255 characters. Names in the form v followed by a number are
+          reserved.
 
 
         """
@@ -19806,7 +20744,8 @@ class RegisteredModelsAPI:
             query["page_token"] = json["next_page_token"]
 
     def set_alias(self, full_name: str, alias: str, version_num: int) -> RegisteredModelAlias:
-        """Set an alias on the specified registered model.
+        """Set an alias on the specified registered model. If the alias already exists, it is moved to the given
+        model version, which must have the READY status.
 
         The caller must be a metastore admin or an owner of the registered model. For the latter case, the
         caller must also be the owner or have the **USE_CATALOG** privilege on the parent catalog and the
@@ -19815,9 +20754,10 @@ class RegisteredModelsAPI:
         :param full_name: str
           The three-level (fully qualified) name of the registered model
         :param alias: str
-          The name of the alias
+          The name of the alias, at most 255 characters. Names in the form v followed by a number are
+          reserved.
         :param version_num: int
-          The version number of the model version to which the alias points
+          The version number of the model version that the alias points to. It must be at least 1.
 
         :returns: :class:`RegisteredModelAlias`
         """
@@ -19948,7 +20888,7 @@ class ResourceQuotasAPI:
     can be created. Quotas are expressed in terms of a resource type and a parent (for example, tables per
     metastore or schemas per catalog). The resource quota APIs enable you to monitor your current usage and
     limits. For more information on resource quotas see the `Unity Catalog documentation
-    <https://docs.databricks.com/en/data-governance/unity-catalog/index.html#resource-quotas>`__."""
+    <https://docs.databricks.com/aws/en/resources/manage-resource-quotas>`__."""
 
     def __init__(self, api_client):
         self._api = api_client
@@ -19959,11 +20899,12 @@ class ResourceQuotasAPI:
         asynchronously. The updated count might not be returned in the first call.
 
         :param parent_securable_type: str
-          Securable type of the quota parent.
+          Securable type of the quota parent, in lowercase, such as schema or metastore.
         :param parent_full_name: str
           Full name of the parent resource. Provide the metastore ID if the parent is a metastore.
         :param quota_name: str
-          Name of the quota. Follows the pattern of the quota type, with "-quota" added as a suffix.
+          Name of the quota: the lowercase securable type followed by "-quota", such as table-quota or
+          schema-quota.
 
         :returns: :class:`GetQuotaResponse`
         """
@@ -19994,7 +20935,8 @@ class ResourceQuotasAPI:
         which is the only indication that the end of results has been reached.
 
         :param max_results: int (optional)
-          The number of quotas to return.
+          The maximum number of quotas to return in one page. Defaults to 100 when not set, and the server
+          caps the page size at 500.
         :param page_token: str (optional)
           Opaque token for the next page of results.
 
@@ -20112,6 +21054,12 @@ class RfaAPI:
         The supported securable types are: "metastore", "catalog", "schema", "table", "external_location",
         "connection", "credential", "function", "registered_model", and "volume".
 
+        On a metastore that has a **url_configuration**, its URLs are shared by every workspace, while emails
+        and webhooks are still saved per workspace. There, a URL destination replaces the configuration's
+        **redirect_url** and clears its **dynamic_url**, so requests that used the **dynamic_url** go to the
+        new URL. An update that has no URL destination and does not set **url_configuration** clears both
+        URLs, in every workspace.
+
         :param access_request_destinations: :class:`AccessRequestDestinations`
           The access request destinations to assign to the securable. For each destination, a
           **destination_id** and **destination_type** must be defined.
@@ -20156,6 +21104,7 @@ class SchemasAPI:
         comment: Optional[str] = None,
         custom_max_retention_hours: Optional[int] = None,
         properties: Optional[Dict[str, str]] = None,
+        secret_storage: Optional[SchemaInfoSchemaSecretStorage] = None,
         storage_root: Optional[str] = None,
     ) -> SchemaInfo:
         """Creates a new schema for catalog in the Metastore. The caller must be a metastore admin, or have the
@@ -20173,6 +21122,20 @@ class SchemasAPI:
           do not set their own value inherit the parent catalog's value.
         :param properties: Dict[str,str] (optional)
           A map of key-value properties attached to the securable.
+        :param secret_storage: :class:`SchemaInfoSchemaSecretStorage` (optional)
+          Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+          defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create. A full
+          GetSchema returns the external binding or a recorded explicit MANAGED selection. It omits an
+          implicit managed default.
+
+          On update, omitting this field preserves the binding. An empty object or STORAGE_TYPE_UNSPECIFIED
+          without a connection name resets storage to the managed default. To request managed storage
+          explicitly, set storage_type to STORAGE_TYPE_MANAGED. Switching from managed to external checks that
+          the schema's secret store is empty. After switching between external connections, earlier imports
+          can remain visible until reconciliation. Switching to managed hides imported Unity Catalog entries.
+          Reads can remove those entries, and remaining entries can prevent switching back. Reimport creates
+          new entries with new IDs, so direct grants must be reapplied. Values remain in the external secret
+          manager.
         :param storage_root: str (optional)
           Managed tables and volumes in the schema are stored under this storage root URL. The path must be
           inside an external location on which the caller has the CREATE MANAGED STORAGE privilege. If
@@ -20194,6 +21157,8 @@ class SchemasAPI:
             body["name"] = name
         if properties is not None:
             body["properties"] = properties
+        if secret_storage is not None:
+            body["secret_storage"] = secret_storage.as_dict()
         if storage_root is not None:
             body["storage_root"] = storage_root
         headers = {
@@ -20336,6 +21301,7 @@ class SchemasAPI:
         new_name: Optional[str] = None,
         owner: Optional[str] = None,
         properties: Optional[Dict[str, str]] = None,
+        secret_storage: Optional[SchemaInfoSchemaSecretStorage] = None,
     ) -> SchemaInfo:
         """Updates a schema for a catalog. The caller must be the owner of the schema or a metastore admin. If
         the caller is a metastore admin, only the **owner** field can be changed in the update. If the
@@ -20361,6 +21327,20 @@ class SchemasAPI:
           only through the update method.
         :param properties: Dict[str,str] (optional)
           A map of key-value properties attached to the securable.
+        :param secret_storage: :class:`SchemaInfoSchemaSecretStorage` (optional)
+          Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+          defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create. A full
+          GetSchema returns the external binding or a recorded explicit MANAGED selection. It omits an
+          implicit managed default.
+
+          On update, omitting this field preserves the binding. An empty object or STORAGE_TYPE_UNSPECIFIED
+          without a connection name resets storage to the managed default. To request managed storage
+          explicitly, set storage_type to STORAGE_TYPE_MANAGED. Switching from managed to external checks that
+          the schema's secret store is empty. After switching between external connections, earlier imports
+          can remain visible until reconciliation. Switching to managed hides imported Unity Catalog entries.
+          Reads can remove those entries, and remaining entries can prevent switching back. Reimport creates
+          new entries with new IDs, so direct grants must be reapplied. Values remain in the external secret
+          manager.
 
         :returns: :class:`SchemaInfo`
         """
@@ -20378,6 +21358,8 @@ class SchemasAPI:
             body["owner"] = owner
         if properties is not None:
             body["properties"] = properties
+        if secret_storage is not None:
+            body["secret_storage"] = secret_storage.as_dict()
         headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
@@ -20456,11 +21438,14 @@ class SecretsUcAPI:
     def get_secret(self, full_name: str, *, include_value: Optional[bool] = None) -> Secret:
         """Gets a secret by its three-level (fully qualified) name.
 
-        You must be a metastore admin, the owner of the secret, or have the **MANAGE** privilege on the
-        secret.
+        You must be a metastore admin or the owner of the secret, or have the **MANAGE** privilege on the
+        secret (together with **USE CATALOG** on its catalog and **USE SCHEMA** on its schema), on its schema
+        (together with **USE CATALOG** on its catalog), or on its catalog. Alternatively, you can have the
+        **READ_SECRET**, **WRITE_SECRET**, or **REFERENCE_SECRET** privilege on the secret, its schema, or its
+        catalog, together with **USE CATALOG** on its catalog and **USE SCHEMA** on its schema.
 
-        The secret value isn't returned by default. To retrieve it, you must also have the **READ_SECRET**
-        privilege and set **include_value** to true in the request.
+        The secret value isn't returned by default. To retrieve it, set **include_value** to true in the
+        request; this requires ownership of the secret or the **READ_SECRET** privilege.
 
         :param full_name: str
           The three-level (fully qualified) name of the secret (for example,
@@ -20494,14 +21479,16 @@ class SecretsUcAPI:
         page_token: Optional[str] = None,
         schema_name: Optional[str] = None,
     ) -> Iterator[Secret]:
-        """Lists secrets in Unity Catalog.
+        """Lists the secrets in a schema.
 
-        You must be a metastore admin, the owner of the secret, or have the **MANAGE** privilege on the
-        secret.
+        With **USE CATALOG** on the catalog and **USE SCHEMA** on the schema, the response contains the
+        secrets that you own or hold a privilege on. Metastore admins, principals with the **MANAGE**
+        privilege on the catalog, and principals with the **MANAGE** privilege on the schema together with
+        **USE CATALOG** on the catalog see every secret in the schema.
 
-        Both **catalog_name** and **schema_name** must be specified together to filter secrets within a
-        specific schema. Results are paginated; use the **page_token** field from the response to retrieve
-        subsequent pages.
+        Secrets are listed within a single schema, so both **catalog_name** and **schema_name** must be
+        specified. Results are paginated; pass the **next_page_token** value from the response as
+        **page_token** to retrieve the next page.
 
         :param catalog_name: str (optional)
           The name of the catalog under which to list secrets. Both **catalog_name** and **schema_name** must
@@ -20514,8 +21501,8 @@ class SecretsUcAPI:
           - If set to 0, the page length is set to 1000.
           - If set to a value less than 0, an invalid parameter error is returned.
         :param page_token: str (optional)
-          Opaque pagination token to go to the next page based on previous query. The maximum page length is
-          determined by a server configured value.
+          Opaque pagination token for the next page of results. Set it to the **next_page_token** value from
+          the previous response.
         :param schema_name: str (optional)
           The name of the schema under which to list secrets. Both **catalog_name** and **schema_name** must
           be specified together.
@@ -20552,11 +21539,16 @@ class SecretsUcAPI:
     def update_secret(self, full_name: str, secret: Secret, update_mask: FieldMask) -> Secret:
         """Updates an existing secret in Unity Catalog.
 
-        You must be the owner of the secret or a metastore admin. If you are a metastore admin, only the
-        **owner** field can be changed.
+        To change **value**, you must be the owner of the secret, or have the **WRITE_SECRET** privilege on it
+        together with **USE CATALOG** on its catalog and **USE SCHEMA** on its schema. To change **comment**
+        or **expire_time**, you must be the owner or have the **MANAGE** privilege on the secret (together
+        with **USE CATALOG** on its catalog and **USE SCHEMA** on its schema), on its schema (together with
+        **USE CATALOG** on its catalog), or on its catalog. To change **owner**, you must be the owner, a
+        metastore admin, or have the **MANAGE** privilege on the secret (together with **USE CATALOG** on its
+        catalog and **USE SCHEMA** on its schema), on its schema (together with **USE CATALOG** on its
+        catalog), or on its catalog. A metastore admin can change only the **owner** field.
 
-        Use the **update_mask** field to specify which fields to update. Supported updatable fields include
-        **value**, **comment**, **owner**, and **expire_time**.
+        Use the **update_mask** field to specify which fields to update.
 
         :param full_name: str
           The three-level (fully qualified) name of the secret (for example,
@@ -20568,9 +21560,9 @@ class SecretsUcAPI:
           The field mask specifying which fields of the secret to update.
 
           - If **update_mask** is **"*"**, all fields specified in **secret** are updated.
-          - If **update_mask** specifies one or more fields, only those fields are updated. Each specified
-            field must be set in **secret**. Supported fields: **value**, **comment**, **owner**,
-            **expire_time**. To change the secret name, delete and recreate the secret.
+          - To update individual fields, list them in **update_mask** and supply their values in **secret**.
+            Supported fields: **value**, **comment**, **owner**, **expire_time**. To change the secret name,
+            delete and recreate the secret.
 
         :returns: :class:`Secret`
         """
@@ -21099,6 +22091,9 @@ class TableConstraintsAPI:
     def create(self, full_name_arg: str, constraint: TableConstraint) -> TableConstraint:
         """Creates a new table constraint.
 
+        A foreign key can only be created after the key that it references exists on the parent table.
+        Constraints cannot be declared on views.
+
         For the table constraint creation to succeed, the user must satisfy both of these conditions:
 
         - the user must have the **USE_CATALOG** privilege on the table's parent catalog, the **USE_SCHEMA**
@@ -21108,8 +22103,9 @@ class TableConstraintsAPI:
           parent table's schema, and be the owner of the referenced parent table.
 
         :param full_name_arg: str
-          The full name of the table referenced by the constraint.
+          The full name of the table to declare the constraint on, in the form ``catalog.schema.table``.
         :param constraint: :class:`TableConstraint`
+          The constraint to create. Set either ``primary_key_constraint`` or ``foreign_key_constraint``.
 
         :returns: :class:`TableConstraint`
         """
@@ -21143,7 +22139,7 @@ class TableConstraintsAPI:
           the table's schema, and be the owner of the table.
 
         :param full_name: str
-          Full name of the table referenced by the constraint.
+          The full name of the table that the constraint is declared on, in the form ``catalog.schema.table``.
         :param constraint_name: str
           The name of the constraint to delete.
         :param cascade: bool
@@ -21216,9 +22212,10 @@ class TablesAPI:
         :param name: str
           Name of table, relative to parent schema.
         :param catalog_name: str
-          Name of parent catalog.
+          Name of parent catalog. Required for creation using catalog and schema names.
         :param schema_name: str
-          Name of parent schema relative to its parent catalog.
+          Name of parent schema relative to its parent catalog. Required for creation using catalog and schema
+          names.
         :param table_type: :class:`TableType`
           The type of the table. MANAGED tables store their data in storage that Unity Catalog manages,
           EXTERNAL tables store it in a registered external location, FOREIGN tables mirror objects of an
@@ -22132,9 +23129,9 @@ class WorkspaceBindingsAPI:
         :param name: str
           The name of the catalog.
         :param assign_workspaces: List[int] (optional)
-          A list of workspace IDs.
+          The IDs of the workspaces to bind to the catalog.
         :param unassign_workspaces: List[int] (optional)
-          A list of workspace IDs.
+          The IDs of the workspaces to unbind from the catalog.
 
         :returns: :class:`UpdateCatalogWorkspaceBindingsResponse`
         """

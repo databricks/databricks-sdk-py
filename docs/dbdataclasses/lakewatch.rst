@@ -47,7 +47,53 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: ContentLibraryRule
+   :members:
+   :undoc-members:
+
+.. py:class:: ContentLibraryRuleRuleType
+
+   Describes how a Content Library rule runs.
+
+   .. py:attribute:: SCHEDULED
+      :value: "SCHEDULED"
+
+   .. py:attribute:: STREAMING
+      :value: "STREAMING"
+
+.. autoclass:: ContentLibraryRuleTemplate
+   :members:
+   :undoc-members:
+
+.. autoclass:: ContentLibraryTableParameter
+   :members:
+   :undoc-members:
+
 .. autoclass:: ContentPackReference
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelope
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelopeInputFormat
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelopeInputFormatCsv
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelopeInputFormatJsonObject
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelopeInputFormatJsonString
+   :members:
+   :undoc-members:
+
+.. autoclass:: CriblEnvelopeInputFormatXml
    :members:
    :undoc-members:
 
@@ -69,6 +115,22 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: DatasourceEffectiveHealthChecks
+   :members:
+   :undoc-members:
+
+.. autoclass:: DatasourceEffectiveNoDataCheck
+   :members:
+   :undoc-members:
+
+.. autoclass:: DatasourceHealth
+   :members:
+   :undoc-members:
+
+.. autoclass:: DatasourceHealthNoDataCheck
+   :members:
+   :undoc-members:
+
 .. autoclass:: DatasourceStatus
    :members:
    :undoc-members:
@@ -83,7 +145,15 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: DATASOURCE_VIEW_FULL
       :value: "DATASOURCE_VIEW_FULL"
 
+.. autoclass:: EffectiveEventRecoveryQueue
+   :members:
+   :undoc-members:
+
 .. autoclass:: Envelope
+   :members:
+   :undoc-members:
+
+.. autoclass:: EventRecoveryQueue
    :members:
    :undoc-members:
 
@@ -92,6 +162,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: ExportConfig
+   :members:
+   :undoc-members:
+
+.. autoclass:: FileArrivalSchedule
    :members:
    :undoc-members:
 
@@ -108,6 +182,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: ListBuiltinParsersResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: ListContentLibraryRulesResponse
    :members:
    :undoc-members:
 
@@ -245,6 +323,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: RuleInputStreaming
+   :members:
+   :undoc-members:
+
 .. autoclass:: RuleMitreMapping
    :members:
    :undoc-members:
@@ -279,7 +361,11 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
-.. autoclass:: SlackExportConfig
+.. autoclass:: StreamingPredicate
+   :members:
+   :undoc-members:
+
+.. autoclass:: StreamingSource
    :members:
    :undoc-members:
 

@@ -1,3 +1,9 @@
+# ruff: noqa: E402
+
+# Other libraries can install packages under `databricks.sdk.oauth`, possibly
+# into another sys.path entry, so search them all.
+__path__ = __import__("pkgutil").extend_path(__path__, __name__)
+
 import base64
 import functools
 import hashlib
@@ -10,17 +16,17 @@ import urllib.parse
 import webbrowser
 from abc import abstractmethod
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Collection, Dict, List, Optional
 
 import requests
 import requests.auth
 
-from ._base_client import _BaseClient, _fix_host_if_needed
-from .environments import Cloud
+from .._base_client import _BaseClient, _fix_host_if_needed
+from ..environments import Cloud
 
 # Error code for PKCE flow in Azure Active Directory, that gets additional retry.
 # See https://stackoverflow.com/a/75466778/277035 for more info
@@ -29,6 +35,12 @@ NO_ORIGIN_FOR_SPA_CLIENT_ERROR = "AADSTS9002327"
 URL_ENCODED_CONTENT_TYPE = "application/x-www-form-urlencoded"
 JWT_BEARER_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 OIDC_TOKEN_PATH = "/oidc/v1/token"
+
+# An auth server can be slower than a short Config.http_timeout_seconds allows, so token requests never time out sooner.
+_MIN_TOKEN_REQUEST_TIMEOUT_SECONDS = 60
+# Azure Databricks rejects tokens that expire in 30 seconds or less,
+# so tokens are refreshed this long before they expire.
+_TOKEN_EXPIRY_MARGIN = timedelta(seconds=40)
 
 logger = logging.getLogger(__name__)
 
@@ -111,9 +123,7 @@ class Token:
     def expired(self):
         if not self.expiry:
             return False
-        # Azure Databricks rejects tokens that expire in 30 seconds or less,
-        # so we refresh the token 40 seconds before it expires.
-        potentially_expired = self.expiry - timedelta(seconds=40)
+        potentially_expired = self.expiry - _TOKEN_EXPIRY_MARGIN
         now = datetime.now(tz=potentially_expired.tzinfo)
         is_expired = potentially_expired < now
         return is_expired
@@ -186,6 +196,63 @@ class TokenSource:
         pass
 
 
+def _token_request_timeout(http_timeout_seconds: Optional[float]) -> float:
+    return max(http_timeout_seconds or 0, _MIN_TOKEN_REQUEST_TIMEOUT_SECONDS)
+
+
+class _TokenRequestError(ValueError):
+    """A token endpoint answered with an error status.
+
+    Subclasses ValueError so existing `except ValueError` handlers keep working.
+    """
+
+    def __init__(self, message, status_code: int, retry_after: Optional[str] = None, error: Optional[str] = None):
+        super().__init__(message)
+        self.status_code = status_code
+        # The raw Retry-After header, so that each caller decides whether and how long to honor it.
+        self.retry_after = retry_after
+        # The OAuth error code from the response body, such as invalid_client. Callers branch on it, not on the message.
+        self.error = error
+
+    def __reduce__(self):
+        # The default rebuilds the error from args, which hold only the message, so copy and pickle would fail.
+        return type(self), (self.args[0], self.status_code, self.retry_after, self.error), self.__dict__
+
+
+def _token_error_message(resp: requests.Response):
+    if resp.headers["Content-Type"].startswith("application/json"):
+        err = resp.json()
+        code = err.get("errorCode", err.get("error", "unknown"))
+        summary = err.get("errorSummary", err.get("error_description", "unknown"))
+        summary = summary.replace("\r\n", " ")
+        return f"{code}: {summary}"
+    return resp.content
+
+
+def _oauth_error_code(resp: requests.Response) -> Optional[str]:
+    # RFC 6749 section 5.2 puts the machine-readable code in "error". Other fields are display text only.
+    try:
+        body = resp.json()
+    except (ValueError, RecursionError):
+        # A deeply nested body exhausts the JSON parser's recursion limit. It has no usable code, and the status must
+        # still reach the caller's retry decision.
+        return None
+    code = body.get("error") if isinstance(body, dict) else None
+    return code if isinstance(code, str) else None
+
+
+def _token_request_error(resp: requests.Response, tolerate_malformed_body: bool) -> _TokenRequestError:
+    try:
+        message = _token_error_message(resp)
+    except (KeyError, AttributeError, ValueError, RecursionError):
+        if not tolerate_malformed_body:
+            raise
+        # A proxy may send its own error page, with no Content-Type or labeled as JSON. The status, not the body,
+        # decides whether a caller retries.
+        message = resp.content
+    return _TokenRequestError(message, resp.status_code, resp.headers.get("Retry-After"), _oauth_error_code(resp))
+
+
 def retrieve_token(
     client_id,
     client_secret,
@@ -194,6 +261,9 @@ def retrieve_token(
     use_params=False,
     use_header=False,
     headers=None,
+    timeout: Optional[float] = None,
+    *,
+    _retryable_status_codes: Collection[int] = (),
 ) -> Token:
     logger.debug(f"Retrieving token for {client_id}")
     if use_params:
@@ -206,15 +276,12 @@ def retrieve_token(
         auth = requests.auth.HTTPBasicAuth(client_id, client_secret)
     else:
         auth = IgnoreNetrcAuth()
-    resp = requests.post(token_url, params, auth=auth, headers=headers)
+    resp = requests.post(
+        token_url, params, auth=auth, headers=headers, timeout=timeout or _MIN_TOKEN_REQUEST_TIMEOUT_SECONDS
+    )
     if not resp.ok:
-        if resp.headers["Content-Type"].startswith("application/json"):
-            err = resp.json()
-            code = err.get("errorCode", err.get("error", "unknown"))
-            summary = err.get("errorSummary", err.get("error_description", "unknown"))
-            summary = summary.replace("\r\n", " ")
-            raise ValueError(f"{code}: {summary}")
-        raise ValueError(resp.content)
+        # A caller that retries these statuses needs the status even when the error body cannot be parsed.
+        raise _token_request_error(resp, tolerate_malformed_body=resp.status_code in _retryable_status_codes)
     try:
         j = resp.json()
         expires_in = int(j["expires_in"])
@@ -787,8 +854,8 @@ class OAuthClient:
         scopes: List[str] = None,
         client_secret: str = None,
     ) -> "OAuthClient":
-        from .core import Config
-        from .credentials_provider import credentials_strategy
+        from ..core import Config
+        from ..credentials_provider import credentials_strategy
 
         @credentials_strategy("noop", [])
         def noop_credentials(_: any):
@@ -855,11 +922,48 @@ class ClientCredentials(Refreshable):
     use_header: bool = False
     disable_async: bool = True
     authorization_details: str = None
+    http_timeout_seconds: Optional[float] = None
+    # Returns the secret that the source it was loaded from holds now, or None. When the token endpoint rejects the
+    # secret with invalid_client, refresh() uses it to try once more. Not set for secrets passed in code.
+    _client_secret_reader: Optional[Callable[[], Optional[str]]] = field(default=None, repr=False, compare=False)
 
     def __post_init__(self):
         super().__init__(disable_async=self.disable_async)
+        # Guards client_secret. refresh() can run on the async refresh thread and on the caller's thread at once.
+        self._client_secret_lock = threading.Lock()
 
     def refresh(self) -> Token:
+        with self._client_secret_lock:
+            sent_secret = self.client_secret
+        try:
+            return self._request_token(sent_secret)
+        except _TokenRequestError as e:
+            if e.status_code not in (400, 401) or e.error != "invalid_client":
+                raise
+            retry_secret = self._secret_to_retry_with(sent_secret)
+            if retry_secret is None:
+                raise
+            logger.debug("Token endpoint rejected the client secret; retrying once with a newer secret")
+            token = self._request_token(retry_secret)
+            self._replace_client_secret(sent_secret, retry_secret)
+            return token
+
+    def _secret_to_retry_with(self, sent_secret: Optional[str]) -> Optional[str]:
+        # An overlapping refresh may already have installed a working secret. That one wins over the source, which
+        # can still hold the rejected value or be unavailable.
+        with self._client_secret_lock:
+            cached_secret = self.client_secret
+        if cached_secret and cached_secret != sent_secret:
+            return cached_secret
+        if self._client_secret_reader is None:
+            return None
+        current_secret = self._client_secret_reader()
+        if not current_secret or current_secret == sent_secret:
+            return None
+        return current_secret
+
+    def _request_token(self, client_secret: Optional[str]) -> Token:
+        # Built per request: retrieve_token adds the credentials to params when use_params is set.
         params = {"grant_type": "client_credentials"}
         if self.scopes:
             params["scope"] = self.scopes
@@ -870,12 +974,19 @@ class ClientCredentials(Refreshable):
                 params[k] = v
         return retrieve_token(
             self.client_id,
-            self.client_secret,
+            client_secret,
             self.token_url,
             params,
             use_params=self.use_params,
             use_header=self.use_header,
+            timeout=_token_request_timeout(self.http_timeout_seconds),
         )
+
+    def _replace_client_secret(self, rejected_secret: str, new_secret: str) -> None:
+        # Compare-and-set: a refresh that started earlier must not roll back a secret that a newer refresh installed.
+        with self._client_secret_lock:
+            if self.client_secret == rejected_secret:
+                self.client_secret = new_secret
 
 
 @dataclass
@@ -894,6 +1005,7 @@ class PATOAuthTokenExchange(Refreshable):
         authorization_details: Optional JSON string containing authorization details as defined in
             AuthorizationDetail class above.
         disable_async: Whether to disable asynchronous token refresh. Defaults to True.
+        http_timeout_seconds: Optional timeout of the token request. It is never less than 60 seconds.
     """
 
     get_original_token: Callable[[], Optional[str]]
@@ -902,6 +1014,7 @@ class PATOAuthTokenExchange(Refreshable):
     authorization_details: str = None
     group_id: str = None
     disable_async: bool = True
+    http_timeout_seconds: Optional[float] = None
 
     def __post_init__(self):
         super().__init__(disable_async=self.disable_async)
@@ -920,7 +1033,7 @@ class PATOAuthTokenExchange(Refreshable):
         if self.group_id:
             params["assume_group"] = self.group_id
 
-        resp = requests.post(token_exchange_url, params)
+        resp = requests.post(token_exchange_url, params, timeout=_token_request_timeout(self.http_timeout_seconds))
         if not resp.ok:
             if resp.headers["Content-Type"].startswith("application/json"):
                 err = resp.json()

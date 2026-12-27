@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Optional
 
+from google.protobuf.timestamp_pb2 import Timestamp
 
 import logging
 
@@ -17,6 +18,7 @@ from databricks.sdk.service._internal import (
     _int64,
     _repeated_dict,
     _repeated_enum,
+    _timestamp,
 )
 
 
@@ -29,10 +31,84 @@ _LOG = logging.getLogger("databricks.sdk")
 # all definitions in this file are in alphabetical order
 
 
+@dataclass
+class AssetGlobalDistributionStatus:
+    """Global distribution freshness of one shared asset in one region."""
+
+    data_object_type: Optional[SharedDataObjectDataObjectType] = None
+    """Type of the shared asset, for example "TABLE" or "VIEW"."""
+
+    last_replicated_time: Optional[Timestamp] = None
+    """Completion time of the last successful copy to the region; unset if the asset has never been
+    fully copied there. For a view, the oldest last_replicated_time among its base tables, and unset
+    if any base table has never been copied or the view reads no tables. The view's base tables are
+    copied independently, so this is a lower bound rather than a consistent snapshot."""
+
+    replica_table_version: Optional[int] = None
+    """Delta version of the table copy in the region after the last successful copy. Set only for
+    tables; unset for views and other assets without a Delta version."""
+
+    shared_as: Optional[str] = None
+    """The name the asset is shared as within the share, for example "schema.table"."""
+
+    state: Optional[AssetGlobalDistributionStatusState] = None
+    """Where the asset stands in Global Distribution for the region."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AssetGlobalDistributionStatus into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.data_object_type is not None:
+            body["data_object_type"] = self.data_object_type.value
+        if self.last_replicated_time is not None:
+            body["last_replicated_time"] = self.last_replicated_time.ToJsonString()
+        if self.replica_table_version is not None:
+            body["replica_table_version"] = self.replica_table_version
+        if self.shared_as is not None:
+            body["shared_as"] = self.shared_as
+        if self.state is not None:
+            body["state"] = self.state.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AssetGlobalDistributionStatus into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.data_object_type is not None:
+            body["data_object_type"] = self.data_object_type
+        if self.last_replicated_time is not None:
+            body["last_replicated_time"] = self.last_replicated_time
+        if self.replica_table_version is not None:
+            body["replica_table_version"] = self.replica_table_version
+        if self.shared_as is not None:
+            body["shared_as"] = self.shared_as
+        if self.state is not None:
+            body["state"] = self.state
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AssetGlobalDistributionStatus:
+        """Deserializes the AssetGlobalDistributionStatus from a dictionary."""
+        return cls(
+            data_object_type=_enum(d, "data_object_type", SharedDataObjectDataObjectType),
+            last_replicated_time=_timestamp(d, "last_replicated_time"),
+            replica_table_version=_int64(d, "replica_table_version"),
+            shared_as=d.get("shared_as", None),
+            state=_enum(d, "state", AssetGlobalDistributionStatusState),
+        )
+
+
+class AssetGlobalDistributionStatusState(Enum):
+    """Where a shared asset stands in Global Distribution for a region."""
+
+    NOTHING_TO_REPLICATE = "NOTHING_TO_REPLICATE"
+    PENDING = "PENDING"
+    REPLICATED = "REPLICATED"
+
+
 class AuthenticationType(Enum):
     """The delta sharing authentication type."""
 
     DATABRICKS = "DATABRICKS"
+    EMAIL = "EMAIL"
     OAUTH_CLIENT_CREDENTIALS = "OAUTH_CLIENT_CREDENTIALS"
     OIDC_FEDERATION = "OIDC_FEDERATION"
     TOKEN = "TOKEN"
@@ -337,6 +413,13 @@ class DeltaSharingTableDependency:
     def from_dict(cls, d: Dict[str, Any]) -> DeltaSharingTableDependency:
         """Deserializes the DeltaSharingTableDependency from a dictionary."""
         return cls(schema_name=d.get("schema_name", None), table_name=d.get("table_name", None))
+
+
+class EffectiveSecureConnectEnablementEnum(Enum):
+    """Possible effective enablement states for SecureConnect on a provider."""
+
+    DISABLED = "DISABLED"
+    ENABLED = "ENABLED"
 
 
 @dataclass
@@ -677,6 +760,46 @@ class IpAccessList:
 
 
 @dataclass
+class ListAssetGlobalDistributionStatusesResponse:
+    """One page of asset global distribution statuses."""
+
+    asset_global_distribution_statuses: Optional[List[AssetGlobalDistributionStatus]] = None
+    """One status per asset in the share, ordered by shared_as then data_object_type. Assets not yet
+    copied to the region have no last_replicated_time; a page may be short even with a token."""
+
+    next_page_token: Optional[str] = None
+    """Token to pass as page_token to fetch the next page. Absent if there are no more pages."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListAssetGlobalDistributionStatusesResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.asset_global_distribution_statuses:
+            body["asset_global_distribution_statuses"] = [v.as_dict() for v in self.asset_global_distribution_statuses]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListAssetGlobalDistributionStatusesResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.asset_global_distribution_statuses:
+            body["asset_global_distribution_statuses"] = self.asset_global_distribution_statuses
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListAssetGlobalDistributionStatusesResponse:
+        """Deserializes the ListAssetGlobalDistributionStatusesResponse from a dictionary."""
+        return cls(
+            asset_global_distribution_statuses=_repeated_dict(
+                d, "asset_global_distribution_statuses", AssetGlobalDistributionStatus
+            ),
+            next_page_token=d.get("next_page_token", None),
+        )
+
+
+@dataclass
 class ListFederationPoliciesResponse:
     next_page_token: Optional[str] = None
 
@@ -705,6 +828,61 @@ class ListFederationPoliciesResponse:
         """Deserializes the ListFederationPoliciesResponse from a dictionary."""
         return cls(
             next_page_token=d.get("next_page_token", None), policies=_repeated_dict(d, "policies", FederationPolicy)
+        )
+
+
+@dataclass
+class ListProviderShareAssetGlobalDistributionStatusesResponse:
+    """One page of asset global distribution statuses for a received share."""
+
+    asset_global_distribution_statuses: Optional[List[ProviderShareAssetGlobalDistributionStatus]] = None
+    """One status per table or view in the share that has been copied to the caller's region, has
+    nothing to copy, or is a table whose first copy is pending, ordered by shared_as then
+    data_object_type. Other assets are omitted, so a page may be short or empty even with a token.
+    Empty when the share isn't globally distributed to the region."""
+
+    global_distribution_enabled: Optional[bool] = None
+    """Whether the share is globally distributed to the caller's region. True means every status on
+    this page is conclusive, so assets missing from asset_global_distribution_statuses haven't been
+    copied yet; false means the share isn't distributed there. Unset when nothing can be concluded:
+    the provider couldn't say whether the share is distributed, its copy in the region is still
+    being provisioned, an asset has no id to look up, or some view statuses couldn't be determined,
+    so a missing asset may still be copied."""
+
+    next_page_token: Optional[str] = None
+    """Token to pass as page_token to fetch the next page. Absent if there are no more pages."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListProviderShareAssetGlobalDistributionStatusesResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.asset_global_distribution_statuses:
+            body["asset_global_distribution_statuses"] = [v.as_dict() for v in self.asset_global_distribution_statuses]
+        if self.global_distribution_enabled is not None:
+            body["global_distribution_enabled"] = self.global_distribution_enabled
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListProviderShareAssetGlobalDistributionStatusesResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.asset_global_distribution_statuses:
+            body["asset_global_distribution_statuses"] = self.asset_global_distribution_statuses
+        if self.global_distribution_enabled is not None:
+            body["global_distribution_enabled"] = self.global_distribution_enabled
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListProviderShareAssetGlobalDistributionStatusesResponse:
+        """Deserializes the ListProviderShareAssetGlobalDistributionStatusesResponse from a dictionary."""
+        return cls(
+            asset_global_distribution_statuses=_repeated_dict(
+                d, "asset_global_distribution_statuses", ProviderShareAssetGlobalDistributionStatus
+            ),
+            global_distribution_enabled=d.get("global_distribution_enabled", None),
+            next_page_token=d.get("next_page_token", None),
         )
 
 
@@ -877,6 +1055,46 @@ class ListRecipientsResponse:
         """Deserializes the ListRecipientsResponse from a dictionary."""
         return cls(
             next_page_token=d.get("next_page_token", None), recipients=_repeated_dict(d, "recipients", RecipientInfo)
+        )
+
+
+@dataclass
+class ListShareGlobalDistributionRegionsResponse:
+    """One page of ready regions a share is distributed to."""
+
+    next_page_token: Optional[str] = None
+    """Token to pass as page_token to fetch the next page. Absent if there are no more pages."""
+
+    share_global_distribution_regions: Optional[List[ShareGlobalDistributionRegion]] = None
+    """Ready regions the share is distributed to, sorted by cloud then region. A region still being set
+    up is not listed."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListShareGlobalDistributionRegionsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.share_global_distribution_regions:
+            body["share_global_distribution_regions"] = [v.as_dict() for v in self.share_global_distribution_regions]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListShareGlobalDistributionRegionsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.share_global_distribution_regions:
+            body["share_global_distribution_regions"] = self.share_global_distribution_regions
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListShareGlobalDistributionRegionsResponse:
+        """Deserializes the ListShareGlobalDistributionRegionsResponse from a dictionary."""
+        return cls(
+            next_page_token=d.get("next_page_token", None),
+            share_global_distribution_regions=_repeated_dict(
+                d, "share_global_distribution_regions", ShareGlobalDistributionRegion
+            ),
         )
 
 
@@ -1065,7 +1283,8 @@ class OidcFederationPolicy:
 @dataclass
 class Partition:
     values: Optional[List[PartitionValue]] = None
-    """An array of partition values."""
+    """An array of partition values. A row belongs to the partition when it matches every value in the
+    array, and each ``name`` must appear at most once in the array."""
 
     def as_dict(self) -> dict:
         """Serializes the Partition into a dictionary suitable for use as a JSON request body."""
@@ -1093,15 +1312,16 @@ class PartitionValue:
     """The name of the partition column."""
 
     op: Optional[PartitionValueOp] = None
-    """The operator to apply for the value."""
+    """The operator to apply for the value. **EQUAL** matches the partition value exactly; **LIKE**
+    matches it against a SQL ``LIKE`` pattern; **IN** matches any of ``in_values``."""
 
     recipient_property_key: Optional[str] = None
     """The key of a Delta Sharing recipient's property. For example "databricks-account-id". When this
-    field is set, field ``value`` can not be set."""
+    field is set, fields ``value`` and ``in_values`` can not be set."""
 
     value: Optional[str] = None
-    """The value of the partition column. When this value is not set, it means ``null`` value. When
-    this field is set, field ``recipient_property_key`` can not be set."""
+    """The value of the partition column. For **EQUAL** and **LIKE**, an unset value means ``null``.
+    When this field is set, fields ``recipient_property_key`` and ``in_values`` can not be set."""
 
     def as_dict(self) -> dict:
         """Serializes the PartitionValue into a dictionary suitable for use as a JSON request body."""
@@ -1151,8 +1371,7 @@ class PermissionsChange:
     """The set of privileges to add."""
 
     principal: Optional[str] = None
-    """The principal whose privileges we are changing. Only one of principal or principal_id should be
-    specified, never both at the same time."""
+    """The principal whose privileges we are changing."""
 
     remove: Optional[List[str]] = None
     """The set of privileges to remove."""
@@ -1236,8 +1455,7 @@ class Privilege(Enum):
 @dataclass
 class PrivilegeAssignment:
     principal: Optional[str] = None
-    """The principal (user email address or group name). For deleted principals, ``principal`` is empty
-    while ``principal_id`` is populated."""
+    """The principal (user email address or group name)."""
 
     privileges: Optional[List[Privilege]] = None
     """The privileges assigned to the principal."""
@@ -1288,6 +1506,12 @@ class ProviderInfo:
     **authentication_type** is **DATABRICKS**. The identifier is of format
     **cloud**:**region**:**metastore-uuid**."""
 
+    effective_secure_connect_enablement: Optional[EffectiveSecureConnectEnablementEnum] = None
+    """Provider-level SecureConnect status for this recipient, from the last asynchronous computation
+    of the provider's settings. Share- and table-level settings are not reflected. May lag
+    provider-side changes. Set only for Databricks-to-Databricks providers, and unset until first
+    computed."""
+
     metastore_id: Optional[str] = None
     """UUID of the provider's UC metastore. This field is only present when the **authentication_type**
     is **DATABRICKS**."""
@@ -1331,6 +1555,8 @@ class ProviderInfo:
             body["created_by"] = self.created_by
         if self.data_provider_global_metastore_id is not None:
             body["data_provider_global_metastore_id"] = self.data_provider_global_metastore_id
+        if self.effective_secure_connect_enablement is not None:
+            body["effective_secure_connect_enablement"] = self.effective_secure_connect_enablement.value
         if self.metastore_id is not None:
             body["metastore_id"] = self.metastore_id
         if self.name is not None:
@@ -1364,6 +1590,8 @@ class ProviderInfo:
             body["created_by"] = self.created_by
         if self.data_provider_global_metastore_id is not None:
             body["data_provider_global_metastore_id"] = self.data_provider_global_metastore_id
+        if self.effective_secure_connect_enablement is not None:
+            body["effective_secure_connect_enablement"] = self.effective_secure_connect_enablement
         if self.metastore_id is not None:
             body["metastore_id"] = self.metastore_id
         if self.name is not None:
@@ -1392,6 +1620,9 @@ class ProviderInfo:
             created_at=_int64(d, "created_at"),
             created_by=d.get("created_by", None),
             data_provider_global_metastore_id=d.get("data_provider_global_metastore_id", None),
+            effective_secure_connect_enablement=_enum(
+                d, "effective_secure_connect_enablement", EffectiveSecureConnectEnablementEnum
+            ),
             metastore_id=d.get("metastore_id", None),
             name=d.get("name", None),
             owner=d.get("owner", None),
@@ -1429,7 +1660,70 @@ class ProviderShare:
 
 
 @dataclass
+class ProviderShareAssetGlobalDistributionStatus:
+    """Global distribution freshness of one received asset in the caller's metastore region."""
+
+    data_object_type: Optional[SharedDataObjectDataObjectType] = None
+    """Type of the shared asset, for example "TABLE" or "VIEW"."""
+
+    last_replicated_time: Optional[Timestamp] = None
+    """Completion time of the last successful copy to the region; unset for a view that reads no
+    tables. For a view, the oldest last_replicated_time among its base tables, which are copied
+    independently, so this is a lower bound rather than a consistent snapshot."""
+
+    shared_as: Optional[str] = None
+    """The name the asset is shared as within the share, for example "schema.table"."""
+
+    state: Optional[AssetGlobalDistributionStatusState] = None
+    """Where the asset stands in Global Distribution for the caller's region."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ProviderShareAssetGlobalDistributionStatus into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.data_object_type is not None:
+            body["data_object_type"] = self.data_object_type.value
+        if self.last_replicated_time is not None:
+            body["last_replicated_time"] = self.last_replicated_time.ToJsonString()
+        if self.shared_as is not None:
+            body["shared_as"] = self.shared_as
+        if self.state is not None:
+            body["state"] = self.state.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ProviderShareAssetGlobalDistributionStatus into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.data_object_type is not None:
+            body["data_object_type"] = self.data_object_type
+        if self.last_replicated_time is not None:
+            body["last_replicated_time"] = self.last_replicated_time
+        if self.shared_as is not None:
+            body["shared_as"] = self.shared_as
+        if self.state is not None:
+            body["state"] = self.state
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ProviderShareAssetGlobalDistributionStatus:
+        """Deserializes the ProviderShareAssetGlobalDistributionStatus from a dictionary."""
+        return cls(
+            data_object_type=_enum(d, "data_object_type", SharedDataObjectDataObjectType),
+            last_replicated_time=_timestamp(d, "last_replicated_time"),
+            shared_as=d.get("shared_as", None),
+            state=_enum(d, "state", AssetGlobalDistributionStatusState),
+        )
+
+
+@dataclass
 class RecipientInfo:
+    """A recipient is the party that a provider shares data with through Delta Sharing. A recipient
+    with the **DATABRICKS** authentication type is identified by the global metastore ID of its
+    Unity Catalog metastore (Databricks-to-Databricks sharing). A recipient with the **TOKEN**
+    authentication type receives an activation link to download a credential file with a bearer
+    token (open sharing). A recipient with the **OIDC_FEDERATION** authentication type authenticates
+    with short-lived OIDC tokens from its own identity provider, validated by the recipient's
+    federation policies (open sharing)."""
+
     activated: Optional[bool] = None
     """A boolean status field showing whether the Recipient's activation URL has been exercised or not."""
 
@@ -1437,7 +1731,21 @@ class RecipientInfo:
     """Full activation url to retrieve the access token. It will be empty if the token is already
     retrieved."""
 
+    allowed_acceptance_types: Optional[List[AuthenticationType]] = None
+    """Authentication types the invitee may choose from when activating. Each value must be **TOKEN**
+    or **DATABRICKS**. Empty allows both. This field is only present when the
+    **authentication_type** is **EMAIL**."""
+
+    allowed_data_recipient_global_metastore_ids: Optional[List[str]] = None
+    """Optional allowlist of the data recipient's global metastore IDs permitted to accept the invite
+    with the DATABRICKS acceptance type. Each ID is of the form
+    **cloud**:**region**:**metastore-uuid**. Empty means any metastore is allowed. It has no effect
+    when **allowed_acceptance_types** doesn't allow **DATABRICKS**. This field is only present when
+    the **authentication_type** is **EMAIL**."""
+
     authentication_type: Optional[AuthenticationType] = None
+    """Authentication type that the recipient uses to access shared data. The type is set when the
+    recipient is created and cannot be changed afterwards."""
 
     cloud: Optional[str] = None
     """Cloud vendor of the recipient's Unity Catalog Metastore. This field is only present when the
@@ -1457,14 +1765,22 @@ class RecipientInfo:
     when the **authentication_type** is **DATABRICKS**. The identifier is of format
     **cloud**:**region**:**metastore-uuid**."""
 
+    email: Optional[str] = None
+    """The invited email address. Required when the **authentication_type** is **EMAIL**, and only
+    present for those recipients."""
+
     expiration_time: Optional[int] = None
     """Expiration timestamp of the token, in epoch milliseconds."""
 
     id: Optional[str] = None
-    """[Create,Update:IGN] common - id of the recipient"""
+    """Unique identifier of the recipient."""
 
     ip_access_list: Optional[IpAccessList] = None
-    """IP Access List"""
+    """IP addresses from which a recipient with the **TOKEN** or **OIDC_FEDERATION** authentication
+    type can access shared data. For a **TOKEN** recipient, the list also restricts where the token
+    can be activated. Access is allowed from any IP address when the list is not set. On update, the
+    provided list replaces the existing one, and an empty list removes the restriction. The list
+    cannot be set when the **authentication_type** is **DATABRICKS**."""
 
     metastore_id: Optional[str] = None
     """Unique identifier of recipient's Unity Catalog Metastore. This field is only present when the
@@ -1474,7 +1790,7 @@ class RecipientInfo:
     """Name of Recipient."""
 
     owner: Optional[str] = None
-    """Username of the recipient owner."""
+    """Username of the recipient owner. When omitted on create, the caller becomes the owner."""
 
     properties_kvpairs: Optional[SecurablePropertiesKvPairs] = None
     """Recipient properties as map of string key-value pairs. When provided in update request, the
@@ -1485,12 +1801,22 @@ class RecipientInfo:
     """Cloud region of the recipient's Unity Catalog Metastore. This field is only present when the
     **authentication_type** is **DATABRICKS**."""
 
+    secure_connect_enablement: Optional[SecureConnectEnablementEnum] = None
+    """The recipient-level SecureConnect setting. Share-level settings can override it. If unset at
+    creation and the metastore's ``delta_sharing_secure_connect_enablement`` is
+    ``NEW_RECIPIENTS_ENABLED``, it is set to ``ENABLED``; otherwise it stays unset, which means
+    disabled. Clean room recipients are created without it and follow the metastore's
+    ``clean_room_secure_connect_enablement``; setting ``ENABLED`` later opts a clean room recipient
+    in, but ``DISABLED`` does not opt it out. Has no effect, and is returned unset, for accounts
+    where this setting is not supported."""
+
     sharing_code: Optional[str] = None
     """The one-time sharing code provided by the data recipient. This field is only present when the
     **authentication_type** is **DATABRICKS**."""
 
     tokens: Optional[List[RecipientTokenInfo]] = None
-    """This field is only present when the **authentication_type** is **TOKEN**."""
+    """Bearer tokens issued to the recipient. This field is only present when the
+    **authentication_type** is **TOKEN**."""
 
     updated_at: Optional[int] = None
     """Time at which the recipient was updated, in epoch milliseconds."""
@@ -1505,6 +1831,12 @@ class RecipientInfo:
             body["activated"] = self.activated
         if self.activation_url is not None:
             body["activation_url"] = self.activation_url
+        if self.allowed_acceptance_types:
+            body["allowed_acceptance_types"] = [v.value for v in self.allowed_acceptance_types]
+        if self.allowed_data_recipient_global_metastore_ids:
+            body["allowed_data_recipient_global_metastore_ids"] = [
+                v for v in self.allowed_data_recipient_global_metastore_ids
+            ]
         if self.authentication_type is not None:
             body["authentication_type"] = self.authentication_type.value
         if self.cloud is not None:
@@ -1517,6 +1849,8 @@ class RecipientInfo:
             body["created_by"] = self.created_by
         if self.data_recipient_global_metastore_id is not None:
             body["data_recipient_global_metastore_id"] = self.data_recipient_global_metastore_id
+        if self.email is not None:
+            body["email"] = self.email
         if self.expiration_time is not None:
             body["expiration_time"] = self.expiration_time
         if self.id is not None:
@@ -1533,6 +1867,8 @@ class RecipientInfo:
             body["properties_kvpairs"] = self.properties_kvpairs.as_dict()
         if self.region is not None:
             body["region"] = self.region
+        if self.secure_connect_enablement is not None:
+            body["secure_connect_enablement"] = self.secure_connect_enablement.value
         if self.sharing_code is not None:
             body["sharing_code"] = self.sharing_code
         if self.tokens:
@@ -1550,6 +1886,10 @@ class RecipientInfo:
             body["activated"] = self.activated
         if self.activation_url is not None:
             body["activation_url"] = self.activation_url
+        if self.allowed_acceptance_types:
+            body["allowed_acceptance_types"] = self.allowed_acceptance_types
+        if self.allowed_data_recipient_global_metastore_ids:
+            body["allowed_data_recipient_global_metastore_ids"] = self.allowed_data_recipient_global_metastore_ids
         if self.authentication_type is not None:
             body["authentication_type"] = self.authentication_type
         if self.cloud is not None:
@@ -1562,6 +1902,8 @@ class RecipientInfo:
             body["created_by"] = self.created_by
         if self.data_recipient_global_metastore_id is not None:
             body["data_recipient_global_metastore_id"] = self.data_recipient_global_metastore_id
+        if self.email is not None:
+            body["email"] = self.email
         if self.expiration_time is not None:
             body["expiration_time"] = self.expiration_time
         if self.id is not None:
@@ -1578,6 +1920,8 @@ class RecipientInfo:
             body["properties_kvpairs"] = self.properties_kvpairs
         if self.region is not None:
             body["region"] = self.region
+        if self.secure_connect_enablement is not None:
+            body["secure_connect_enablement"] = self.secure_connect_enablement
         if self.sharing_code is not None:
             body["sharing_code"] = self.sharing_code
         if self.tokens:
@@ -1594,12 +1938,15 @@ class RecipientInfo:
         return cls(
             activated=d.get("activated", None),
             activation_url=d.get("activation_url", None),
+            allowed_acceptance_types=_repeated_enum(d, "allowed_acceptance_types", AuthenticationType),
+            allowed_data_recipient_global_metastore_ids=d.get("allowed_data_recipient_global_metastore_ids", None),
             authentication_type=_enum(d, "authentication_type", AuthenticationType),
             cloud=d.get("cloud", None),
             comment=d.get("comment", None),
             created_at=_int64(d, "created_at"),
             created_by=d.get("created_by", None),
             data_recipient_global_metastore_id=d.get("data_recipient_global_metastore_id", None),
+            email=d.get("email", None),
             expiration_time=_int64(d, "expiration_time"),
             id=d.get("id", None),
             ip_access_list=_from_dict(d, "ip_access_list", IpAccessList),
@@ -1608,6 +1955,7 @@ class RecipientInfo:
             owner=d.get("owner", None),
             properties_kvpairs=_from_dict(d, "properties_kvpairs", SecurablePropertiesKvPairs),
             region=d.get("region", None),
+            secure_connect_enablement=_enum(d, "secure_connect_enablement", SecureConnectEnablementEnum),
             sharing_code=d.get("sharing_code", None),
             tokens=_repeated_dict(d, "tokens", RecipientTokenInfo),
             updated_at=_int64(d, "updated_at"),
@@ -1735,6 +2083,34 @@ class RecipientTokenInfo:
 
 
 @dataclass
+class RefreshShareGlobalDistributionResponse:
+    """Acknowledges submission of an asynchronous Global Distribution refresh."""
+
+    accepted: Optional[bool] = None
+    """Whether the refresh was accepted. The refresh runs asynchronously in the background; this
+    response carries no per-region or per-table result."""
+
+    def as_dict(self) -> dict:
+        """Serializes the RefreshShareGlobalDistributionResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.accepted is not None:
+            body["accepted"] = self.accepted
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the RefreshShareGlobalDistributionResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.accepted is not None:
+            body["accepted"] = self.accepted
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> RefreshShareGlobalDistributionResponse:
+        """Deserializes the RefreshShareGlobalDistributionResponse from a dictionary."""
+        return cls(accepted=d.get("accepted", None))
+
+
+@dataclass
 class RegisteredModelAlias:
     alias_name: Optional[str] = None
     """Name of the alias."""
@@ -1844,6 +2220,13 @@ class SecurablePropertiesKvPairs:
         return cls(properties=d.get("properties", None))
 
 
+class SecureConnectEnablementEnum(Enum):
+    """Possible enablement states for SecureConnect on a recipient."""
+
+    DISABLED = "DISABLED"
+    ENABLED = "ENABLED"
+
+
 @dataclass
 class Share:
     id: Optional[str] = None
@@ -1875,7 +2258,46 @@ class Share:
 
 
 @dataclass
+class ShareGlobalDistributionRegion:
+    """One cloud region the share is distributed to."""
+
+    cloud: Optional[str] = None
+    """Cloud of the region, for example "aws"."""
+
+    region: Optional[str] = None
+    """Cloud region, for example "us-west-2"."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ShareGlobalDistributionRegion into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.cloud is not None:
+            body["cloud"] = self.cloud
+        if self.region is not None:
+            body["region"] = self.region
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ShareGlobalDistributionRegion into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.cloud is not None:
+            body["cloud"] = self.cloud
+        if self.region is not None:
+            body["region"] = self.region
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ShareGlobalDistributionRegion:
+        """Deserializes the ShareGlobalDistributionRegion from a dictionary."""
+        return cls(cloud=d.get("cloud", None), region=d.get("region", None))
+
+
+@dataclass
 class ShareInfo:
+    """A share is a named collection of data and AI assets from a single Unity Catalog metastore that a
+    provider makes available to recipients through Delta Sharing. A share is created empty; tables,
+    views, volumes, models, notebook files, or whole schemas are added to it with **update**, and
+    recipients are granted access to it through share permissions."""
+
     comment: Optional[str] = None
     """User-provided free-form text description."""
 
@@ -1895,10 +2317,11 @@ class ShareInfo:
     """Username of current owner of share."""
 
     storage_location: Optional[str] = None
-    """Storage Location URL (full path) for the share."""
+    """Full storage path, derived from ``storage_root``, where the share's notebook files are stored."""
 
     storage_root: Optional[str] = None
-    """Storage root URL for the share."""
+    """Cloud storage path, within an external location, under which the share stores the notebook files
+    added to it. When unset, notebook files are stored under the metastore root storage location."""
 
     updated_at: Optional[int] = None
     """Time at which this share was updated, in epoch milliseconds."""
@@ -2012,7 +2435,9 @@ class ShareToPrivilegeAssignment:
 class SharedDataObject:
     name: str
     """A fully qualified name that uniquely identifies a data object. For example, a table's fully
-    qualified name is in the format of ``<catalog>.<schema>.<table>``,"""
+    qualified name is in the format of ``<catalog>.<schema>.<table>``, a schema's is
+    ``<catalog>.<schema>``, a volume's, model's, or function's is
+    ``<catalog>.<schema>.<object_name>``, and a notebook file's is its workspace path."""
 
     added_at: Optional[int] = None
     """The time when this data object is added to the share, in epoch milliseconds."""
@@ -2021,7 +2446,9 @@ class SharedDataObject:
     """Username of the sharer."""
 
     cdf_enabled: Optional[bool] = None
-    """Whether to enable cdf or indicate if cdf is enabled on the shared object."""
+    """Whether to share the table's change data feed (CDF) with recipients. Requires change data feed
+    to be enabled on the source table, and implicitly enables history sharing. Only applies to
+    tables."""
 
     comment: Optional[str] = None
     """A user-provided comment when adding the data object to the share."""
@@ -2032,14 +2459,18 @@ class SharedDataObject:
     types."""
 
     data_object_type: Optional[SharedDataObjectDataObjectType] = None
-    """The type of the data object."""
+    """The type of the data object. One of **TABLE**, **VIEW**, **MATERIALIZED_VIEW**,
+    **STREAMING_TABLE**, **FOREIGN_TABLE**, **SCHEMA**, **VOLUME**, **MODEL**, **FUNCTION**,
+    **FEATURE_SPEC**, or **NOTEBOOK_FILE**. Defaults to **TABLE** when omitted."""
 
     history_data_sharing_status: Optional[SharedDataObjectHistoryDataSharingStatus] = None
-    """Whether to enable or disable sharing of data history. If not specified, the default is
-    **DISABLED**."""
+    """Whether to share the table's history, which lets recipients run time travel queries and
+    streaming reads against it. When a **TABLE** is added without this field or ``cdf_enabled``,
+    history sharing is **ENABLED** by default; otherwise the default is **DISABLED**."""
 
     partitions: Optional[List[Partition]] = None
-    """Array of partitions for the shared data."""
+    """Array of partitions for the shared data. Only rows that belong to at least one of the listed
+    partitions are shared. Only applies to tables."""
 
     shared_as: Optional[str] = None
     """A user-provided alias name for table-like data objects within the share.
@@ -2079,7 +2510,9 @@ class SharedDataObject:
     NOTE: The start_version should be <= the ``current`` version of the object."""
 
     status: Optional[SharedDataObjectStatus] = None
-    """One of: **ACTIVE**, **PERMISSION_DENIED**."""
+    """Sharing status of the data object. **ACTIVE** means the object is being shared with recipients
+    without issues; **PERMISSION_DENIED** means the share owner has lost access to the object, so it
+    is not being shared with recipients."""
 
     string_shared_as: Optional[str] = None
     """A user-provided alias name for non-table data objects within the share.
@@ -2229,11 +2662,11 @@ class SharedDataObjectStatus(Enum):
 @dataclass
 class SharedDataObjectUpdate:
     action: Optional[SharedDataObjectUpdateAction] = None
-    """One of: **ADD**, **REMOVE**, **UPDATE**."""
+    """One of: **ADD**, **REMOVE**, **UPDATE**. **ADD** adds the data object to the share, **REMOVE**
+    removes it, and **UPDATE** changes the properties of a data object that is already in the share."""
 
     data_object: Optional[SharedDataObject] = None
-    """The data object that is being added, removed, or updated. The maximum number update data objects
-    allowed is a 100."""
+    """The data object that is being added, removed, or updated."""
 
     def as_dict(self) -> dict:
         """Serializes the SharedDataObjectUpdate into a dictionary suitable for use as a JSON request body."""
@@ -2702,6 +3135,45 @@ class ProvidersAPI:
                 return
             query["page_token"] = json["next_page_token"]
 
+    def list_provider_share_asset_global_distribution_statuses(
+        self, provider_name: str, share_name: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> ListProviderShareAssetGlobalDistributionStatusesResponse:
+        """Lists the global distribution status of every table and view in a share the caller receives, as copied
+        to the caller's metastore region. Requires the same privileges as GetProvider.
+
+        :param provider_name: str
+          Name of the provider that shares the share.
+        :param share_name: str
+          Name of the share.
+        :param page_size: int (optional)
+          Maximum number of statuses to return, at most 100. If unset or 0, the server uses 100.
+        :param page_token: str (optional)
+          Token from a previous response's next_page_token, used to fetch the next page.
+
+        :returns: :class:`ListProviderShareAssetGlobalDistributionStatusesResponse`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "GET",
+            f"/api/2.1/data-sharing/providers/{provider_name}/shares/{share_name}/asset-global-distribution-statuses",
+            query=query,
+            headers=headers,
+        )
+        return ListProviderShareAssetGlobalDistributionStatusesResponse.from_dict(res)
+
     def list_provider_share_assets(
         self,
         provider_name: str,
@@ -3109,13 +3581,17 @@ class RecipientsAPI:
         name: str,
         authentication_type: AuthenticationType,
         *,
+        allowed_acceptance_types: Optional[List[AuthenticationType]] = None,
+        allowed_data_recipient_global_metastore_ids: Optional[List[str]] = None,
         comment: Optional[str] = None,
         data_recipient_global_metastore_id: Optional[str] = None,
+        email: Optional[str] = None,
         expiration_time: Optional[int] = None,
         id: Optional[str] = None,
         ip_access_list: Optional[IpAccessList] = None,
         owner: Optional[str] = None,
         properties_kvpairs: Optional[SecurablePropertiesKvPairs] = None,
+        secure_connect_enablement: Optional[SecureConnectEnablementEnum] = None,
         sharing_code: Optional[str] = None,
     ) -> RecipientInfo:
         """Creates a new recipient with the delta sharing authentication type in the metastore. The caller must
@@ -3124,24 +3600,50 @@ class RecipientsAPI:
         :param name: str
           Name of Recipient.
         :param authentication_type: :class:`AuthenticationType`
+          Authentication type that the recipient uses to access shared data. The type is set when the
+          recipient is created and cannot be changed afterwards.
+        :param allowed_acceptance_types: List[:class:`AuthenticationType`] (optional)
+          Authentication types the invitee may choose from when activating. Each value must be **TOKEN** or
+          **DATABRICKS**. Empty allows both. This field is only present when the **authentication_type** is
+          **EMAIL**.
+        :param allowed_data_recipient_global_metastore_ids: List[str] (optional)
+          Optional allowlist of the data recipient's global metastore IDs permitted to accept the invite with
+          the DATABRICKS acceptance type. Each ID is of the form **cloud**:**region**:**metastore-uuid**.
+          Empty means any metastore is allowed. It has no effect when **allowed_acceptance_types** doesn't
+          allow **DATABRICKS**. This field is only present when the **authentication_type** is **EMAIL**.
         :param comment: str (optional)
           Description about the recipient.
         :param data_recipient_global_metastore_id: str (optional)
           The global Unity Catalog metastore id provided by the data recipient. This field is only present
           when the **authentication_type** is **DATABRICKS**. The identifier is of format
           **cloud**:**region**:**metastore-uuid**.
+        :param email: str (optional)
+          The invited email address. Required when the **authentication_type** is **EMAIL**, and only present
+          for those recipients.
         :param expiration_time: int (optional)
           Expiration timestamp of the token, in epoch milliseconds.
         :param id: str (optional)
-          [Create,Update:IGN] common - id of the recipient
+          Unique identifier of the recipient.
         :param ip_access_list: :class:`IpAccessList` (optional)
-          IP Access List
+          IP addresses from which a recipient with the **TOKEN** or **OIDC_FEDERATION** authentication type
+          can access shared data. For a **TOKEN** recipient, the list also restricts where the token can be
+          activated. Access is allowed from any IP address when the list is not set. On update, the provided
+          list replaces the existing one, and an empty list removes the restriction. The list cannot be set
+          when the **authentication_type** is **DATABRICKS**.
         :param owner: str (optional)
-          Username of the recipient owner.
+          Username of the recipient owner. When omitted on create, the caller becomes the owner.
         :param properties_kvpairs: :class:`SecurablePropertiesKvPairs` (optional)
           Recipient properties as map of string key-value pairs. When provided in update request, the
           specified properties will override the existing properties. To add and remove properties, one would
           need to perform a read-modify-write.
+        :param secure_connect_enablement: :class:`SecureConnectEnablementEnum` (optional)
+          The recipient-level SecureConnect setting. Share-level settings can override it. If unset at
+          creation and the metastore's ``delta_sharing_secure_connect_enablement`` is
+          ``NEW_RECIPIENTS_ENABLED``, it is set to ``ENABLED``; otherwise it stays unset, which means
+          disabled. Clean room recipients are created without it and follow the metastore's
+          ``clean_room_secure_connect_enablement``; setting ``ENABLED`` later opts a clean room recipient in,
+          but ``DISABLED`` does not opt it out. Has no effect, and is returned unset, for accounts where this
+          setting is not supported.
         :param sharing_code: str (optional)
           The one-time sharing code provided by the data recipient. This field is only present when the
           **authentication_type** is **DATABRICKS**.
@@ -3150,12 +3652,20 @@ class RecipientsAPI:
         """
 
         body = {}
+        if allowed_acceptance_types is not None:
+            body["allowed_acceptance_types"] = [v.value for v in allowed_acceptance_types]
+        if allowed_data_recipient_global_metastore_ids is not None:
+            body["allowed_data_recipient_global_metastore_ids"] = [
+                v for v in allowed_data_recipient_global_metastore_ids
+            ]
         if authentication_type is not None:
             body["authentication_type"] = authentication_type.value
         if comment is not None:
             body["comment"] = comment
         if data_recipient_global_metastore_id is not None:
             body["data_recipient_global_metastore_id"] = data_recipient_global_metastore_id
+        if email is not None:
+            body["email"] = email
         if expiration_time is not None:
             body["expiration_time"] = expiration_time
         if id is not None:
@@ -3168,6 +3678,8 @@ class RecipientsAPI:
             body["owner"] = owner
         if properties_kvpairs is not None:
             body["properties_kvpairs"] = properties_kvpairs.as_dict()
+        if secure_connect_enablement is not None:
+            body["secure_connect_enablement"] = secure_connect_enablement.value
         if sharing_code is not None:
             body["sharing_code"] = sharing_code
         headers = {
@@ -3229,6 +3741,7 @@ class RecipientsAPI:
         data_recipient_global_metastore_id: Optional[str] = None,
         max_results: Optional[int] = None,
         page_token: Optional[str] = None,
+        parent_recipient_name: Optional[str] = None,
     ) -> Iterator[RecipientInfo]:
         """Gets an array of all share recipients within the current metastore where:
 
@@ -3236,8 +3749,8 @@ class RecipientsAPI:
         - the caller is the owner. There is no guarantee of a specific ordering of the elements in the array.
 
         :param data_recipient_global_metastore_id: str (optional)
-          If not provided, all recipients will be returned. If no recipients exist with this ID, no results
-          will be returned.
+          Global Unity Catalog metastore ID of a **DATABRICKS** recipient to filter by. If not provided, all
+          recipients will be returned. If no recipients exist with this ID, no results will be returned.
         :param max_results: int (optional)
           Maximum number of recipients to return.
 
@@ -3251,6 +3764,10 @@ class RecipientsAPI:
             next_page_token is unset from the response.
         :param page_token: str (optional)
           Opaque pagination token to go to next page based on previous query.
+        :param parent_recipient_name: str (optional)
+          If set, the response is scoped to the child recipients of the named parent recipient. Child
+          recipients are otherwise hidden from the default list response. Only applicable to email recipient
+          parents — non-email recipients have no children to scope to.
 
         :returns: Iterator over :class:`RecipientInfo`
         """
@@ -3262,6 +3779,8 @@ class RecipientsAPI:
             query["max_results"] = max_results
         if page_token is not None:
             query["page_token"] = page_token
+        if parent_recipient_name is not None:
+            query["parent_recipient_name"] = parent_recipient_name
         headers = {
             "Accept": "application/json",
         }
@@ -3283,14 +3802,16 @@ class RecipientsAPI:
 
     def rotate_token(self, name: str, existing_token_expire_in_seconds: int) -> RecipientInfo:
         """Refreshes the specified recipient's delta sharing authentication token with the provided token info.
-        The caller must be the owner of the recipient.
+        The caller must be the owner of the recipient. Rotation issues a new token with a new activation URL
+        and is only supported for recipients with the **TOKEN** authentication type. Rotation fails with
+        **INVALID_PARAMETER_VALUE** when the recipient already has two activated tokens.
 
         :param name: str
           The name of the Recipient.
         :param existing_token_expire_in_seconds: int
-          The expiration time of the bearer token in ISO 8601 format. This will set the expiration_time of
-          existing token only to a smaller timestamp, it cannot extend the expiration_time. Use 0 to expire
-          the existing token immediately, negative number will return an error.
+          Number of seconds from now after which the existing bearer token expires. The rotation can only move
+          the expiration_time of the existing token earlier, and a value that would extend it returns an
+          error. Use 0 to expire the existing token immediately. A negative number returns an error.
 
         :returns: :class:`RecipientInfo`
         """
@@ -3364,6 +3885,7 @@ class RecipientsAPI:
         new_name: Optional[str] = None,
         owner: Optional[str] = None,
         properties_kvpairs: Optional[SecurablePropertiesKvPairs] = None,
+        secure_connect_enablement: Optional[SecureConnectEnablementEnum] = None,
     ) -> RecipientInfo:
         """Updates an existing recipient in the metastore. The caller must be a metastore admin or the owner of
         the recipient. If the recipient name will be updated, the user must be both a metastore admin and the
@@ -3376,17 +3898,29 @@ class RecipientsAPI:
         :param expiration_time: int (optional)
           Expiration timestamp of the token, in epoch milliseconds.
         :param id: str (optional)
-          [Create,Update:IGN] common - id of the recipient
+          Unique identifier of the recipient.
         :param ip_access_list: :class:`IpAccessList` (optional)
-          IP Access List
+          IP addresses from which a recipient with the **TOKEN** or **OIDC_FEDERATION** authentication type
+          can access shared data. For a **TOKEN** recipient, the list also restricts where the token can be
+          activated. Access is allowed from any IP address when the list is not set. On update, the provided
+          list replaces the existing one, and an empty list removes the restriction. The list cannot be set
+          when the **authentication_type** is **DATABRICKS**.
         :param new_name: str (optional)
           New name for the recipient. .
         :param owner: str (optional)
-          Username of the recipient owner.
+          Username of the recipient owner. When omitted on create, the caller becomes the owner.
         :param properties_kvpairs: :class:`SecurablePropertiesKvPairs` (optional)
           Recipient properties as map of string key-value pairs. When provided in update request, the
           specified properties will override the existing properties. To add and remove properties, one would
           need to perform a read-modify-write.
+        :param secure_connect_enablement: :class:`SecureConnectEnablementEnum` (optional)
+          The recipient-level SecureConnect setting. Share-level settings can override it. If unset at
+          creation and the metastore's ``delta_sharing_secure_connect_enablement`` is
+          ``NEW_RECIPIENTS_ENABLED``, it is set to ``ENABLED``; otherwise it stays unset, which means
+          disabled. Clean room recipients are created without it and follow the metastore's
+          ``clean_room_secure_connect_enablement``; setting ``ENABLED`` later opts a clean room recipient in,
+          but ``DISABLED`` does not opt it out. Has no effect, and is returned unset, for accounts where this
+          setting is not supported.
 
         :returns: :class:`RecipientInfo`
         """
@@ -3406,6 +3940,8 @@ class RecipientsAPI:
             body["owner"] = owner
         if properties_kvpairs is not None:
             body["properties_kvpairs"] = properties_kvpairs.as_dict()
+        if secure_connect_enablement is not None:
+            body["secure_connect_enablement"] = secure_connect_enablement.value
         headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
@@ -3437,7 +3973,8 @@ class SharesAPI:
         :param comment: str (optional)
           User-provided free-form text description.
         :param storage_root: str (optional)
-          Storage root URL for the share.
+          Cloud storage path, within an external location, under which the share stores the notebook files
+          added to it. When unset, notebook files are stored under the metastore root storage location.
 
         :returns: :class:`ShareInfo`
         """
@@ -3485,7 +4022,8 @@ class SharesAPI:
         :param name: str
           The name of the share.
         :param include_shared_data: bool (optional)
-          Query for data to include in the share.
+          Whether to include the share's data objects in the response. When false or omitted, the response
+          omits ``objects``.
 
         :returns: :class:`ShareInfo`
         """
@@ -3503,6 +4041,93 @@ class SharesAPI:
 
         res = self._api.do("GET", f"/api/2.1/unity-catalog/shares/{name}", query=query, headers=headers)
         return ShareInfo.from_dict(res)
+
+    def list_asset_global_distribution_statuses(
+        self,
+        share_name: str,
+        cloud: str,
+        region: str,
+        *,
+        page_size: Optional[int] = None,
+        page_token: Optional[str] = None,
+    ) -> ListAssetGlobalDistributionStatusesResponse:
+        """Lists the global distribution status of every asset in a share for one region. Requires the same
+        privileges as GetShare.
+
+        :param share_name: str
+          Name of the share.
+        :param cloud: str
+          Cloud of the global distribution region: one of "aws", "azure", or "gcp". Case-insensitive.
+        :param region: str
+          Cloud region the share is distributed to, for example "us-west-2". Case-insensitive.
+        :param page_size: int (optional)
+          Maximum number of statuses to return, at most 100. If unset or 0, the server uses 100.
+        :param page_token: str (optional)
+          Token from a previous response's next_page_token, used to fetch the next page.
+
+        :returns: :class:`ListAssetGlobalDistributionStatusesResponse`
+        """
+
+        query = {}
+        if cloud is not None:
+            query["cloud"] = cloud
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        if region is not None:
+            query["region"] = region
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "GET",
+            f"/api/2.1/data-sharing/shares/{share_name}/asset-global-distribution-statuses",
+            query=query,
+            headers=headers,
+        )
+        return ListAssetGlobalDistributionStatusesResponse.from_dict(res)
+
+    def list_share_global_distribution_regions(
+        self, share_name: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> ListShareGlobalDistributionRegionsResponse:
+        """Lists the regions a share is distributed to. Requires the same privileges as GetShare.
+
+        :param share_name: str
+          Name of the share.
+        :param page_size: int (optional)
+          Maximum number of regions to return, at most 100. If unset or 0, the server uses 100.
+        :param page_token: str (optional)
+          Token from a previous response's next_page_token, used to fetch the next page.
+
+        :returns: :class:`ListShareGlobalDistributionRegionsResponse`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "GET",
+            f"/api/2.1/data-sharing/shares/{share_name}/global-distribution-regions",
+            query=query,
+            headers=headers,
+        )
+        return ListShareGlobalDistributionRegionsResponse.from_dict(res)
 
     def list_shares(
         self, *, max_results: Optional[int] = None, page_token: Optional[str] = None
@@ -3551,6 +4176,31 @@ class SharesAPI:
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]
+
+    def refresh_global_distribution(self, name: str) -> RefreshShareGlobalDistributionResponse:
+        """Starts an on-demand Global Distribution refresh for a share. Returns once the refresh is accepted,
+        without waiting for it to finish.
+
+        :param name: str
+          The resource name of the share, in the format shares/{share_name}.
+
+        :returns: :class:`RefreshShareGlobalDistributionResponse`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "POST", f"/api/2.1/unity-catalog/{name}/refresh-global-distribution", body=body, headers=headers
+        )
+        return RefreshShareGlobalDistributionResponse.from_dict(res)
 
     def share_permissions(
         self, name: str, *, max_results: Optional[int] = None, page_token: Optional[str] = None
@@ -3628,9 +4278,11 @@ class SharesAPI:
         :param owner: str (optional)
           Username of current owner of share.
         :param storage_root: str (optional)
-          Storage root URL for the share.
+          Cloud storage path, within an external location, under which the share stores the notebook files
+          added to it. When unset, notebook files are stored under the metastore root storage location.
         :param updates: List[:class:`SharedDataObjectUpdate`] (optional)
-          Array of shared data object updates.
+          Array of shared data object updates. The server limits how many updates a single request can
+          contain.
 
         :returns: :class:`ShareInfo`
         """

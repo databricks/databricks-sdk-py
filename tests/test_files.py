@@ -1,8 +1,10 @@
 import copy
+import gzip
 import hashlib
 import io
 import json
 import logging
+import math
 import os
 import platform
 import random
@@ -1431,6 +1433,146 @@ def test_parallel_download_of_a_file_that_fits_one_range_is_sequential(config: C
     assert not any("Range" in r.headers for r in requests_mock.request_history)
 
 
+# A file stored gzip-encoded: the stored bytes, Content-Length and Range all count the compressed bytes.
+_GZIP_STORED = gzip.compress(b"compressible file contents " * 1024 + os.urandom(2 * 1024))
+_GZIP_FILE_PATH = "/Volumes/main/default/volume/file.gz"
+_GZIP_FILES_API_URL = "http://localhost/api/2.0/fs/files/Volumes/main/default/volume/file.gz"
+_GZIP_PRESIGNED_URL = "https://cloud-storage.example.com/file.gz"
+_GZIP_LAST_MODIFIED = "Wed, 10 Sep 2025 12:00:00 GMT"
+
+
+class _BreakingBody(io.RawIOBase):
+    """A response body whose connection drops after `limit` bytes."""
+
+    def __init__(self, data: bytes, limit: int):
+        self._data = data
+        self._offset = 0
+        self._limit = limit
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        if self._offset >= self._limit:
+            raise ConnectionResetError("connection reset by peer")
+        n = min(len(buffer), self._limit - self._offset)
+        buffer[:n] = self._data[self._offset : self._offset + n]
+        self._offset += n
+        return n
+
+
+def _serve_gzip_stored_file(requests_mock, route: str, break_first_get_after_opt: Optional[int] = None) -> None:
+    """Serves _GZIP_STORED the way cloud storage and Files API 3.0 do: with its stored Content-Encoding."""
+    gets = []
+
+    def get_file(request, context):
+        gets.append(request)
+        context.headers["Content-Type"] = "application/json"
+        context.headers["Content-Encoding"] = "gzip"
+        context.headers["Last-Modified"] = _GZIP_LAST_MODIFIED
+        start, end = 0, len(_GZIP_STORED) - 1
+        if "Range" in request.headers:
+            start, end_opt = Utils.parse_range_header(request.headers["Range"], len(_GZIP_STORED))
+            end = len(_GZIP_STORED) - 1 if end_opt is None else end_opt
+            context.status_code = 206
+            context.headers["Content-Range"] = f"bytes {start}-{end}/{len(_GZIP_STORED)}"
+        else:
+            context.status_code = 200
+        body = _GZIP_STORED[start : end + 1]
+        context.headers["Content-Length"] = str(len(body))
+        if break_first_get_after_opt is not None and len(gets) == 1:
+            return _BreakingBody(body, break_first_get_after_opt)
+        return io.BytesIO(body)
+
+    requests_mock.head(
+        _GZIP_FILES_API_URL,
+        headers={"Content-Length": str(len(_GZIP_STORED)), "Last-Modified": _GZIP_LAST_MODIFIED},
+    )
+    if route == "presigned":
+        requests_mock.post(
+            "http://localhost/api/2.0/fs/create-download-url", json={"url": _GZIP_PRESIGNED_URL, "headers": []}
+        )
+        requests_mock.get(_GZIP_PRESIGNED_URL, body=get_file)
+    else:
+        requests_mock.post(
+            "http://localhost/api/2.0/fs/create-download-url",
+            status_code=403,
+            json={"error_code": "PERMISSION_DENIED", "message": "Presigned URLs are disabled"},
+        )
+        requests_mock.get(_GZIP_FILES_API_URL, body=get_file)
+
+
+@pytest.fixture
+def gzip_client(config: Config, caplog) -> WorkspaceClient:
+    caplog.set_level(logging.DEBUG, logger="databricks.sdk")
+    config = config.copy()
+    config.experimental_files_ext_enable_endpoints_api = False
+    config.files_ext_parallel_download_min_file_size = 1024
+    config.files_ext_parallel_download_default_part_size = 1024
+    return WorkspaceClient(config=config)
+
+
+def _gzip_file_gets(requests_mock) -> list:
+    return [r for r in requests_mock.request_history if r.method == "GET"]
+
+
+@pytest.mark.parametrize("route", ["presigned", "files_api"])
+def test_download_of_a_gzip_encoded_file_returns_the_stored_bytes(gzip_client: WorkspaceClient, requests_mock, route):
+    _serve_gzip_stored_file(requests_mock, route)
+
+    response = gzip_client.files.download(_GZIP_FILE_PATH)
+
+    assert response.content_length == len(_GZIP_STORED)
+    assert response.contents.read() == _GZIP_STORED
+    gets = _gzip_file_gets(requests_mock)
+    assert [r.url for r in gets] == [_GZIP_PRESIGNED_URL if route == "presigned" else _GZIP_FILES_API_URL]
+    # Without it, cloud storage may decompress the object itself and ignore Range.
+    assert "gzip" in gets[0].headers["Accept-Encoding"]
+
+
+@pytest.mark.parametrize("use_parallel", [False, True])
+@pytest.mark.parametrize("route", ["presigned", "files_api"])
+def test_download_to_of_a_gzip_encoded_file_writes_the_stored_bytes(
+    gzip_client: WorkspaceClient, requests_mock, tmp_path, route, use_parallel
+):
+    if use_parallel and platform.system() == "Windows":
+        pytest.skip("Skipping parallel download tests on Windows")
+    _serve_gzip_stored_file(requests_mock, route)
+    destination = tmp_path / "file.gz"
+
+    gzip_client.files.download_to(_GZIP_FILE_PATH, str(destination), use_parallel=use_parallel, parallelism=2)
+
+    assert destination.read_bytes() == _GZIP_STORED
+    gets = _gzip_file_gets(requests_mock)
+    assert all("gzip" in r.headers["Accept-Encoding"] for r in gets)
+    if use_parallel:
+        assert len(gets) == math.ceil(len(_GZIP_STORED) / 1024)
+        assert all("Range" in r.headers for r in gets)
+
+
+@pytest.mark.parametrize("method", ["download", "download_to"])
+@pytest.mark.parametrize("route", ["presigned", "files_api"])
+def test_download_of_a_gzip_encoded_file_resumes_at_the_stored_offset(
+    gzip_client: WorkspaceClient, requests_mock, tmp_path, route, method
+):
+    broken_at = 1000
+    _serve_gzip_stored_file(requests_mock, route, break_first_get_after_opt=broken_at)
+    files = gzip_client.files
+
+    if method == "download":
+        got = files.download(_GZIP_FILE_PATH).contents.read()
+    else:
+        destination = tmp_path / "file.gz"
+        files.download_to(_GZIP_FILE_PATH, str(destination), use_parallel=False)
+        got = destination.read_bytes()
+
+    assert got == _GZIP_STORED
+    gets = _gzip_file_gets(requests_mock)
+    assert len(gets) == 2
+    assert gets[1].headers["Range"] == f"bytes={broken_at}-"
+    assert gets[1].headers["If-Unmodified-Since"] == _GZIP_LAST_MODIFIED
+
+
 @pytest.mark.parametrize("use_parallel", [False, True])
 def test_download_to_a_directory_fails_before_any_request(config: Config, requests_mock, tmp_path, use_parallel):
     destination = tmp_path / "downloads"
@@ -2785,16 +2927,23 @@ _PARSED_FILES_V3_RIG = _Endpoint(
             expected=[_PARSED_IO_OFFLOAD_WS, _PARSED_FILES_V3_RIG, _PARSED_FILES_V2_GIG],
         ),
         ResolveEndpointsTestCase(
-            # Presigned URLs are coordinated by the workspace; plain HTTP to another host would expose credentials.
-            name="IO_OFFLOAD over plain HTTP to another host is skipped",
+            name="IO_OFFLOAD over plain HTTP to another host is accepted",
             response={"endpoints": [{**_IO_OFFLOAD_WS, "scheme": "http"}, _FILES_V2_GIG]},
-            expected=[_PARSED_FILES_V2_GIG],
+            expected=[_Endpoint(_ResolvedEndpoint.IO_OFFLOAD, "http://ws.example.com", True), _PARSED_FILES_V2_GIG],
         ),
         ResolveEndpointsTestCase(
-            # Workspace credentials go to a Files API 3.0 host, so it must use TLS.
-            name="Files API 3.0 over plain HTTP is skipped",
+            name="Files API 3.0 over plain HTTP to another host is accepted",
             response={"endpoints": [{**_FILES_V3_RIG, "scheme": "http"}, _FILES_V2_GIG]},
-            expected=[_PARSED_FILES_V2_GIG],
+            expected=[
+                _Endpoint(_ResolvedEndpoint.FILES_API_V3, "http://123.storage.us-west-2.example.com", True),
+                _PARSED_FILES_V2_GIG,
+            ],
+        ),
+        ResolveEndpointsTestCase(
+            # The test workspace is configured as http://localhost.
+            name="Files API 3.0 over plain HTTP to a plain HTTP workspace is accepted",
+            response={"endpoints": [{**_FILES_V3_RIG, "scheme": "http", "hostname": "localhost"}]},
+            expected=[_Endpoint(_ResolvedEndpoint.FILES_API_V3, "http://localhost", True)],
         ),
         ResolveEndpointsTestCase(
             name="unknown and unspecified api values are skipped",
@@ -3125,20 +3274,32 @@ def _storage_proxy_client(config: Config, endpoints_api: bool = False) -> Worksp
     return WorkspaceClient(config=config)
 
 
-def test_resolve_endpoints_skips_plain_http_to_a_tls_workspace(config: Config, requests_mock, caplog):
-    # Workspace credentials must not leave over plain HTTP when the SDK reaches the workspace over TLS.
+def test_resolve_endpoints_uses_plain_http_to_a_tls_workspace(config: Config, requests_mock, caplog):
+    # The endpoint list is the trust root: its scheme is used even when the SDK reaches the workspace over TLS.
     config = config.copy()
     config.host = "https://ws.example.com"
     requests_mock.get(
         "https://ws.example.com/api/2.0/fs/endpoints",
-        json={"endpoints": [{**_FILES_V2_GIG, "scheme": "http"}, {**_IO_OFFLOAD_WS, "scheme": "http"}, _FILES_V2_GIG]},
+        json={
+            "endpoints": [
+                {**_FILES_V2_GIG, "scheme": "http"},
+                {**_FILES_V3_RIG, "scheme": "http", "hostname": "ws.example.com"},
+                {**_IO_OFFLOAD_WS, "scheme": "http"},
+                _FILES_V2_GIG,
+            ]
+        },
     )
     w = _endpoints_client(config)
 
     with caplog.at_level(logging.INFO, logger="databricks.sdk.mixins.files"):
-        assert w.files._resolve_endpoints() == [_PARSED_FILES_V2_GIG]
+        assert w.files._resolve_endpoints() == [
+            _Endpoint(_ResolvedEndpoint.FILES_API_V2, "http://ws.example.com", False),
+            _Endpoint(_ResolvedEndpoint.FILES_API_V3, "http://ws.example.com", True),
+            _Endpoint(_ResolvedEndpoint.IO_OFFLOAD, "http://ws.example.com", True),
+            _PARSED_FILES_V2_GIG,
+        ]
 
-    assert [rec.levelname for rec in caplog.records if "Skipping" in rec.message] == ["WARNING", "WARNING"]
+    assert not [rec for rec in caplog.records if "Skipping" in rec.message]
 
 
 @pytest.mark.parametrize(
@@ -3155,6 +3316,7 @@ def test_resolve_endpoints_skips_plain_http_to_a_tls_workspace(config: Config, r
         "storage-proxy.example.com@localhost",
         "%6cocalhost",
         "localhost\\",
+        "bücher.example.com",
     ],
 )
 @pytest.mark.parametrize("scheme", ["http", "https"])

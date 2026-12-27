@@ -25,9 +25,11 @@ Dataclasses
    environments
    files
    genieagents
+   geniemigrate
    iam
    iamv2
    jobs
+   knowledge
    knowledgeassistants
    lakewatch
    marketplace
@@ -50,3 +52,5 @@ Dataclasses
    tags
    vectorsearch
    workspace
+   workspacefilesv2
+   zeroops

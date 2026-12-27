@@ -263,6 +263,21 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: PUBLIC_PREVIEW
       :value: "PUBLIC_PREVIEW"
 
+.. autoclass:: ReposAllowListPermissionMessage
+   :members:
+   :undoc-members:
+
+.. py:class:: ReposAllowListPermissionMessagePermission
+
+   .. py:attribute:: ALLOWLISTED_CLONE_COMMIT_PUSH
+      :value: "ALLOWLISTED_CLONE_COMMIT_PUSH"
+
+   .. py:attribute:: ALLOWLISTED_COMMIT_PUSH
+      :value: "ALLOWLISTED_COMMIT_PUSH"
+
+   .. py:attribute:: ALL_REPOS
+      :value: "ALL_REPOS"
+
 .. autoclass:: RestrictWorkspaceAdminsMessage
    :members:
    :undoc-members:

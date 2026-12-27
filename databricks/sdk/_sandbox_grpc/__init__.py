@@ -4,9 +4,10 @@ sandbox_service_pb2 / sandbox_service_pb2_grpc are generated from the shared
 client proto (kept out of this package) at
 compute-fabric/sandbox-sdk/proto/databricks/sandbox/sandbox_service.proto, a
 dependency-stripped copy of
-compute-fabric/sandbox-daemon/proto/sandbox_service.proto. The mixin uses only the
-streaming RPCs (ExecuteCommand, AttachCommand, StreamInput); the stub also carries
-the unary ListCommands, which the mixin does not use. Stubs are committed, not
+compute-fabric/sandbox-daemon/proto/sandbox_service.proto. The mixin uses the
+streaming RPCs (ExecuteCommand, AttachCommand, StreamInput) and the unary
+ResizeCommand; the stub also carries the unary ListCommands, which the mixin does
+not use. Stubs are committed, not
 built: the daemon proto pulls in internal imports that cannot ship publicly.
 
 SDK codegen can't emit streaming clients yet. TODO(XTA-19715): migrate the mixin to

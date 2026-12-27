@@ -56,7 +56,11 @@ MANUAL_PACKAGES = [
     ),
     Package("billing", "Billing", "Configure different aspects of Databricks billing and usage."),
     Package("oauth2", "OAuth", "Configure OAuth 2.0 application registrations for Databricks"),
-    Package("vectorsearch", "Vector Search", "Create and query Vector Search indexes"),
+    Package(
+        "vectorsearch",
+        "AI Search (Vector Search API)",
+        "Create and query AI Search indexes through the Vector Search API",
+    ),
     Package("dashboards", "Dashboards", "Manage Lakeview dashboards"),
     Package(
         "marketplace",
@@ -118,7 +122,7 @@ AUTO_PACKAGES = [
         "AgentKit",
         "APIs for managing agent memory and durable session state. This interface is under active development and may change.",
     ),
-    Package("aifunctions", "AI Functions", "Transform and enrich data with AI on Databricks."),
+    Package("aifunctions", "AI Functions", "Transform and enrich data with AI."),
     Package(
         "aisearch",
         "AISearch",
@@ -164,9 +168,19 @@ AUTO_PACKAGES = [
         "Genie Agents",
         "Genie provides a no-code experience for business users, powered by AI/BI. Analysts set up Genie Agents that business users can use to ask questions using natural language. Genie uses data registered to Unity Catalog and requires at least CAN USE permission on a Pro or Serverless SQL warehouse. Also, Databricks Assistant must be enabled.",
     ),
+    Package(
+        "geniemigrate",
+        "Genie Migrate",
+        "Use the Genie Migrate API to create and manage migration projects and the source files to convert.",
+    ),
     Package("iam", "", ""),
     Package("iamv2", "", ""),
     Package("jobs", "", ""),
+    Package(
+        "knowledge",
+        "Knowledge",
+        "Create and manage knowledge pages — business terms and concepts organized by domain and linked to tables, dashboards, notebooks, and other assets so users can discover trusted, governed definitions.",
+    ),
     Package(
         "knowledgeassistants",
         "Knowledge Assistants (legacy)",
@@ -219,6 +233,12 @@ AUTO_PACKAGES = [
     Package("tags", "", ""),
     Package("vectorsearch", "", ""),
     Package("workspace", "", ""),
+    Package("workspacefilesv2", "Workspace V2", "Lists the objects in a workspace directory, one page at a time."),
+    Package(
+        "zeroops",
+        "Genie ZeroOps",
+        "Manage Genie ZeroOps Agents. ZeroOps Agents run in the background to discover issues, investigate root causes, and propose fixes to keep data and AI assets healthy.",
+    ),
 ]
 
 

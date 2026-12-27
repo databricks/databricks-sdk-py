@@ -32,7 +32,7 @@ class GenieAgent:
     """A Genie Agent resource."""
 
     display_name: str
-    """Display name of the Genie Agent. Must be unique within its folder (effective_parent_path): a
+    """Display name of the Genie Agent. Must be unique within its folder (``effective_parent_path``): a
     create, rename, or move that would collide with an existing Genie Agent's name in the target
     folder is rejected with ALREADY_EXISTS.
     
@@ -40,14 +40,17 @@ class GenieAgent:
     INVALID_PARAMETER_VALUE."""
 
     definition: GenieAgentDefinition
-    """The definition of the Genie Agent: its sample questions, data sources, instructions, and
-    benchmarks. Must set at least one field. Returned on get and on list with
-    ``GENIE_AGENT_VIEW_FULL``. Create and update return a submitted definition unchanged; one the
-    service would store differently, or with a column config the workspace can't keep (unknown
-    column, or a display name while those are disabled), is rejected with INVALID_PARAMETER_VALUE."""
+    """The definition of the Genie Agent: its sample questions, resources, instructions, benchmarks,
+    and skills. Create requires at least one table, volume, MCP connection, or sub-agent in
+    ``resources``. Returned on get and on list with ``GENIE_AGENT_VIEW_FULL``. Update preserves
+    stored skills when ``skills`` is omitted and keeps attached sub-agents when their list is empty
+    or omitted. Empty ``skills`` clears the list and is omitted from the response. Values the
+    service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE, for example a
+    column config for a column that doesn't exist or a column display name when display names are
+    disabled for the workspace."""
 
     warehouse_id: str
-    """Warehouse associated with the Genie Agent."""
+    """The ID of the SQL warehouse the Genie Agent uses to run queries."""
 
     create_time: Optional[Timestamp] = None
     """Time when the Genie Agent was created."""
@@ -72,7 +75,8 @@ class GenieAgent:
     parent_path: Optional[str] = None
     """The workspace folder to create the Genie Agent in. If omitted, the caller's home folder is used.
     Returned exactly as submitted; see ``effective_parent_path`` for the current folder. On update,
-    setting it moves the Genie Agent and clearing it does not. At most 4,096 characters."""
+    setting it moves the Genie Agent and clearing it does not. The maximum length is 4,096
+    characters."""
 
     update_time: Optional[Timestamp] = None
     """Time when the Genie Agent was last modified."""
@@ -372,51 +376,6 @@ class GenieAgentConfig:
 
 
 @dataclass
-class GenieAgentDataSources:
-    """The data a Genie Agent can access."""
-
-    mcp_connections: Optional[List[GenieAgentMcpConnection]] = None
-    """Unity Catalog MCP connections, sorted by ``mcp_connection``."""
-
-    tables: Optional[List[GenieAgentTable]] = None
-    """Unity Catalog tables, views, and metric views, sorted by ``identifier``."""
-
-    volumes: Optional[List[GenieAgentVolume]] = None
-    """Unity Catalog volumes, sorted by ``path``."""
-
-    def as_dict(self) -> dict:
-        """Serializes the GenieAgentDataSources into a dictionary suitable for use as a JSON request body."""
-        body = {}
-        if self.mcp_connections:
-            body["mcp_connections"] = [v.as_dict() for v in self.mcp_connections]
-        if self.tables:
-            body["tables"] = [v.as_dict() for v in self.tables]
-        if self.volumes:
-            body["volumes"] = [v.as_dict() for v in self.volumes]
-        return body
-
-    def as_shallow_dict(self) -> dict:
-        """Serializes the GenieAgentDataSources into a shallow dictionary of its immediate attributes."""
-        body = {}
-        if self.mcp_connections:
-            body["mcp_connections"] = self.mcp_connections
-        if self.tables:
-            body["tables"] = self.tables
-        if self.volumes:
-            body["volumes"] = self.volumes
-        return body
-
-    @classmethod
-    def from_dict(cls, d: Dict[str, Any]) -> GenieAgentDataSources:
-        """Deserializes the GenieAgentDataSources from a dictionary."""
-        return cls(
-            mcp_connections=_repeated_dict(d, "mcp_connections", GenieAgentMcpConnection),
-            tables=_repeated_dict(d, "tables", GenieAgentTable),
-            volumes=_repeated_dict(d, "volumes", GenieAgentVolume),
-        )
-
-
-@dataclass
 class GenieAgentDefinition:
     """The definition of a Genie Agent."""
 
@@ -426,11 +385,11 @@ class GenieAgentDefinition:
     config: Optional[GenieAgentConfig] = None
     """General settings of the Genie Agent."""
 
-    data_sources: Optional[GenieAgentDataSources] = None
-    """The data the Genie Agent can access."""
-
     instructions: Optional[GenieAgentInstructions] = None
     """Instructions and SQL that guide how the Genie Agent answers questions."""
+
+    resources: Optional[GenieAgentResources] = None
+    """The resources the Genie Agent can use: data, SQL functions, connections, and sub-agents."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieAgentDefinition into a dictionary suitable for use as a JSON request body."""
@@ -439,10 +398,10 @@ class GenieAgentDefinition:
             body["benchmarks"] = self.benchmarks.as_dict()
         if self.config:
             body["config"] = self.config.as_dict()
-        if self.data_sources:
-            body["data_sources"] = self.data_sources.as_dict()
         if self.instructions:
             body["instructions"] = self.instructions.as_dict()
+        if self.resources:
+            body["resources"] = self.resources.as_dict()
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -452,10 +411,10 @@ class GenieAgentDefinition:
             body["benchmarks"] = self.benchmarks
         if self.config:
             body["config"] = self.config
-        if self.data_sources:
-            body["data_sources"] = self.data_sources
         if self.instructions:
             body["instructions"] = self.instructions
+        if self.resources:
+            body["resources"] = self.resources
         return body
 
     @classmethod
@@ -464,8 +423,8 @@ class GenieAgentDefinition:
         return cls(
             benchmarks=_from_dict(d, "benchmarks", GenieAgentBenchmarks),
             config=_from_dict(d, "config", GenieAgentConfig),
-            data_sources=_from_dict(d, "data_sources", GenieAgentDataSources),
             instructions=_from_dict(d, "instructions", GenieAgentInstructions),
+            resources=_from_dict(d, "resources", GenieAgentResources),
         )
 
 
@@ -540,14 +499,11 @@ class GenieAgentInstructions:
     join_specs: Optional[List[GenieAgentJoinSpec]] = None
     """Predefined joins between tables or metric views."""
 
-    sql_functions: Optional[List[GenieAgentSqlFunction]] = None
-    """Unity Catalog SQL functions the generated SQL may call."""
-
     sql_snippets: Optional[GenieAgentSqlSnippets] = None
     """Reusable SQL filters, expressions, and measures."""
 
-    text_instructions: Optional[List[GenieAgentTextInstruction]] = None
-    """General text instructions. At most one text instruction is supported."""
+    text_instruction: Optional[GenieAgentTextInstruction] = None
+    """The general text instruction."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieAgentInstructions into a dictionary suitable for use as a JSON request body."""
@@ -556,12 +512,10 @@ class GenieAgentInstructions:
             body["example_question_sqls"] = [v.as_dict() for v in self.example_question_sqls]
         if self.join_specs:
             body["join_specs"] = [v.as_dict() for v in self.join_specs]
-        if self.sql_functions:
-            body["sql_functions"] = [v.as_dict() for v in self.sql_functions]
         if self.sql_snippets:
             body["sql_snippets"] = self.sql_snippets.as_dict()
-        if self.text_instructions:
-            body["text_instructions"] = [v.as_dict() for v in self.text_instructions]
+        if self.text_instruction:
+            body["text_instruction"] = self.text_instruction.as_dict()
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -571,12 +525,10 @@ class GenieAgentInstructions:
             body["example_question_sqls"] = self.example_question_sqls
         if self.join_specs:
             body["join_specs"] = self.join_specs
-        if self.sql_functions:
-            body["sql_functions"] = self.sql_functions
         if self.sql_snippets:
             body["sql_snippets"] = self.sql_snippets
-        if self.text_instructions:
-            body["text_instructions"] = self.text_instructions
+        if self.text_instruction:
+            body["text_instruction"] = self.text_instruction
         return body
 
     @classmethod
@@ -585,9 +537,8 @@ class GenieAgentInstructions:
         return cls(
             example_question_sqls=_repeated_dict(d, "example_question_sqls", GenieAgentExampleQuestionSql),
             join_specs=_repeated_dict(d, "join_specs", GenieAgentJoinSpec),
-            sql_functions=_repeated_dict(d, "sql_functions", GenieAgentSqlFunction),
             sql_snippets=_from_dict(d, "sql_snippets", GenieAgentSqlSnippets),
-            text_instructions=_repeated_dict(d, "text_instructions", GenieAgentTextInstruction),
+            text_instruction=_from_dict(d, "text_instruction", GenieAgentTextInstruction),
         )
 
 
@@ -736,6 +687,59 @@ class GenieAgentMcpConnection:
     def from_dict(cls, d: Dict[str, Any]) -> GenieAgentMcpConnection:
         """Deserializes the GenieAgentMcpConnection from a dictionary."""
         return cls(mcp_connection=d.get("mcp_connection", None))
+
+
+@dataclass
+class GenieAgentResources:
+    """The resources a Genie Agent can use."""
+
+    mcp_connections: Optional[List[GenieAgentMcpConnection]] = None
+    """Unity Catalog MCP connections, sorted by ``mcp_connection``."""
+
+    sql_functions: Optional[List[GenieAgentSqlFunction]] = None
+    """Unity Catalog SQL functions the generated SQL may call, sorted by ``id``, then ``identifier``."""
+
+    tables: Optional[List[GenieAgentTable]] = None
+    """Unity Catalog tables, views, and metric views, sorted by ``identifier``."""
+
+    volumes: Optional[List[GenieAgentVolume]] = None
+    """Unity Catalog volumes, sorted by ``path``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the GenieAgentResources into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.mcp_connections:
+            body["mcp_connections"] = [v.as_dict() for v in self.mcp_connections]
+        if self.sql_functions:
+            body["sql_functions"] = [v.as_dict() for v in self.sql_functions]
+        if self.tables:
+            body["tables"] = [v.as_dict() for v in self.tables]
+        if self.volumes:
+            body["volumes"] = [v.as_dict() for v in self.volumes]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the GenieAgentResources into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.mcp_connections:
+            body["mcp_connections"] = self.mcp_connections
+        if self.sql_functions:
+            body["sql_functions"] = self.sql_functions
+        if self.tables:
+            body["tables"] = self.tables
+        if self.volumes:
+            body["volumes"] = self.volumes
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> GenieAgentResources:
+        """Deserializes the GenieAgentResources from a dictionary."""
+        return cls(
+            mcp_connections=_repeated_dict(d, "mcp_connections", GenieAgentMcpConnection),
+            sql_functions=_repeated_dict(d, "sql_functions", GenieAgentSqlFunction),
+            tables=_repeated_dict(d, "tables", GenieAgentTable),
+            volumes=_repeated_dict(d, "volumes", GenieAgentVolume),
+        )
 
 
 @dataclass
@@ -1305,7 +1309,7 @@ class ListGenieAgentsResponse:
     """The Genie Agents, with the fields selected by the request's ``view``."""
 
     next_page_token: Optional[str] = None
-    """Token to get the next page of results."""
+    """Token to get the next page of results. Absent when there are no more results."""
 
     unreachable: Optional[List[str]] = None
     """Resource names, in the form ``agents/{genie_agent_id}``, of Genie Agents in this page that could
@@ -1362,8 +1366,8 @@ class GenieAgentsAPI:
         :param genie_agent_id: str (optional)
           The ID for the new Genie Agent: 32 lowercase hexadecimal characters (a UUID without dashes), not all
           zeros. Assigned by the server if omitted. Fails with ALREADY_EXISTS if the ID is in use in the
-          workspace, including by a Genie Agent in the trash, or PERMISSION_DENIED if the caller cannot view
-          the Genie Agent using it.
+          workspace, including by a Genie Agent in the trash, or PERMISSION_DENIED if the ID belongs to a
+          Genie Agent the caller can't view.
 
         :returns: :class:`GenieAgent`
         """
@@ -1447,7 +1451,8 @@ class GenieAgentsAPI:
           this method is rejected with INVALID_PARAMETER_VALUE.
         :param view: :class:`GenieAgentView` (optional)
           The fields to return for each Genie Agent. Defaults to ``GENIE_AGENT_VIEW_BASIC``. Use
-          ``GENIE_AGENT_VIEW_FULL`` only when the agent bodies are needed, since it returns smaller pages.
+          ``GENIE_AGENT_VIEW_FULL`` only when the Genie Agent definitions are needed, since it returns smaller
+          pages.
 
         :returns: Iterator over :class:`GenieAgent`
         """
@@ -1479,12 +1484,12 @@ class GenieAgentsAPI:
     def update_genie_agent(
         self, name: str, genie_agent: GenieAgent, update_mask: FieldMask, *, etag: Optional[str] = None
     ) -> GenieAgent:
-        """Updates a Genie Agent. Only the fields named in update_mask are applied.
+        """Updates a Genie Agent. Only the fields named in ``update_mask`` are applied.
 
         :param name: str
           The resource name of the Genie Agent, in the form ``agents/{genie_agent_id}``. Ignored on create.
         :param genie_agent: :class:`GenieAgent`
-          The Genie Agent to update. Its ``name`` identifies the resource; fields named in update_mask are
+          The Genie Agent to update. Its ``name`` identifies the resource; fields named in ``update_mask`` are
           applied.
         :param update_mask: FieldMask
           The set of fields to update. The mask is required and must name at least one field; an empty or
@@ -1493,14 +1498,15 @@ class GenieAgentsAPI:
           A field named in the mask takes the value from ``genie_agent``, even when it is unset there: an
           unset ``description`` is cleared; an unset ``display_name``, ``warehouse_id``, or ``definition`` is
           rejected with INVALID_PARAMETER_VALUE; an unset ``parent_path`` is cleared without moving the Genie
-          Agent. ``definition`` is replaced as a whole; paths within it are not supported.
+          Agent. ``definition`` is replaced as a whole.
 
           The special value ``*`` replaces the whole Genie Agent, as if every updatable field were named. It
           must be the only path in the mask. Prefer naming fields explicitly: with ``*``, any field added to
           Genie Agent later is also replaced, so a client unaware of it may clear it.
         :param etag: str (optional)
           Etag from a previous read. On mismatch the update fails with ABORTED (metadata changes may already
-          be applied); get the agent and retry. May return TEMPORARILY_UNAVAILABLE.
+          be applied); get the Genie Agent and retry. The update can also fail with TEMPORARILY_UNAVAILABLE;
+          retry it.
 
         :returns: :class:`GenieAgent`
         """

@@ -90,49 +90,62 @@ class Aggregation(Enum):
 
 @dataclass
 class Alert:
+    """A legacy Databricks SQL alert. An alert runs a saved query, compares a column of the result
+    against a threshold, and notifies its subscribers when the condition is met. See
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy for details."""
+
     condition: Optional[AlertCondition] = None
-    """Trigger conditions of the alert."""
+    """Condition that triggers the alert: a column of the query result, a comparison operator, and a
+    threshold value. The value in the first row of the column is evaluated; aggregations are not
+    supported through this API."""
 
     create_time: Optional[str] = None
     """The timestamp indicating when the alert was created."""
 
     custom_body: Optional[str] = None
-    """Custom body of alert notification, if it exists. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom body of the alert notification. It can use the template variables and HTML described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default notification
+    body is used."""
 
     custom_subject: Optional[str] = None
-    """Custom subject of alert notification, if it exists. This can include email subject entries and
-    Slack notification headers, for example. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom subject of the alert notification, used as the email subject or the Slack message header.
+    It can use the template variables described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default subject is
+    used."""
 
     display_name: Optional[str] = None
-    """The display name of the alert."""
+    """Display name of the alert, shown in list views and notifications. It must not be empty."""
 
     id: Optional[str] = None
     """UUID identifying the alert."""
 
     lifecycle_state: Optional[LifecycleState] = None
-    """The workspace state of the alert. Used for tracking trashed status."""
+    """Lifecycle state of the alert: ``ACTIVE``, or ``TRASHED`` after it has been moved to the trash."""
 
     notify_on_ok: Optional[bool] = None
-    """Whether to notify alert subscribers when alert returns back to normal."""
+    """Whether to notify subscribers when the alert state changes from ``TRIGGERED`` back to ``OK``.
+    Defaults to true."""
 
     owner_user_name: Optional[str] = None
     """The owner's username. This field is set to "Unavailable" if the user has been deleted."""
 
     parent_path: Optional[str] = None
-    """The workspace path of the folder containing the alert."""
+    """Workspace path of the folder containing the alert. Defaults to the creator's home folder when
+    omitted on create. It cannot be changed after creation."""
 
     query_id: Optional[str] = None
-    """UUID of the query attached to the alert."""
+    """UUID of the saved query whose result the alert evaluates. The caller must have permission to
+    view the query."""
 
     seconds_to_retrigger: Optional[int] = None
-    """Number of seconds an alert must wait after being triggered to rearm itself. After rearming, it
-    can be triggered again. If 0 or not specified, the alert will not be triggered again."""
+    """Number of seconds the alert waits after a notification before it can notify again while its
+    state stays ``TRIGGERED``. If 0 or not specified, the alert notifies once when its state changes
+    to ``TRIGGERED`` and does not notify again until its state has changed."""
 
     state: Optional[AlertState] = None
-    """Current state of the alert's trigger status. This field is set to UNKNOWN if the alert has not
-    yet been evaluated or ran into an error during the last evaluation."""
+    """Current state of the alert's trigger status: ``TRIGGERED`` if the condition was met on the last
+    evaluation, ``OK`` if it was not, and ``UNKNOWN`` if the alert has not yet been evaluated or ran
+    into an error during the last evaluation."""
 
     trigger_time: Optional[str] = None
     """Timestamp when the alert was last triggered, if the alert has been triggered before."""
@@ -235,16 +248,20 @@ class Alert:
 @dataclass
 class AlertCondition:
     empty_result_state: Optional[AlertState] = None
-    """Alert state if result is empty."""
+    """State the alert takes when the query returns no rows. Defaults to ``UNKNOWN`` when not set."""
 
     op: Optional[AlertOperator] = None
-    """Operator used for comparison in alert evaluation."""
+    """Comparison operator applied between the operand column value and the threshold. The alert is
+    triggered when the comparison is true. ``IS_NULL`` triggers when the column value is null; a
+    threshold must still be supplied but its value is ignored."""
 
     operand: Optional[AlertConditionOperand] = None
-    """Name of the column from the query result to use for comparison in alert evaluation."""
+    """Left-hand side of the comparison. Through this API it must be a ``column`` naming a column of
+    the query result; the value in the first row of that column is compared against the threshold."""
 
     threshold: Optional[AlertConditionThreshold] = None
-    """Threshold value used for comparison in alert evaluation."""
+    """Right-hand side of the comparison. Through this API it must be a fixed ``value`` whose type
+    matches the operand column."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertCondition into a dictionary suitable for use as a JSON request body."""
@@ -286,6 +303,7 @@ class AlertCondition:
 @dataclass
 class AlertConditionOperand:
     column: Optional[AlertOperandColumn] = None
+    """A column of the query result. Used for the ``operand`` of a condition."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertConditionOperand into a dictionary suitable for use as a JSON request body."""
@@ -310,6 +328,7 @@ class AlertConditionOperand:
 @dataclass
 class AlertConditionThreshold:
     value: Optional[AlertOperandValue] = None
+    """A fixed value. Used for the ``threshold`` of a condition."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertConditionThreshold into a dictionary suitable for use as a JSON request body."""
@@ -350,6 +369,7 @@ class AlertLifecycleState(Enum):
 @dataclass
 class AlertOperandColumn:
     name: Optional[str] = None
+    """Name of the column in the query result."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertOperandColumn into a dictionary suitable for use as a JSON request body."""
@@ -374,10 +394,13 @@ class AlertOperandColumn:
 @dataclass
 class AlertOperandValue:
     bool_value: Optional[bool] = None
+    """Boolean threshold, for boolean columns."""
 
     double_value: Optional[float] = None
+    """Numeric threshold, for numeric columns."""
 
     string_value: Optional[str] = None
+    """String threshold, for string or timestamp columns."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertOperandValue into a dictionary suitable for use as a JSON request body."""
@@ -1536,33 +1559,45 @@ class ComparisonOperator(Enum):
 
 @dataclass
 class CreateAlertRequestAlert:
+    """A legacy Databricks SQL alert. An alert runs a saved query, compares a column of the result
+    against a threshold, and notifies its subscribers when the condition is met. See
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy for details."""
+
     condition: Optional[AlertCondition] = None
-    """Trigger conditions of the alert."""
+    """Condition that triggers the alert: a column of the query result, a comparison operator, and a
+    threshold value. The value in the first row of the column is evaluated; aggregations are not
+    supported through this API."""
 
     custom_body: Optional[str] = None
-    """Custom body of alert notification, if it exists. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom body of the alert notification. It can use the template variables and HTML described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default notification
+    body is used."""
 
     custom_subject: Optional[str] = None
-    """Custom subject of alert notification, if it exists. This can include email subject entries and
-    Slack notification headers, for example. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom subject of the alert notification, used as the email subject or the Slack message header.
+    It can use the template variables described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default subject is
+    used."""
 
     display_name: Optional[str] = None
-    """The display name of the alert."""
+    """Display name of the alert, shown in list views and notifications. It must not be empty."""
 
     notify_on_ok: Optional[bool] = None
-    """Whether to notify alert subscribers when alert returns back to normal."""
+    """Whether to notify subscribers when the alert state changes from ``TRIGGERED`` back to ``OK``.
+    Defaults to true."""
 
     parent_path: Optional[str] = None
-    """The workspace path of the folder containing the alert."""
+    """Workspace path of the folder containing the alert. Defaults to the creator's home folder when
+    omitted on create. It cannot be changed after creation."""
 
     query_id: Optional[str] = None
-    """UUID of the query attached to the alert."""
+    """UUID of the saved query whose result the alert evaluates. The caller must have permission to
+    view the query."""
 
     seconds_to_retrigger: Optional[int] = None
-    """Number of seconds an alert must wait after being triggered to rearm itself. After rearming, it
-    can be triggered again. If 0 or not specified, the alert will not be triggered again."""
+    """Number of seconds the alert waits after a notification before it can notify again while its
+    state stays ``TRIGGERED``. If 0 or not specified, the alert notifies once when its state changes
+    to ``TRIGGERED`` and does not notify again until its state has changed."""
 
     def as_dict(self) -> dict:
         """Serializes the CreateAlertRequestAlert into a dictionary suitable for use as a JSON request body."""
@@ -2336,14 +2371,17 @@ class DefaultWarehouseOverride:
     """The type of override behavior."""
 
     default_warehouse_override_id: Optional[str] = None
-    """The ID component of the resource name (user ID)."""
+    """The numeric ID of the user that the override applies to. It is the last component of ``name``."""
 
     name: Optional[str] = None
     """The resource name of the default warehouse override. Format:
-    default-warehouse-overrides/{default_warehouse_override_id}"""
+    default-warehouse-overrides/{default_warehouse_override_id} Responses always contain the numeric
+    user ID, even when the request used ``me``."""
 
     warehouse_id: Optional[str] = None
-    """The specific warehouse ID when type is CUSTOM. Not set for LAST_SELECTED type."""
+    """The ID of the SQL warehouse to preselect when ``type`` is ``CUSTOM``. It is required for
+    ``CUSTOM`` and must be a valid warehouse ID. It is ignored for ``LAST_SELECTED`` and is not
+    returned for that type."""
 
     def as_dict(self) -> dict:
         """Serializes the DefaultWarehouseOverride into a dictionary suitable for use as a JSON request body."""
@@ -2607,7 +2645,7 @@ class EndpointInfo:
     """Name of the user who created the warehouse. Set by the server and ignored in requests."""
 
     customer_version_label: Optional[str] = None
-    """Compute version label for a REALTIME warehouse. This field is output only."""
+    """Compute version label for a Real-Time warehouse. This field is output only."""
 
     enable_photon: Optional[bool] = None
     """Configures whether the warehouse should use Photon optimized clusters.
@@ -2630,7 +2668,7 @@ class EndpointInfo:
     """JDBC connection string for the warehouse."""
 
     max_dbu: Optional[int] = None
-    """Maximum compute capacity of a real-time SQL warehouse, in DBU per hour. Must be at least the
+    """Maximum autoscaling capacity of a Real-Time SQL warehouse, in DBU per hour. Must be at least the
     minimum DBU for the selected warehouse size and no greater than the configured DBU limit. Actual
     capacity may be below this ceiling."""
 
@@ -2707,8 +2745,9 @@ class EndpointInfo:
     - Number of tags < 45."""
 
     warehouse_type: Optional[EndpointInfoWarehouseType] = None
-    """Warehouse type: ``PRO`` or ``CLASSIC``. If you want to use serverless compute, you must set to
-    ``PRO`` and also set the field ``enable_serverless_compute`` to ``true``."""
+    """Warehouse type: ``PRO``, ``CLASSIC``, or ``REALTIME``. For serverless compute, use ``PRO`` or
+    ``REALTIME`` with ``enable_serverless_compute=true``. ``REALTIME`` requires serverless compute
+    and Photon; ``enable_photon`` defaults to ``true``."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointInfo into a dictionary suitable for use as a JSON request body."""
@@ -3301,7 +3340,7 @@ class GetWarehouseResponse:
     """Name of the user who created the warehouse. Set by the server and ignored in requests."""
 
     customer_version_label: Optional[str] = None
-    """Compute version label for a REALTIME warehouse. This field is output only."""
+    """Compute version label for a Real-Time warehouse. This field is output only."""
 
     enable_photon: Optional[bool] = None
     """Configures whether the warehouse should use Photon optimized clusters.
@@ -3324,7 +3363,7 @@ class GetWarehouseResponse:
     """JDBC connection string for the warehouse."""
 
     max_dbu: Optional[int] = None
-    """Maximum compute capacity of a real-time SQL warehouse, in DBU per hour. Must be at least the
+    """Maximum autoscaling capacity of a Real-Time SQL warehouse, in DBU per hour. Must be at least the
     minimum DBU for the selected warehouse size and no greater than the configured DBU limit. Actual
     capacity may be below this ceiling."""
 
@@ -3401,8 +3440,9 @@ class GetWarehouseResponse:
     - Number of tags < 45."""
 
     warehouse_type: Optional[GetWarehouseResponseWarehouseType] = None
-    """Warehouse type: ``PRO`` or ``CLASSIC``. If you want to use serverless compute, you must set to
-    ``PRO`` and also set the field ``enable_serverless_compute`` to ``true``."""
+    """Warehouse type: ``PRO``, ``CLASSIC``, or ``REALTIME``. For serverless compute, use ``PRO`` or
+    ``REALTIME`` with ``enable_serverless_compute=true``. ``REALTIME`` requires serverless compute
+    and Photon; ``enable_photon`` defaults to ``true``."""
 
     def as_dict(self) -> dict:
         """Serializes the GetWarehouseResponse into a dictionary suitable for use as a JSON request body."""
@@ -4090,8 +4130,10 @@ class LifecycleState(Enum):
 @dataclass
 class ListAlertsResponse:
     next_page_token: Optional[str] = None
+    """Token to pass as ``page_token`` to fetch the next page. Omitted when there are no more pages."""
 
     results: Optional[List[ListAlertsResponseAlert]] = None
+    """Alerts on this page."""
 
     def as_dict(self) -> dict:
         """Serializes the ListAlertsResponse into a dictionary suitable for use as a JSON request body."""
@@ -4122,46 +4164,58 @@ class ListAlertsResponse:
 
 @dataclass
 class ListAlertsResponseAlert:
+    """A legacy Databricks SQL alert. An alert runs a saved query, compares a column of the result
+    against a threshold, and notifies its subscribers when the condition is met. See
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy for details."""
+
     condition: Optional[AlertCondition] = None
-    """Trigger conditions of the alert."""
+    """Condition that triggers the alert: a column of the query result, a comparison operator, and a
+    threshold value. The value in the first row of the column is evaluated; aggregations are not
+    supported through this API."""
 
     create_time: Optional[str] = None
     """The timestamp indicating when the alert was created."""
 
     custom_body: Optional[str] = None
-    """Custom body of alert notification, if it exists. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom body of the alert notification. It can use the template variables and HTML described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default notification
+    body is used."""
 
     custom_subject: Optional[str] = None
-    """Custom subject of alert notification, if it exists. This can include email subject entries and
-    Slack notification headers, for example. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom subject of the alert notification, used as the email subject or the Slack message header.
+    It can use the template variables described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default subject is
+    used."""
 
     display_name: Optional[str] = None
-    """The display name of the alert."""
+    """Display name of the alert, shown in list views and notifications. It must not be empty."""
 
     id: Optional[str] = None
     """UUID identifying the alert."""
 
     lifecycle_state: Optional[LifecycleState] = None
-    """The workspace state of the alert. Used for tracking trashed status."""
+    """Lifecycle state of the alert: ``ACTIVE``, or ``TRASHED`` after it has been moved to the trash."""
 
     notify_on_ok: Optional[bool] = None
-    """Whether to notify alert subscribers when alert returns back to normal."""
+    """Whether to notify subscribers when the alert state changes from ``TRIGGERED`` back to ``OK``.
+    Defaults to true."""
 
     owner_user_name: Optional[str] = None
     """The owner's username. This field is set to "Unavailable" if the user has been deleted."""
 
     query_id: Optional[str] = None
-    """UUID of the query attached to the alert."""
+    """UUID of the saved query whose result the alert evaluates. The caller must have permission to
+    view the query."""
 
     seconds_to_retrigger: Optional[int] = None
-    """Number of seconds an alert must wait after being triggered to rearm itself. After rearming, it
-    can be triggered again. If 0 or not specified, the alert will not be triggered again."""
+    """Number of seconds the alert waits after a notification before it can notify again while its
+    state stays ``TRIGGERED``. If 0 or not specified, the alert notifies once when its state changes
+    to ``TRIGGERED`` and does not notify again until its state has changed."""
 
     state: Optional[AlertState] = None
-    """Current state of the alert's trigger status. This field is set to UNKNOWN if the alert has not
-    yet been evaluated or ran into an error during the last evaluation."""
+    """Current state of the alert's trigger status: ``TRIGGERED`` if the condition was met on the last
+    evaluation, ``OK`` if it was not, and ``UNKNOWN`` if the alert has not yet been evaluated or ran
+    into an error during the last evaluation."""
 
     trigger_time: Optional[str] = None
     """Timestamp when the alert was last triggered, if the alert has been triggered before."""
@@ -7011,33 +7065,44 @@ class TransferOwnershipObjectId:
 
 @dataclass
 class UpdateAlertRequestAlert:
+    """A legacy Databricks SQL alert. An alert runs a saved query, compares a column of the result
+    against a threshold, and notifies its subscribers when the condition is met. See
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy for details."""
+
     condition: Optional[AlertCondition] = None
-    """Trigger conditions of the alert."""
+    """Condition that triggers the alert: a column of the query result, a comparison operator, and a
+    threshold value. The value in the first row of the column is evaluated; aggregations are not
+    supported through this API."""
 
     custom_body: Optional[str] = None
-    """Custom body of alert notification, if it exists. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom body of the alert notification. It can use the template variables and HTML described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default notification
+    body is used."""
 
     custom_subject: Optional[str] = None
-    """Custom subject of alert notification, if it exists. This can include email subject entries and
-    Slack notification headers, for example. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom subject of the alert notification, used as the email subject or the Slack message header.
+    It can use the template variables described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default subject is
+    used."""
 
     display_name: Optional[str] = None
-    """The display name of the alert."""
+    """Display name of the alert, shown in list views and notifications. It must not be empty."""
 
     notify_on_ok: Optional[bool] = None
-    """Whether to notify alert subscribers when alert returns back to normal."""
+    """Whether to notify subscribers when the alert state changes from ``TRIGGERED`` back to ``OK``.
+    Defaults to true."""
 
     owner_user_name: Optional[str] = None
     """The owner's username. This field is set to "Unavailable" if the user has been deleted."""
 
     query_id: Optional[str] = None
-    """UUID of the query attached to the alert."""
+    """UUID of the saved query whose result the alert evaluates. The caller must have permission to
+    view the query."""
 
     seconds_to_retrigger: Optional[int] = None
-    """Number of seconds an alert must wait after being triggered to rearm itself. After rearming, it
-    can be triggered again. If 0 or not specified, the alert will not be triggered again."""
+    """Number of seconds the alert waits after a notification before it can notify again while its
+    state stays ``TRIGGERED``. If 0 or not specified, the alert notifies once when its state changes
+    to ``TRIGGERED`` and does not notify again until its state has changed."""
 
     def as_dict(self) -> dict:
         """Serializes the UpdateAlertRequestAlert into a dictionary suitable for use as a JSON request body."""
@@ -7885,6 +7950,7 @@ class AlertsAPI:
         """Creates an alert.
 
         :param alert: :class:`CreateAlertRequestAlert` (optional)
+          The alert to create. A display name, a ``query_id``, and a ``condition`` are required.
         :param auto_resolve_display_name: bool (optional)
           If true, automatically resolve alert display name conflicts. Otherwise, fail the request if the
           alert's display name conflicts with an existing alert's display name.
@@ -7915,6 +7981,7 @@ class AlertsAPI:
         deleted after 30 days.
 
         :param id: str
+          UUID of the alert to move to the trash.
 
 
         """
@@ -7933,6 +8000,7 @@ class AlertsAPI:
         """Gets an alert.
 
         :param id: str
+          UUID of the alert to fetch.
 
         :returns: :class:`Alert`
         """
@@ -7955,7 +8023,9 @@ class AlertsAPI:
         concurrently 10 or more times could result in throttling, service degradation, or a temporary ban.
 
         :param page_size: int (optional)
+          Maximum number of alerts to return per page.
         :param page_token: str (optional)
+          Token from the ``next_page_token`` of a previous response. Omit it to fetch the first page.
 
         :returns: Iterator over :class:`ListAlertsResponseAlert`
         """
@@ -7990,10 +8060,15 @@ class AlertsAPI:
         alert: Optional[UpdateAlertRequestAlert] = None,
         auto_resolve_display_name: Optional[bool] = None,
     ) -> Alert:
-        """Updates an alert.
+        """Updates the fields of an alert named in ``update_mask``. Changing ``owner_user_name`` requires
+        workspace admin privileges; changing any other field requires CAN MANAGE permission on the alert.
 
         :param id: str
+          UUID of the alert to update.
         :param update_mask: str
+          Comma-separated list of the alert fields to update, such as ``display_name`` or ``condition``.
+          Fields not listed keep their current values.
+
           The field mask must be a single string, with multiple fields separated by commas (no spaces). The
           field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
           ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
@@ -8004,6 +8079,7 @@ class AlertsAPI:
           fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
           API changes in the future.
         :param alert: :class:`UpdateAlertRequestAlert` (optional)
+          Alert fields to update. Only the fields named in ``update_mask`` are changed.
         :param auto_resolve_display_name: bool (optional)
           If true, automatically resolve alert display name conflicts. Otherwise, fail the request if the
           alert's display name conflicts with an existing alert's display name.
@@ -10167,7 +10243,7 @@ class WarehousesAPI:
         :param creator_name: str (optional)
           Name of the user who created the warehouse. Set by the server and ignored in requests.
         :param customer_version_label: str (optional)
-          Compute version label for a REALTIME warehouse. This field is output only.
+          Compute version label for a Real-Time warehouse. This field is output only.
         :param enable_photon: bool (optional)
           Configures whether the warehouse should use Photon optimized clusters.
 
@@ -10177,9 +10253,9 @@ class WarehousesAPI:
         :param instance_profile_arn: str (optional)
           Deprecated. Instance profile used to pass IAM role to the cluster
         :param max_dbu: int (optional)
-          Maximum compute capacity of a real-time SQL warehouse, in DBU per hour. Must be at least the minimum
-          DBU for the selected warehouse size and no greater than the configured DBU limit. Actual capacity
-          may be below this ceiling.
+          Maximum autoscaling capacity of a Real-Time SQL warehouse, in DBU per hour. Must be at least the
+          minimum DBU for the selected warehouse size and no greater than the configured DBU limit. Actual
+          capacity may be below this ceiling.
         :param max_num_clusters: int (optional)
           Maximum number of clusters that the autoscaler will create to handle concurrent queries.
 
@@ -10232,8 +10308,9 @@ class WarehousesAPI:
 
           - Number of tags < 45.
         :param warehouse_type: :class:`CreateWarehouseRequestWarehouseType` (optional)
-          Warehouse type: ``PRO`` or ``CLASSIC``. If you want to use serverless compute, you must set to
-          ``PRO`` and also set the field ``enable_serverless_compute`` to ``true``.
+          Warehouse type: ``PRO``, ``CLASSIC``, or ``REALTIME``. For serverless compute, use ``PRO`` or
+          ``REALTIME`` with ``enable_serverless_compute=true``. ``REALTIME`` requires serverless compute and
+          Photon; ``enable_photon`` defaults to ``true``.
 
         :returns:
           Long-running operation waiter for :class:`GetWarehouseResponse`.
@@ -10337,7 +10414,8 @@ class WarehousesAPI:
         self, default_warehouse_override: DefaultWarehouseOverride, default_warehouse_override_id: str
     ) -> DefaultWarehouseOverride:
         """Creates a new default warehouse override for a user. Users can create their own override. Admins can
-        create overrides for any user.
+        create overrides for any user. If the user already has an override, the request fails with
+        ``ALREADY_EXISTS``.
 
         :param default_warehouse_override: :class:`DefaultWarehouseOverride`
           Required. The default warehouse override to create.
@@ -10466,7 +10544,7 @@ class WarehousesAPI:
         :param creator_name: str (optional)
           Name of the user who created the warehouse. Set by the server and ignored in requests.
         :param customer_version_label: str (optional)
-          Compute version label for a REALTIME warehouse. This field is output only.
+          Compute version label for a Real-Time warehouse. This field is output only.
         :param enable_photon: bool (optional)
           Configures whether the warehouse should use Photon optimized clusters.
 
@@ -10476,9 +10554,9 @@ class WarehousesAPI:
         :param instance_profile_arn: str (optional)
           Deprecated. Instance profile used to pass IAM role to the cluster
         :param max_dbu: int (optional)
-          Maximum compute capacity of a real-time SQL warehouse, in DBU per hour. Must be at least the minimum
-          DBU for the selected warehouse size and no greater than the configured DBU limit. Actual capacity
-          may be below this ceiling.
+          Maximum autoscaling capacity of a Real-Time SQL warehouse, in DBU per hour. Must be at least the
+          minimum DBU for the selected warehouse size and no greater than the configured DBU limit. Actual
+          capacity may be below this ceiling.
         :param max_num_clusters: int (optional)
           Maximum number of clusters that the autoscaler will create to handle concurrent queries.
 
@@ -10531,8 +10609,9 @@ class WarehousesAPI:
 
           - Number of tags < 45.
         :param warehouse_type: :class:`EditWarehouseRequestWarehouseType` (optional)
-          Warehouse type: ``PRO`` or ``CLASSIC``. If you want to use serverless compute, you must set to
-          ``PRO`` and also set the field ``enable_serverless_compute`` to ``true``.
+          Warehouse type: ``PRO``, ``CLASSIC``, or ``REALTIME``. For serverless compute, use ``PRO`` or
+          ``REALTIME`` with ``enable_serverless_compute=true``. ``REALTIME`` requires serverless compute and
+          Photon; ``enable_photon`` defaults to ``true``.
 
         :returns:
           Long-running operation waiter for :class:`GetWarehouseResponse`.
@@ -10652,8 +10731,8 @@ class WarehousesAPI:
 
     def get_default_warehouse_override(self, name: str) -> DefaultWarehouseOverride:
         """Returns the default warehouse override for a user. Users can fetch their own override. Admins can
-        fetch overrides for any user. If no override exists, the UI will fallback to the workspace default
-        warehouse.
+        fetch overrides for any user. If the user has no override, the request fails with ``NOT_FOUND`` and
+        the workspace default warehouse is used.
 
         :param name: str
           Required. The resource name of the default warehouse override to retrieve. Format:
@@ -10991,11 +11070,13 @@ class WarehousesAPI:
         allow_missing: Optional[bool] = None,
     ) -> DefaultWarehouseOverride:
         """Updates an existing default warehouse override for a user. Users can update their own override. Admins
-        can update overrides for any user.
+        can update overrides for any user. If the user has no override, the request fails with ``NOT_FOUND``
+        unless ``allow_missing`` is true.
 
         :param name: str
           The resource name of the default warehouse override. Format:
-          default-warehouse-overrides/{default_warehouse_override_id}
+          default-warehouse-overrides/{default_warehouse_override_id} Responses always contain the numeric
+          user ID, even when the request used ``me``.
         :param default_warehouse_override: :class:`DefaultWarehouseOverride`
           Required. The default warehouse override to update. The name field must be set in the format:
           default-warehouse-overrides/{default_warehouse_override_id} The default_warehouse_override_id can be
@@ -11005,8 +11086,9 @@ class WarehousesAPI:
           be updated. Use "*" to update all fields. When allow_missing is true, this field is ignored and all
           fields are applied.
         :param allow_missing: bool (optional)
-          If set to true, and the override is not found, a new override will be created. In this situation,
-          ``update_mask`` is ignored and all fields are applied. Defaults to false.
+          If set to true, and the override is not found, a new override will be created. Whenever
+          ``allow_missing`` is true, ``update_mask`` is ignored and all fields are applied, whether or not the
+          override already exists. Defaults to false.
 
         :returns: :class:`DefaultWarehouseOverride`
         """
