@@ -515,18 +515,25 @@ class GenieEvalAssessment(Enum):
     NEEDS_REVIEW = "NEEDS_REVIEW"
 
 
+class GenieEvalExecutionMode(Enum):
+    """The mode Genie uses to answer the benchmark questions in an evaluation run."""
+
+    GENIE_EVAL_EXECUTION_MODE_AGENT = "GENIE_EVAL_EXECUTION_MODE_AGENT"
+    GENIE_EVAL_EXECUTION_MODE_CHAT = "GENIE_EVAL_EXECUTION_MODE_CHAT"
+    GENIE_EVAL_EXECUTION_MODE_FLASH = "GENIE_EVAL_EXECUTION_MODE_FLASH"
+
+
 @dataclass
 class GenieEvalResponse:
     response: Optional[str] = None
-    """The content of this entry is the SQL statement when ``response_type`` is SQL, or Genie's text
-    answer when it is TEXT."""
+    """The SQL statement when ``response_type`` is SQL, or the text answer when it is TEXT."""
 
     response_type: Optional[GenieEvalResponseType] = None
     """Whether this entry is a SQL statement or a text answer."""
 
     sql_execution_result: Optional[sql.StatementResponse] = None
-    """Result of executing the SQL statement, only set when ``response_type`` is SQL. The value has the
-    structure of a `Statement Execution API response
+    """Result of running the SQL statement. Only set when ``response_type`` is SQL. Has the structure
+    of a `Statement Execution API response
     <https://docs.databricks.com/api/statement-execution/v1/get-statement-result>`__."""
 
     def as_dict(self) -> dict:
@@ -568,9 +575,7 @@ class GenieEvalResponseType(Enum):
 
 @dataclass
 class GenieEvalResult:
-    """Shows summary information for an evaluation result. For detailed information including SQL
-    execution results, actual/expected responses, and assessment scores, use
-    GenieGetEvalResultDetails."""
+    """Summary of an evaluation result. Get the result details for its assessment and responses."""
 
     result_id: str
     """Unique identifier for this evaluation result."""
@@ -582,21 +587,19 @@ class GenieEvalResult:
     """The ID of the benchmark question that was evaluated."""
 
     benchmark_answer: Optional[str] = None
-    """Benchmark SQL statement that defines the expected answer, as it was when the run started."""
+    """The benchmark SQL when the run started. Empty when the benchmark has no SQL answer."""
 
     created_by_user: Optional[int] = None
-    """ID of the user who started the evaluation run."""
+    """ID of the user who started the run."""
 
     question: Optional[str] = None
-    """Text of the benchmark question as it was when the run started. Later edits to the question do
-    not change it."""
+    """The benchmark question's text when the run started."""
 
     status: Optional[EvaluationStatusType] = None
-    """Current status of this result. NOT_STARTED and RUNNING mean the question has not finished. DONE
-    means Genie answered and the response was assessed. EVALUATION_FAILED means Genie could not
-    answer the question or the benchmark SQL could not run. EVALUATION_CANCELLED and
-    EVALUATION_TIMEOUT mean the run was cancelled or its background job stopped before this question
-    finished."""
+    """Status of this result. NOT_STARTED and RUNNING mean the question has not finished. DONE means
+    Genie answered and the response was assessed. EVALUATION_FAILED means Genie could not answer or
+    the benchmark SQL could not run. EVALUATION_CANCELLED and EVALUATION_TIMEOUT mean the run was
+    cancelled or its background job stopped before this question finished."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieEvalResult into a dictionary suitable for use as a JSON request body."""
@@ -652,7 +655,7 @@ class GenieEvalResult:
 
 @dataclass
 class GenieEvalResultDetails:
-    """Shows detailed information for an evaluation result."""
+    """Details of an evaluation result."""
 
     result_id: str
     """The unique identifier for the evaluation result."""
@@ -664,19 +667,17 @@ class GenieEvalResultDetails:
     """The ID of the benchmark question that was evaluated."""
 
     actual_response: Optional[List[GenieEvalResponse]] = None
-    """Genie's response to the benchmark question. A SQL entry carries the generated statement and its
-    execution result, and a TEXT entry carries Genie's text answer. The list is empty when Genie
-    produced no response."""
+    """Genie's response. In chat mode, it contains a SQL entry with the generated statement and its
+    result and/or a TEXT entry with Genie's text answer. In Agent mode and Flash, it contains a TEXT
+    entry with Genie's final answer, or the SQL entry when there is no text answer. It is empty when
+    Genie produced no response."""
 
     assessment: Optional[GenieEvalAssessment] = None
-    """Outcome of comparing Genie's response with the benchmark. GOOD means the results matched, BAD
-    means they differed, and NEEDS_REVIEW means the comparison was inconclusive and a person should
-    review the result. The value is only meaningful once the result status is DONE."""
+    """Assessment of Genie's response against the expected answer: GOOD, BAD, or NEEDS_REVIEW when a
+    person should review it. Only meaningful once the status is DONE."""
 
     assessment_reasons: Optional[List[ScoreReason]] = None
-    """Reasons for the assessment score.
-    
-    Assessment reasons describe why a Genie response was scored as BAD.
+    """Reasons Genie's response may be incorrect.
     
     Deterministic values (compared against the ground truth result):
     
@@ -726,17 +727,31 @@ class GenieEvalResultDetails:
     - LLM_JUDGE_SYNTAX_ERROR (deprecated)
     - LLM_JUDGE_SEMANTIC_ERROR (deprecated)"""
 
+    conversation_id: Optional[str] = None
+    """The conversation Genie answered the question in, for reading the full response: list its
+    messages in chat mode, or its conversation items in Agent mode and Flash."""
+
     eval_run_status: Optional[EvaluationStatusType] = None
-    """Current status of this evaluation result, not of the whole run. Once the status is DONE, the
-    response and automatic assessment are complete. A user can still change the assessment manually."""
+    """Status of this result, not of the whole run. Once DONE, the response and automatic assessment
+    are complete. In chat mode, LLM judge reasons can still be added shortly after, and a user can
+    change the assessment manually."""
+
+    evaluation_note: Optional[str] = None
+    """The benchmark's guidance for assessing a response, such as what a correct answer contains. Not
+    set when the benchmark has no evaluation note."""
 
     expected_response: Optional[List[GenieEvalResponse]] = None
-    """The expected answer from the benchmark question: one SQL entry with the benchmark SQL statement
-    and its execution result."""
+    """The benchmark's expected answer: one SQL entry with the benchmark SQL and its result. Empty when
+    the benchmark has no SQL answer."""
+
+    llm_judge_reasoning: Optional[str] = None
+    """The LLM judge's explanation of its verdict. In Agent mode and Flash the verdict sets the
+    assessment. In chat mode it is advisory and does not change the assessment, and it can be added
+    shortly after the result is DONE. A manual assessment does not change it."""
 
     manual_assessment: Optional[bool] = None
-    """Whether a user set the assessment manually after reviewing the result. A manual assessment
-    replaces the automatic one and clears ``assessment_reasons``."""
+    """Whether a user set the assessment manually. A manual assessment replaces the automatic one and
+    clears ``assessment_reasons``."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieEvalResultDetails into a dictionary suitable for use as a JSON request body."""
@@ -749,10 +764,16 @@ class GenieEvalResultDetails:
             body["assessment_reasons"] = [v.value for v in self.assessment_reasons]
         if self.benchmark_question_id is not None:
             body["benchmark_question_id"] = self.benchmark_question_id
+        if self.conversation_id is not None:
+            body["conversation_id"] = self.conversation_id
         if self.eval_run_status is not None:
             body["eval_run_status"] = self.eval_run_status.value
+        if self.evaluation_note is not None:
+            body["evaluation_note"] = self.evaluation_note
         if self.expected_response:
             body["expected_response"] = [v.as_dict() for v in self.expected_response]
+        if self.llm_judge_reasoning is not None:
+            body["llm_judge_reasoning"] = self.llm_judge_reasoning
         if self.manual_assessment is not None:
             body["manual_assessment"] = self.manual_assessment
         if self.result_id is not None:
@@ -772,10 +793,16 @@ class GenieEvalResultDetails:
             body["assessment_reasons"] = self.assessment_reasons
         if self.benchmark_question_id is not None:
             body["benchmark_question_id"] = self.benchmark_question_id
+        if self.conversation_id is not None:
+            body["conversation_id"] = self.conversation_id
         if self.eval_run_status is not None:
             body["eval_run_status"] = self.eval_run_status
+        if self.evaluation_note is not None:
+            body["evaluation_note"] = self.evaluation_note
         if self.expected_response:
             body["expected_response"] = self.expected_response
+        if self.llm_judge_reasoning is not None:
+            body["llm_judge_reasoning"] = self.llm_judge_reasoning
         if self.manual_assessment is not None:
             body["manual_assessment"] = self.manual_assessment
         if self.result_id is not None:
@@ -792,8 +819,11 @@ class GenieEvalResultDetails:
             assessment=_enum(d, "assessment", GenieEvalAssessment),
             assessment_reasons=_repeated_enum(d, "assessment_reasons", ScoreReason),
             benchmark_question_id=d.get("benchmark_question_id", None),
+            conversation_id=d.get("conversation_id", None),
             eval_run_status=_enum(d, "eval_run_status", EvaluationStatusType),
+            evaluation_note=d.get("evaluation_note", None),
             expected_response=_repeated_dict(d, "expected_response", GenieEvalResponse),
+            llm_judge_reasoning=d.get("llm_judge_reasoning", None),
             manual_assessment=d.get("manual_assessment", None),
             result_id=d.get("result_id", None),
             space_id=d.get("space_id", None),
@@ -802,46 +832,44 @@ class GenieEvalResultDetails:
 
 @dataclass
 class GenieEvalRunResponse:
-    """A benchmark evaluation run. A run asks Genie each selected benchmark question in a Genie space,
-    compares every response with the benchmark SQL, and records one evaluation result per question.
-    Runs execute asynchronously; poll the run until its status is terminal, then list its results.
-    All evaluation run methods require CAN EDIT permission on the space. The public benchmark API
-    currently evaluates chat-mode responses."""
+    """A benchmark evaluation run, which records one evaluation result per benchmark question. Poll the
+    run until its status is terminal, then list its results. All evaluation run methods require CAN
+    EDIT permission on the Agent."""
 
     eval_run_id: str
     """The unique identifier for the evaluation run."""
 
     created_timestamp: Optional[int] = None
-    """Timestamp when the evaluation run was created (milliseconds since epoch)."""
+    """Timestamp when the run was created, in milliseconds since the epoch."""
 
     eval_run_status: Optional[EvaluationStatusType] = None
-    """Current status of the run, derived from the statuses of its results. Unless a result has timed
-    out or the run has been cancelled, the run is RUNNING while any question has not finished. It is
-    DONE once every question has finished, whether it was scored or failed. EVALUATION_CANCELLED
-    means the run was cancelled before all questions finished, and EVALUATION_TIMEOUT means the
-    background evaluation job stopped before they did. DONE, EVALUATION_CANCELLED and
-    EVALUATION_TIMEOUT are terminal run statuses. NOT_STARTED and EVALUATION_FAILED appear only on
-    individual results."""
+    """Status of the run, derived from its results. The run is RUNNING while any question has not
+    finished, and DONE once every question has finished, whether it was assessed or failed.
+    EVALUATION_CANCELLED means the run was cancelled, and EVALUATION_TIMEOUT means its background
+    job stopped, before every question finished. DONE, EVALUATION_CANCELLED and EVALUATION_TIMEOUT
+    are terminal. NOT_STARTED and EVALUATION_FAILED appear only on results."""
+
+    execution_mode: Optional[GenieEvalExecutionMode] = None
+    """The mode Genie used to answer the benchmark questions."""
 
     last_updated_timestamp: Optional[int] = None
-    """Timestamp when the evaluation run was last updated (milliseconds since epoch)."""
+    """Timestamp when the run was last updated, in milliseconds since the epoch."""
 
     num_correct: Optional[int] = None
     """Number of questions whose result is assessed GOOD, including results assessed manually."""
 
     num_done: Optional[int] = None
-    """Number of questions that have finished, either scored (DONE) or failed (EVALUATION_FAILED).
-    Cancelled and timed-out questions are not counted."""
+    """Number of finished questions, whether assessed (DONE) or failed (EVALUATION_FAILED). Cancelled
+    and timed-out questions are not counted."""
 
     num_needs_review: Optional[int] = None
-    """Number of finished questions whose result is assessed NEEDS_REVIEW and has not been reviewed
-    manually yet."""
+    """Number of finished questions assessed NEEDS_REVIEW and not yet reviewed manually."""
 
     num_questions: Optional[int] = None
-    """Total number of questions in the evaluation run."""
+    """Number of questions in the run."""
 
     run_by_user: Optional[int] = None
-    """User ID who initiated the evaluation run."""
+    """ID of the user who started the run."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieEvalRunResponse into a dictionary suitable for use as a JSON request body."""
@@ -852,6 +880,8 @@ class GenieEvalRunResponse:
             body["eval_run_id"] = self.eval_run_id
         if self.eval_run_status is not None:
             body["eval_run_status"] = self.eval_run_status.value
+        if self.execution_mode is not None:
+            body["execution_mode"] = self.execution_mode.value
         if self.last_updated_timestamp is not None:
             body["last_updated_timestamp"] = self.last_updated_timestamp
         if self.num_correct is not None:
@@ -875,6 +905,8 @@ class GenieEvalRunResponse:
             body["eval_run_id"] = self.eval_run_id
         if self.eval_run_status is not None:
             body["eval_run_status"] = self.eval_run_status
+        if self.execution_mode is not None:
+            body["execution_mode"] = self.execution_mode
         if self.last_updated_timestamp is not None:
             body["last_updated_timestamp"] = self.last_updated_timestamp
         if self.num_correct is not None:
@@ -896,6 +928,7 @@ class GenieEvalRunResponse:
             created_timestamp=_int64(d, "created_timestamp"),
             eval_run_id=d.get("eval_run_id", None),
             eval_run_status=_enum(d, "eval_run_status", EvaluationStatusType),
+            execution_mode=_enum(d, "execution_mode", GenieEvalExecutionMode),
             last_updated_timestamp=_int64(d, "last_updated_timestamp"),
             num_correct=_int64(d, "num_correct"),
             num_done=_int64(d, "num_done"),
@@ -1135,7 +1168,7 @@ class GenieListConversationsResponse:
 @dataclass
 class GenieListEvalResultsResponse:
     eval_results: Optional[List[GenieEvalResult]] = None
-    """List of evaluation results for the specified run."""
+    """The run's evaluation results."""
 
     next_page_token: Optional[str] = None
     """The token to use for retrieving the next page of results."""
@@ -3432,18 +3465,24 @@ class GenieAPI:
         return GenieMessage.from_dict(res)
 
     def genie_create_eval_run(
-        self, space_id: str, *, benchmark_question_ids: Optional[List[str]] = None
+        self,
+        space_id: str,
+        *,
+        benchmark_question_ids: Optional[List[str]] = None,
+        execution_mode: Optional[GenieEvalExecutionMode] = None,
     ) -> GenieEvalRunResponse:
-        """Starts a benchmark evaluation run that asks Genie each selected benchmark question in a Genie space
-        and compares every response with the benchmark SQL. The run executes asynchronously: the response is
-        the new run with its current status. If it is still running, poll with the get method until the status
-        is terminal.
+        """Starts a benchmark evaluation run: Genie answers each selected benchmark question, and each response
+        is assessed against the benchmark's expected answer. The run executes asynchronously; poll it with
+        [Get a benchmark evaluation run](:method:genie/geniegetevalrun) until its status is terminal.
 
         :param space_id: str
           The ID associated with the Genie space where the evaluations will be executed.
         :param benchmark_question_ids: List[str] (optional)
-          List of benchmark question IDs to evaluate. These questions must exist in the specified Genie space.
-          If none are specified, then all benchmark questions are evaluated.
+          IDs of the benchmark questions to evaluate. When empty, every benchmark question for the Agent is
+          evaluated.
+        :param execution_mode: :class:`GenieEvalExecutionMode` (optional)
+          The mode Genie uses to answer the benchmark questions. The request is rejected if the requested
+          execution mode is not available for the workspace.
 
         :returns: :class:`GenieEvalRunResponse`
         """
@@ -3451,6 +3490,8 @@ class GenieAPI:
         body = {}
         if benchmark_question_ids is not None:
             body["benchmark_question_ids"] = [v for v in benchmark_question_ids]
+        if execution_mode is not None:
+            body["execution_mode"] = execution_mode.value
         headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
@@ -3464,9 +3505,8 @@ class GenieAPI:
         return GenieEvalRunResponse.from_dict(res)
 
     def genie_get_eval_result_details(self, space_id: str, eval_run_id: str, result_id: str) -> GenieEvalResultDetails:
-        """Gets the full result for one benchmark question in an evaluation run: its assessment and the reasons
-        for it, Genie's response with the SQL execution result, and the expected response from the benchmark.
-        The result must belong to the given run.
+        """Gets the full result for one benchmark question in an evaluation run: the assessment and its reasons,
+        Genie's response, and the expected response. The result must belong to the given run.
 
         :param space_id: str
           The ID associated with the Genie space where the evaluation run is located.
@@ -3526,7 +3566,7 @@ class GenieAPI:
         :param eval_run_id: str
           The unique identifier for the evaluation run.
         :param page_size: int (optional)
-          Maximum number of eval results to return per page.
+          Maximum number of results to return per page.
         :param page_token: str (optional)
           Opaque token to retrieve the next page of results.
 

@@ -1273,8 +1273,13 @@ class DatabricksCliTokenSource(CliTokenSource):
         raise err
 
 
-@oauth_credentials_strategy("databricks-cli", ["host"], supports_group=False)
+@oauth_credentials_strategy("databricks-cli", ["host"], supports_group=True)
 def databricks_cli(cfg: "Config") -> Optional[CredentialsProvider]:
+    if cfg.group_id and "group_id" in cfg._code_fields:
+        raise ValueError(
+            "Databricks CLI authentication does not support group_id supplied in code. "
+            "Run `databricks auth login --profile <name> --group-id <id>` to choose the group."
+        )
     try:
         token_source = DatabricksCliTokenSource(cfg)
     except FileNotFoundError as e:

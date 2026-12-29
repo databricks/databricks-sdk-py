@@ -870,7 +870,6 @@ def test_oidc_supplier_sends_group(requests_mock):
         credentials_provider.google_credentials,
         credentials_provider.google_id,
         credentials_provider.azure_cli,
-        credentials_provider.databricks_cli,
         credentials_provider.metadata_service,
         credentials_provider.model_serving_auth,
     ],

@@ -131,7 +131,7 @@ For all authentication methods, you can override the default behavior in client 
 | Argument                | Description | Environment variable   |
 |-------------------------|-------------|------------------------|
 | `auth_type`             | _(String)_ When multiple auth attributes are available in the environment, use the auth type specified by this argument. This argument also holds the currently selected auth. When set explicitly, the SDK only attempts that authentication method, skipping automatic detection of others. See the [Authentication Types Reference](./auth-types-reference.md) for all valid values, required parameters, and usage examples. | `DATABRICKS_AUTH_TYPE` |
-| `group_id`              | _(String)_ ID of the group role to assume. Supported with `external-browser`, `oauth-m2m`, `github-oidc`, `azure-devops-oidc`, `env-oidc`, `file-oidc`, and `runtime-oauth`. | `DATABRICKS_GROUP_ID` |
+| `group_id`              | _(String)_ ID of the group role to assume. Supported with `external-browser`, `oauth-m2m`, `github-oidc`, `azure-devops-oidc`, `env-oidc`, `file-oidc`, and `runtime-oauth`. With `databricks-cli`, the CLI chooses the group and code-supplied groups are rejected. | `DATABRICKS_GROUP_ID` |
 | `http_timeout_seconds`  | _(Integer)_ Number of seconds for HTTP timeout. Default is _60_. | _(None)_               |
 | `retry_timeout_seconds` | _(Integer)_ Number of seconds to keep retrying HTTP requests. Default is _300 (5 minutes)_. | _(None)_               |
 | `debug_truncate_bytes`  | _(Integer)_ Truncate JSON fields in debug logs above this limit. Default is 96. | `DATABRICKS_DEBUG_TRUNCATE_BYTES` |
@@ -148,7 +148,12 @@ w = WorkspaceClient(debug_headers=True)
 
 ## Group role assumption
 
-Set `group_id`, `DATABRICKS_GROUP_ID`, or `group_id` in the selected configuration profile to use a group role. Explicit client configuration takes precedence over the environment, which takes precedence over the profile. The role replaces the caller's normal permissions for the lifetime of the client.
+With `external-browser`, `oauth-m2m`, `github-oidc`, `azure-devops-oidc`,
+`env-oidc`, `file-oidc`, or `runtime-oauth`, the SDK requests a group role when
+it requests a token. Set the `group_id` argument, the `DATABRICKS_GROUP_ID`
+environment variable, or the profile's `group_id` field. Explicit configuration
+takes precedence over the environment, which takes precedence over the profile.
+The role replaces the caller's normal permissions for the lifetime of the client.
 
 ```python
 from databricks.sdk import WorkspaceClient
@@ -162,6 +167,26 @@ w = WorkspaceClient(
 )
 ```
 
-Group role assumption requires a Databricks OAuth authentication method. PAT, basic, Databricks CLI, Azure or Google native authentication, metadata service, native runtime, and model serving credentials do not support it. Unified and account OAuth endpoints receive the group request and return an error when the server does not support it; the SDK never retries with normal permissions.
+With Databricks CLI authentication, choose the group during login with
+`databricks auth login --profile <name> --group-id <id>`. The SDK trusts the CLI's
+token on initial authentication and refresh, including ordinary user permissions.
+File and environment groups keep normal precedence in SDK configuration but do
+not change the permissions saved during CLI login. Log in again to switch or
+clear its group.
+The SDK's `databricks-cli` authentication method rejects a nonempty `group_id`
+supplied in code, even when it matches the saved group. During the
+[default authentication flow](#default-authentication-flow), it reports this
+error when it tries this method, even if the CLI is not installed. This check
+does not run when another authentication method is selected.
+
+File and environment groups do not change how the SDK runs the CLI or handles
+its errors. With a selected profile, the SDK uses `auth token --profile <name>`
+if it can confirm that the CLI supports `--profile` for `auth token`. Otherwise,
+it uses `auth token --host <host>`.
+
+PAT, basic, Azure or Google native authentication, metadata service, native
+runtime, and model serving credentials do not support group role assumption. Unified and account
+OAuth endpoints receive the group request and return an error when the server
+does not support it. The SDK never retries those requests with normal permissions.
 
 An assumed group identity cannot currently call `/api/2.0/preview/scim/v2/Me`. This affects current-user lookup, workspace-ID fallback, and `Config.sql_http_path` when `cluster_id` is configured. Setting a numeric `workspace_id` avoids only the workspace-ID fallback (a non-numeric one, such as a `?w=` value, still calls `/Me`). It does not make cluster SQL HTTP-path derivation work. The experimental Files storage-proxy probe also cannot resolve the workspace ID through `/Me` and falls back to presigned URLs.

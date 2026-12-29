@@ -113,8 +113,10 @@ class ConfigAttribute:
             return None
         return cfg._inner.get(self.name, None)
 
-    def __set__(self, cfg: "Config", value: any):
+    def __set__(self, cfg: "Config", value: object) -> None:
         cfg._inner[self.name] = self.transform(value)
+        if self.name == "group_id":
+            cfg._code_fields.add(self.name)
         # A programmatic assignment replaces the value, so the source it was loaded from no longer describes it.
         # Loaders assign first and record the source after, so their records survive this.
         if self.name in _CLIENT_SECRET_ATTRIBUTES:
@@ -369,6 +371,8 @@ class Config:
         """
         self._header_factory = None
         self._inner = {}
+        # Group provenance follows _inner when configurations are copied.
+        self._code_fields: set[str] = set()
         # Constructor arguments are not recorded, so a secret passed in code is never reloaded.
         self._secret_sources: Dict[str, _SecretSource] = {}
         self._user_agent_other_info = []
@@ -840,6 +844,8 @@ class Config:
             if not value:
                 continue
             self.__setattr__(attr.name, value)
+            if attr.name == "group_id":
+                self._code_fields.discard(attr.name)
             if attr.name in _CLIENT_SECRET_ATTRIBUTES:
                 self._record_secret_source(attr.name, _SecretSource(key=attr.name, env_var=env_var))
             found = True
@@ -915,6 +921,8 @@ class Config:
                 # don't overwrite a value previously set
                 continue
             self.__setattr__(k, v)
+            if k == "group_id":
+                self._code_fields.discard(k)
             if k in _CLIENT_SECRET_ATTRIBUTES:
                 # Absolute but not resolved: a relative path must keep pointing at the file that was loaded, even
                 # after the working directory changes, and a symlink must keep its own name.
