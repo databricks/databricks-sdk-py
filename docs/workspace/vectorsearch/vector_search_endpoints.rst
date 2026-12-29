@@ -11,15 +11,19 @@
         Create a new endpoint.
 
         :param name: str
-          Name of the AI Search endpoint
+          Name of the AI Search endpoint. The name must be unique within the workspace, have at most 50
+          characters, contain only lowercase letters, digits, hyphens, underscores and periods, and start and
+          end with a letter or digit.
         :param endpoint_type: :class:`EndpointType`
-          Type of endpoint
+          Type of endpoint to create. STANDARD endpoints are optimized for low-latency queries and support
+          Target QPS scaling. STORAGE_OPTIMIZED endpoints hold much larger indexes and index faster, with
+          higher query latency. See https://docs.databricks.com/aws/en/ai-search/ai-search#endpoint-options.
         :param budget_policy_id: str (optional)
-          The budget policy id to be applied
+          Budget policy to attribute the endpoint's usage to. If omitted, the default budget policy applies.
         :param target_qps: int (optional)
-          Target QPS for the endpoint. Mutually exclusive with num_replicas. The actual replica count is
-          calculated at index creation/sync time based on this value. Best-effort target; the system does not
-          guarantee this QPS will be achieved.
+          Target queries per second (QPS) for the endpoint. Supported for STANDARD endpoints only. The actual
+          replica count is calculated at index creation/sync time based on this value. Best-effort target; the
+          system does not guarantee this QPS will be achieved.
         :param usage_policy_id: str (optional)
           The usage policy id to be applied once we've migrated to usage policies
 
@@ -84,32 +88,38 @@
 
     .. py:method:: patch_endpoint(endpoint_name: str [, target_qps: Optional[int]]) -> EndpointInfo
 
-        Update an endpoint
+        Update the Target QPS of a STANDARD endpoint. The response is the updated endpoint; its scaling_info
+        shows whether the resulting scaling change is applied or still in progress.
 
         :param endpoint_name: str
           Name of the AI Search endpoint
         :param target_qps: int (optional)
           Target QPS for the endpoint. Best-effort; the system does not guarantee this QPS will be achieved.
+          Set to -1 to clear the Target QPS, as if it had never been set.
 
         :returns: :class:`EndpointInfo`
         
 
     .. py:method:: retrieve_user_visible_metrics(name: str [, end_time: Optional[str], granularity_in_seconds: Optional[int], metrics: Optional[List[Metric]], page_token: Optional[str], start_time: Optional[str]]) -> RetrieveUserVisibleMetricsResponse
 
-        Retrieve user-visible metrics for an endpoint
+        Retrieve time series of usage and health metrics for an endpoint and its indexes, such as request
+        counts, request latency percentiles and endpoint utilization.
 
         :param name: str
-          AI Search endpoint name
+          Name of the endpoint whose metrics to retrieve.
         :param end_time: str (optional)
-          End time for metrics query
+          End of the time range. Defaults to the current time. Must be later than ``start_time``.
         :param granularity_in_seconds: int (optional)
-          Granularity in seconds
+          Requested interval between data points, in seconds. Defaults to 60, which is also the minimum. The
+          server may return a finer or coarser interval: 60 seconds only for time ranges of 1 hour or less,
+          otherwise 300 seconds or more. Read the interval from the returned timestamps.
         :param metrics: List[:class:`Metric`] (optional)
-          List of metrics to retrieve
+          Metrics to retrieve. Each entry names a metric and optionally narrows it with labels or a
+          percentile. An unknown metric name fails the whole request, and an empty list returns no series.
         :param page_token: str (optional)
-          Token for pagination
+          Not used. The response returns all data points in one page.
         :param start_time: str (optional)
-          Start time for metrics query
+          Start of the time range. Required. Must be within the last 169 hours.
 
         :returns: :class:`RetrieveUserVisibleMetricsResponse`
         
@@ -126,9 +136,30 @@
         :returns: :class:`VectorSearchEndpointPermissions`
         
 
+    .. py:method:: start_endpoint(endpoint_name: str) -> EndpointInfo
+
+        Start a stopped endpoint. The endpoint serves the same indexes it had when it stopped.
+
+        :param endpoint_name: str
+          Name of the AI Search endpoint
+
+        :returns: :class:`EndpointInfo`
+        
+
+    .. py:method:: stop_endpoint(endpoint_name: str) -> EndpointInfo
+
+        Stop an endpoint. Stopping removes the endpoint's serving compute and retains its indexes. A stopped
+        endpoint can't serve queries or sync indexes until it is started.
+
+        :param endpoint_name: str
+          Name of the AI Search endpoint
+
+        :returns: :class:`EndpointInfo`
+        
+
     .. py:method:: update_endpoint_budget_policy(endpoint_name: str, budget_policy_id: str) -> PatchEndpointBudgetPolicyResponse
 
-        Update the budget policy of an endpoint
+        Update the budget policy that the endpoint's usage is attributed to.
 
         :param endpoint_name: str
           Name of the AI Search endpoint

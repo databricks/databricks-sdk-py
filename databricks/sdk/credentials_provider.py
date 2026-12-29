@@ -245,6 +245,7 @@ def runtime_oauth(cfg: "Config") -> Optional[CredentialsProvider]:
         scopes=cfg.get_scopes_as_string(),
         authorization_details=cfg.authorization_details,
         group_id=cfg.group_id,
+        http_timeout_seconds=cfg.http_timeout_seconds,
     )
 
     def inner() -> Dict[str, str]:
@@ -255,6 +256,13 @@ def runtime_oauth(cfg: "Config") -> Optional[CredentialsProvider]:
         return token_source.token()
 
     return OAuthCredentialsProvider(inner, token)
+
+
+def _client_secret_reader_for(cfg: "Config", attr_name: str) -> Optional[Callable[[], Optional[str]]]:
+    # Duck-typed configs that predate secret reloading lack _secret_reader. They keep the fixed secret they were
+    # built with instead of failing provider construction.
+    secret_reader = getattr(cfg, "_secret_reader", None)
+    return secret_reader(attr_name) if secret_reader is not None else None
 
 
 @oauth_credentials_strategy("oauth-m2m", ["host", "client_id", "client_secret"], supports_group=True)
@@ -276,6 +284,8 @@ def oauth_service_principal(cfg: "Config") -> Optional[CredentialsProvider]:
         disable_async=cfg.disable_async_token_refresh,
         authorization_details=cfg.authorization_details,
         endpoint_params=endpoint_params,
+        http_timeout_seconds=cfg.http_timeout_seconds,
+        _client_secret_reader=_client_secret_reader_for(cfg, "client_secret"),
     )
 
     def inner() -> Dict[str, str]:
@@ -340,6 +350,9 @@ def external_browser(cfg: "Config") -> Optional[CredentialsProvider]:
             # by going through the OAuth login flow.
             credentials.token()
             return credentials(cfg)
+        except requests.Timeout:
+            # A new browser login could sign in as a different identity, so a timeout stops authentication.
+            raise
         # TODO: We should ideally use more specific exceptions.
         except Exception as e:
             logger.warning(f"Failed to refresh cached token: {e}. Initiating new OAuth login flow")
@@ -399,6 +412,8 @@ def azure_service_principal(cfg: "Config") -> CredentialsProvider:
             disable_async=cfg.disable_async_token_refresh,
             scopes=cfg.get_scopes_as_string(),
             authorization_details=cfg.authorization_details,
+            http_timeout_seconds=cfg.http_timeout_seconds,
+            _client_secret_reader=_client_secret_reader_for(cfg, "azure_client_secret"),
         )
 
     _ensure_host_present(cfg, token_source_for)
@@ -457,6 +472,7 @@ def oidc_credentials_provider(cfg, id_token_source: oidc.IdTokenSource) -> Optio
         disable_async=cfg.disable_async_token_refresh,
         scopes=cfg.get_scopes_as_string(),
         group_id=cfg.group_id,
+        http_timeout_seconds=cfg.http_timeout_seconds,
     )
 
     def refreshed_headers() -> Dict[str, str]:
@@ -526,6 +542,7 @@ def _oidc_credentials_provider(
             use_params=True,
             disable_async=cfg.disable_async_token_refresh,
             authorization_details=cfg.authorization_details,
+            http_timeout_seconds=cfg.http_timeout_seconds,
         )
 
     def refreshed_headers() -> Dict[str, str]:
@@ -604,6 +621,7 @@ def github_oidc_azure(cfg: "Config") -> Optional[CredentialsProvider]:
         disable_async=cfg.disable_async_token_refresh,
         scopes=cfg.get_scopes_as_string(),
         authorization_details=cfg.authorization_details,
+        http_timeout_seconds=cfg.http_timeout_seconds,
     )
 
     def refreshed_headers() -> Dict[str, str]:
@@ -1226,6 +1244,13 @@ class DatabricksCliTokenSource(CliTokenSource):
             cmd += ["--account-id", cfg.account_id]
         return cmd
 
+    # Files at least this large are assumed to be the Go CLI without reading them.
+    _CLI_MIN_SIZE = 1024 * 1024
+
+    # Identifies the legacy CLI's pip entry point script. The imported name is omitted
+    # because it changed from `cli` to `main` in 0.17.8.
+    _LEGACY_CLI_MARKER = b"from databricks_cli.cli import "
+
     @staticmethod
     def _find_executable(name) -> str:
         err = FileNotFoundError("Most likely the Databricks CLI is not installed")
@@ -1234,12 +1259,14 @@ class DatabricksCliTokenSource(CliTokenSource):
             if not path.is_file():
                 continue
 
-            # The new Databricks CLI is a single binary with size > 1MB.
-            # We use the size as a signal to determine which Databricks CLI is installed.
-            stat = path.stat()
-            if stat.st_size < (1024 * 1024):
-                err = FileNotFoundError("Databricks CLI version <0.100.0 detected")
-                continue
+            if path.stat().st_size < DatabricksCliTokenSource._CLI_MIN_SIZE:
+                try:
+                    content = path.read_bytes()
+                except OSError:
+                    continue
+                if DatabricksCliTokenSource._LEGACY_CLI_MARKER in content:
+                    err = FileNotFoundError("Databricks CLI version <0.100.0 detected")
+                    continue
 
             return str(path)
 
@@ -1348,7 +1375,20 @@ def metadata_service(cfg: "Config") -> Optional[CredentialsProvider]:
 class ModelServingAuthProvider:
     USER_CREDENTIALS = "user_credentials"
 
+    # Legacy classic model-serving mount. On the Serverless Platform the token instead lives under
+    # SERVING_CREDENTIALS_DIR (there is no /var/credentials-secret mount) -- see
+    # _model_dependency_oauth_token_path.
     _MODEL_DEPENDENCY_OAUTH_TOKEN_FILE_PATH = "/var/credentials-secret/model-dependencies-oauth-token"
+    _MODEL_DEPENDENCY_OAUTH_TOKEN_FILE_NAME = "model-dependencies-oauth-token"
+
+    @staticmethod
+    def _model_dependency_oauth_token_path() -> str:
+        # Prefer the Serverless Platform dynamic-secrets dir when it is set (non-empty); fall back to
+        # the legacy classic mount so non-SP model serving is unchanged.
+        serving_dir = os.environ.get("SERVING_CREDENTIALS_DIR", "").strip()
+        if serving_dir:
+            return os.path.join(serving_dir, ModelServingAuthProvider._MODEL_DEPENDENCY_OAUTH_TOKEN_FILE_NAME)
+        return ModelServingAuthProvider._MODEL_DEPENDENCY_OAUTH_TOKEN_FILE_PATH
 
     def __init__(self, credential_type: Optional[str]):
         self.expiry_time = -1
@@ -1368,7 +1408,7 @@ class ModelServingAuthProvider:
             or "false"
         )
         return is_in_model_serving_env == "true" and os.path.isfile(
-            ModelServingAuthProvider._MODEL_DEPENDENCY_OAUTH_TOKEN_FILE_PATH
+            ModelServingAuthProvider._model_dependency_oauth_token_path()
         )
 
     def _get_model_dependency_oauth_token(self, should_retry=True) -> str:
@@ -1377,7 +1417,7 @@ class ModelServingAuthProvider:
             return self.current_token
 
         try:
-            with open(ModelServingAuthProvider._MODEL_DEPENDENCY_OAUTH_TOKEN_FILE_PATH) as f:
+            with open(ModelServingAuthProvider._model_dependency_oauth_token_path()) as f:
                 oauth_dict = json.load(f)
                 self.current_token = oauth_dict["OAUTH_TOKEN"][0]["oauthTokenValue"]
                 self.expiry_time = time.time() + self.refresh_duration

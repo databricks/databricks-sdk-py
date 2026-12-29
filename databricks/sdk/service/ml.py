@@ -365,14 +365,25 @@ class ApproxCountDistinctFunction:
     input: str
     """The input column from which the approximate count of distinct values is computed."""
 
+    relative_error: Optional[float] = None
+    """The error the user accepts, as a fraction of the count, between 0.02 (by default) and 0.3. This
+    is one standard error of the estimate, the same meaning as Spark's relativeSD: 0.02 means the
+    result is within ±2% of the true count about 68% of the time (one standard deviation covers 68%
+    of the region). Feature Store picks the sketch size that gives this relative error. If neither
+    relative_error nor relative_sd is set, 0.02 is default chosen at feature creation."""
+
     relative_sd: Optional[float] = None
-    """The maximum relative standard deviation allowed (default defined by Spark)."""
+    """The maximum relative standard deviation allowed (default defined by Spark). Deprecated: use
+    relative_error. When relative_error is set, reads return the same value here for clients that
+    don't have relative_error, and a request may only send that value."""
 
     def as_dict(self) -> dict:
         """Serializes the ApproxCountDistinctFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
         if self.input is not None:
             body["input"] = self.input
+        if self.relative_error is not None:
+            body["relative_error"] = self.relative_error
         if self.relative_sd is not None:
             body["relative_sd"] = self.relative_sd
         return body
@@ -382,6 +393,8 @@ class ApproxCountDistinctFunction:
         body = {}
         if self.input is not None:
             body["input"] = self.input
+        if self.relative_error is not None:
+            body["relative_error"] = self.relative_error
         if self.relative_sd is not None:
             body["relative_sd"] = self.relative_sd
         return body
@@ -389,7 +402,11 @@ class ApproxCountDistinctFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> ApproxCountDistinctFunction:
         """Deserializes the ApproxCountDistinctFunction from a dictionary."""
-        return cls(input=d.get("input", None), relative_sd=d.get("relative_sd", None))
+        return cls(
+            input=d.get("input", None),
+            relative_error=d.get("relative_error", None),
+            relative_sd=d.get("relative_sd", None),
+        )
 
 
 @dataclass
@@ -403,7 +420,16 @@ class ApproxPercentileFunction:
     """The percentile value to compute (between 0 and 1)."""
 
     accuracy: Optional[int] = None
-    """The accuracy parameter (higher is more accurate but slower)."""
+    """The accuracy parameter (higher is more accurate but slower). Deprecated: use relative_error.
+    When relative_error is set, reads return ceil(1 / relative_error) here for clients that don't
+    have relative_error, and a request may only send that value."""
+
+    relative_error: Optional[float] = None
+    """The error the user accepts, as a fraction of rank, between 0.01 (by default) and 0.3. The result
+    is within this rank error with 99% confidence: at 0.01, the value returned for p95 is between
+    the true p94 and p96 at least 99% of the time. Feature Store picks the sketch size that gives
+    this error. If neither relative_error nor accuracy is set, 0.01 is default chosen at feature
+    creation."""
 
     def as_dict(self) -> dict:
         """Serializes the ApproxPercentileFunction into a dictionary suitable for use as a JSON request body."""
@@ -414,6 +440,8 @@ class ApproxPercentileFunction:
             body["input"] = self.input
         if self.percentile is not None:
             body["percentile"] = self.percentile
+        if self.relative_error is not None:
+            body["relative_error"] = self.relative_error
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -425,12 +453,19 @@ class ApproxPercentileFunction:
             body["input"] = self.input
         if self.percentile is not None:
             body["percentile"] = self.percentile
+        if self.relative_error is not None:
+            body["relative_error"] = self.relative_error
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> ApproxPercentileFunction:
         """Deserializes the ApproxPercentileFunction from a dictionary."""
-        return cls(accuracy=_int64(d, "accuracy"), input=d.get("input", None), percentile=d.get("percentile", None))
+        return cls(
+            accuracy=_int64(d, "accuracy"),
+            input=d.get("input", None),
+            percentile=d.get("percentile", None),
+            relative_error=d.get("relative_error", None),
+        )
 
 
 @dataclass
@@ -500,6 +535,55 @@ class AvgFunction:
 
 
 @dataclass
+class BackfillDateRangeStatus:
+    """Backfill state of a range of output dates."""
+
+    date_range: Optional[BackfillRange] = None
+    """Output dates, not source data. Unlike in a request, an unset start or end means that side is
+    unbounded."""
+
+    phase: Optional[BackfillOperationMetadataPhase] = None
+    """For PENDING, RUNNING and CANCELLED ranges, the earliest phase that still has pending work; for
+    FAILED, the phase it failed in. Unset for SUCCEEDED."""
+
+    state: Optional[BackfillOperationMetadataState] = None
+    """Backfill state of these dates: PENDING (queued, not started yet), RUNNING (a chunk covering
+    these dates has started, and their offline write isn't done yet), SUCCEEDED, FAILED or
+    CANCELLED."""
+
+    def as_dict(self) -> dict:
+        """Serializes the BackfillDateRangeStatus into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.date_range:
+            body["date_range"] = self.date_range.as_dict()
+        if self.phase is not None:
+            body["phase"] = self.phase.value
+        if self.state is not None:
+            body["state"] = self.state.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the BackfillDateRangeStatus into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.date_range:
+            body["date_range"] = self.date_range
+        if self.phase is not None:
+            body["phase"] = self.phase
+        if self.state is not None:
+            body["state"] = self.state
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> BackfillDateRangeStatus:
+        """Deserializes the BackfillDateRangeStatus from a dictionary."""
+        return cls(
+            date_range=_from_dict(d, "date_range", BackfillRange),
+            phase=_enum(d, "phase", BackfillOperationMetadataPhase),
+            state=_enum(d, "state", BackfillOperationMetadataState),
+        )
+
+
+@dataclass
 class BackfillFeaturesResponse:
     """Result of a completed backfill."""
 
@@ -524,10 +608,38 @@ class BackfillOperationMetadata:
     """Progress and configuration for a backfill."""
 
     backfill_ranges: Optional[List[BackfillRange]] = None
-    """Output ranges targeted by the backfill."""
+    """The requested time ranges, each aligned outward to the boundaries at which the features emit
+    values. Ranges that overlap after alignment are combined into one. The backfill stops at the
+    most recent materialized values, so a range may extend past the values that it recomputed."""
+
+    estimated_end_time: Optional[Timestamp] = None
+    """Estimated completion time of offline feature computation. Unset before any progress is made,
+    after offline computation finishes, once the backfill ends, or when feature_statuses is empty or
+    the total amount of work is unknown."""
 
     feature_full_names: Optional[List[str]] = None
     """Full names of the features targeted by the backfill."""
+
+    feature_statuses: Optional[List[FeatureBackfillStatus]] = None
+    """One entry per requested feature (feature_full_names). Empty when no requested feature has
+    offline output (e.g. a column-selection-only backfill)."""
+
+    last_progress_time: Optional[Timestamp] = None
+    """When the backfill last recorded progress. Unset before the first progress report or when
+    feature_statuses is empty."""
+
+    offline_rows_written: Optional[int] = None
+    """Rows written to offline tables so far, summed over all offline table writes. Unset until an
+    offline write succeeds or when feature_statuses is empty."""
+
+    percent_complete: Optional[float] = None
+    """Overall completion percentage across all features, from 0 to 100: 0 before it starts, 100 once
+    SUCCEEDED, and the share finished once FAILED or CANCELLED. Unset when feature_statuses is empty
+    or the total amount of work is unknown."""
+
+    phase: Optional[BackfillOperationMetadataPhase] = None
+    """The phase the backfill is in now. Unset when the backfill isn't running or when feature_statuses
+    is empty."""
 
     state: Optional[BackfillOperationMetadataState] = None
     """Current state of the backfill."""
@@ -537,8 +649,20 @@ class BackfillOperationMetadata:
         body = {}
         if self.backfill_ranges:
             body["backfill_ranges"] = [v.as_dict() for v in self.backfill_ranges]
+        if self.estimated_end_time is not None:
+            body["estimated_end_time"] = self.estimated_end_time.ToJsonString()
         if self.feature_full_names:
             body["feature_full_names"] = [v for v in self.feature_full_names]
+        if self.feature_statuses:
+            body["feature_statuses"] = [v.as_dict() for v in self.feature_statuses]
+        if self.last_progress_time is not None:
+            body["last_progress_time"] = self.last_progress_time.ToJsonString()
+        if self.offline_rows_written is not None:
+            body["offline_rows_written"] = self.offline_rows_written
+        if self.percent_complete is not None:
+            body["percent_complete"] = self.percent_complete
+        if self.phase is not None:
+            body["phase"] = self.phase.value
         if self.state is not None:
             body["state"] = self.state.value
         return body
@@ -548,8 +672,20 @@ class BackfillOperationMetadata:
         body = {}
         if self.backfill_ranges:
             body["backfill_ranges"] = self.backfill_ranges
+        if self.estimated_end_time is not None:
+            body["estimated_end_time"] = self.estimated_end_time
         if self.feature_full_names:
             body["feature_full_names"] = self.feature_full_names
+        if self.feature_statuses:
+            body["feature_statuses"] = self.feature_statuses
+        if self.last_progress_time is not None:
+            body["last_progress_time"] = self.last_progress_time
+        if self.offline_rows_written is not None:
+            body["offline_rows_written"] = self.offline_rows_written
+        if self.percent_complete is not None:
+            body["percent_complete"] = self.percent_complete
+        if self.phase is not None:
+            body["phase"] = self.phase
         if self.state is not None:
             body["state"] = self.state
         return body
@@ -559,9 +695,23 @@ class BackfillOperationMetadata:
         """Deserializes the BackfillOperationMetadata from a dictionary."""
         return cls(
             backfill_ranges=_repeated_dict(d, "backfill_ranges", BackfillRange),
+            estimated_end_time=_timestamp(d, "estimated_end_time"),
             feature_full_names=d.get("feature_full_names", None),
+            feature_statuses=_repeated_dict(d, "feature_statuses", FeatureBackfillStatus),
+            last_progress_time=_timestamp(d, "last_progress_time"),
+            offline_rows_written=_int64(d, "offline_rows_written"),
+            percent_complete=d.get("percent_complete", None),
+            phase=_enum(d, "phase", BackfillOperationMetadataPhase),
             state=_enum(d, "state", BackfillOperationMetadataState),
         )
+
+
+class BackfillOperationMetadataPhase(Enum):
+    """Execution phase of a backfill."""
+
+    PUBLISHING_ONLINE = "PUBLISHING_ONLINE"
+    REFRESHING_UPSTREAM = "REFRESHING_UPSTREAM"
+    WRITING_OFFLINE = "WRITING_OFFLINE"
 
 
 class BackfillOperationMetadataState(Enum):
@@ -576,10 +726,14 @@ class BackfillOperationMetadataState(Enum):
 
 @dataclass
 class BackfillRange:
-    """A time range for a backfill."""
+    """A time range of source data for a backfill. The range is aligned outward to the boundaries at
+    which the feature emits values: every slide_duration for a sliding window or every
+    window_duration for a tumbling window, shifted by offset. Feature values up to one
+    window_duration after the aligned end may change. The backfill stops at the most recent
+    materialized values and leaves later values to materialization."""
 
     end_time: Optional[Timestamp] = None
-    """End of the backfill range, exclusive. If unset, defaults to the current time."""
+    """End of the backfill range, exclusive. If unset, defaults to the most recent materialized values."""
 
     start_time: Optional[Timestamp] = None
     """Start of the backfill range, inclusive. If unset, defaults to the earliest source timestamp of
@@ -670,6 +824,34 @@ class BatchCreateMaterializedFeaturesResponse:
     def from_dict(cls, d: Dict[str, Any]) -> BatchCreateMaterializedFeaturesResponse:
         """Deserializes the BatchCreateMaterializedFeaturesResponse from a dictionary."""
         return cls(materialized_features=_repeated_dict(d, "materialized_features", MaterializedFeature))
+
+
+@dataclass
+class CancelIssueDetectionRunResponse:
+    """The issue detection run after the cancellation request. A run that had already ended is returned
+    unchanged."""
+
+    issue_detection_run: Optional[IssueDetectionRun] = None
+    """The run, which reaches CANCELED once its agent's session ends, unless it had already ended."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CancelIssueDetectionRunResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.issue_detection_run:
+            body["issue_detection_run"] = self.issue_detection_run.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CancelIssueDetectionRunResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.issue_detection_run:
+            body["issue_detection_run"] = self.issue_detection_run
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CancelIssueDetectionRunResponse:
+        """Deserializes the CancelIssueDetectionRunResponse from a dictionary."""
+        return cls(issue_detection_run=_from_dict(d, "issue_detection_run", IssueDetectionRun))
 
 
 @dataclass
@@ -1029,7 +1211,7 @@ class CreateModelResponse:
 @dataclass
 class CreateModelVersionResponse:
     model_version: Optional[ModelVersion] = None
-    """Return new version number generated for this model in registry."""
+    """The new model version, including the version number that the registry assigned."""
 
     def as_dict(self) -> dict:
         """Serializes the CreateModelVersionResponse into a dictionary suitable for use as a JSON request body."""
@@ -1127,7 +1309,7 @@ class CreateWebhookResponse:
 
 @dataclass
 class CronSchedule:
-    """A cron-based schedule trigger for the materialization pipeline."""
+    """A cron-based schedule trigger for batch materialization."""
 
     cron_expression: Optional[str] = None
     """The cron expression defining the schedule (e.g., "0 0 * * *" for daily at midnight). The
@@ -1137,6 +1319,15 @@ class CronSchedule:
 
     mode: Optional[CronScheduleMode] = None
     """How the schedule is determined. Defaults to MANUAL when unset."""
+
+    paused: Optional[bool] = None
+    """Whether automatic materialization is paused. Defaults to ``false``. Supported only for
+    materializations in a materialization set. Use the ``UpdateMaterializationSet`` API to pause or
+    resume the set.
+    
+    Pausing does not cancel running or queued runs. Runs can still be triggered through the
+    ``TriggerMaterializationSet`` API. Resuming does not submit a run. Creating a paused
+    materialization skips its initial run."""
 
     timezone_id: Optional[str] = None
     """A Java timezone ID. The schedule is resolved with respect to this timezone. Defaults to UTC when
@@ -1150,6 +1341,8 @@ class CronSchedule:
             body["cron_expression"] = self.cron_expression
         if self.mode is not None:
             body["mode"] = self.mode.value
+        if self.paused is not None:
+            body["paused"] = self.paused
         if self.timezone_id is not None:
             body["timezone_id"] = self.timezone_id
         return body
@@ -1161,6 +1354,8 @@ class CronSchedule:
             body["cron_expression"] = self.cron_expression
         if self.mode is not None:
             body["mode"] = self.mode
+        if self.paused is not None:
+            body["paused"] = self.paused
         if self.timezone_id is not None:
             body["timezone_id"] = self.timezone_id
         return body
@@ -1171,6 +1366,7 @@ class CronSchedule:
         return cls(
             cron_expression=d.get("cron_expression", None),
             mode=_enum(d, "mode", CronScheduleMode),
+            paused=d.get("paused", None),
             timezone_id=d.get("timezone_id", None),
         )
 
@@ -1230,6 +1426,9 @@ class DataSource:
     feature_view_source: Optional[FeatureViewSource] = None
     """A data source composed from registered upstream Features."""
 
+    iceberg_table_source: Optional[IcebergTableSource] = None
+    """A Unity Catalog managed or foreign Iceberg table source."""
+
     kafka_source: Optional[KafkaSource] = None
     """A Kafka stream data source."""
 
@@ -1239,6 +1438,9 @@ class DataSource:
 
     request_source: Optional[RequestSource] = None
     """A request-time data source."""
+
+    sdp_source: Optional[SdpSource] = None
+    """A Spark Declarative Pipeline data source."""
 
     stream_source: Optional[StreamSource] = None
     """A Stream data source."""
@@ -1250,12 +1452,16 @@ class DataSource:
             body["delta_table_source"] = self.delta_table_source.as_dict()
         if self.feature_view_source:
             body["feature_view_source"] = self.feature_view_source.as_dict()
+        if self.iceberg_table_source:
+            body["iceberg_table_source"] = self.iceberg_table_source.as_dict()
         if self.kafka_source:
             body["kafka_source"] = self.kafka_source.as_dict()
         if self.lateness:
             body["lateness"] = self.lateness.as_dict()
         if self.request_source:
             body["request_source"] = self.request_source.as_dict()
+        if self.sdp_source:
+            body["sdp_source"] = self.sdp_source.as_dict()
         if self.stream_source:
             body["stream_source"] = self.stream_source.as_dict()
         return body
@@ -1267,12 +1473,16 @@ class DataSource:
             body["delta_table_source"] = self.delta_table_source
         if self.feature_view_source:
             body["feature_view_source"] = self.feature_view_source
+        if self.iceberg_table_source:
+            body["iceberg_table_source"] = self.iceberg_table_source
         if self.kafka_source:
             body["kafka_source"] = self.kafka_source
         if self.lateness:
             body["lateness"] = self.lateness
         if self.request_source:
             body["request_source"] = self.request_source
+        if self.sdp_source:
+            body["sdp_source"] = self.sdp_source
         if self.stream_source:
             body["stream_source"] = self.stream_source
         return body
@@ -1283,9 +1493,11 @@ class DataSource:
         return cls(
             delta_table_source=_from_dict(d, "delta_table_source", DeltaTableSource),
             feature_view_source=_from_dict(d, "feature_view_source", FeatureViewSource),
+            iceberg_table_source=_from_dict(d, "iceberg_table_source", IcebergTableSource),
             kafka_source=_from_dict(d, "kafka_source", KafkaSource),
             lateness=_from_dict(d, "lateness", SourceLateness),
             request_source=_from_dict(d, "request_source", RequestSource),
+            sdp_source=_from_dict(d, "sdp_source", SdpSource),
             stream_source=_from_dict(d, "stream_source", StreamSource),
         )
 
@@ -1445,6 +1657,106 @@ class DatasetInput:
     def from_dict(cls, d: Dict[str, Any]) -> DatasetInput:
         """Deserializes the DatasetInput from a dictionary."""
         return cls(dataset=_from_dict(d, "dataset", Dataset), tags=_repeated_dict(d, "tags", InputTag))
+
+
+@dataclass
+class DatePartition:
+    """Optional pruning hint relating a source column to event time."""
+
+    column: str
+    """Name of a DATE, TIMESTAMP, TIMESTAMP_NTZ, or formatted STRING column exposed after the source
+    transformation. Specify a date column that partitions the source to enable data pruning, making
+    training set generation and feature materialization more efficient."""
+
+    spark_datetime_format: Optional[str] = None
+    """Spark datetime pattern. Required for STRING columns; omit for DATE, TIMESTAMP, and TIMESTAMP_NTZ
+    columns. Pruning uses a single contiguous range of partition values. For formats with recurring
+    values, such as MM-dd, this range may include additional partitions or retain all partitions.
+    Exact event-time filters still apply."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatePartition into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.column is not None:
+            body["column"] = self.column
+        if self.spark_datetime_format is not None:
+            body["spark_datetime_format"] = self.spark_datetime_format
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatePartition into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.column is not None:
+            body["column"] = self.column
+        if self.spark_datetime_format is not None:
+            body["spark_datetime_format"] = self.spark_datetime_format
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatePartition:
+        """Deserializes the DatePartition from a dictionary."""
+        return cls(column=d.get("column", None), spark_datetime_format=d.get("spark_datetime_format", None))
+
+
+@dataclass
+class DeclarativeFeature:
+    """A reference to a Feature."""
+
+    feature: str
+    """Three-part Unity Catalog name (catalog.schema.feature) of the Feature."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DeclarativeFeature into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.feature is not None:
+            body["feature"] = self.feature
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DeclarativeFeature into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.feature is not None:
+            body["feature"] = self.feature
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DeclarativeFeature:
+        """Deserializes the DeclarativeFeature from a dictionary."""
+        return cls(feature=d.get("feature", None))
+
+
+@dataclass
+class DefaultValue:
+    """A default value for a looked-up feature."""
+
+    feature: str
+    """Name of the feature: its output name if it is renamed, otherwise its name in the feature table."""
+
+    default_value: Optional[str] = None
+    """Default value for the feature."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DefaultValue into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.default_value is not None:
+            body["default_value"] = self.default_value
+        if self.feature is not None:
+            body["feature"] = self.feature
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DefaultValue into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.default_value is not None:
+            body["default_value"] = self.default_value
+        if self.feature is not None:
+            body["feature"] = self.feature
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DefaultValue:
+        """Deserializes the DefaultValue from a dictionary."""
+        return cls(default_value=d.get("default_value", None), feature=d.get("feature", None))
 
 
 @dataclass
@@ -1705,18 +2017,21 @@ class DeltaTableSource:
     df.schema.json()). Required if transformation_sql is specified. Example:
     {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}"""
 
+    date_partition: Optional[DatePartition] = None
+    """Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+    Partition/event-time skew must be within the source's settling delay."""
+
     entity_columns: Optional[List[str]] = None
 
     filter_condition: Optional[str] = None
-    """Single WHERE clause to filter delta table before applying transformations. Will be row-wise
-    evaluated, so should only include conditionals and projections."""
+    """A single WHERE clause to filter the Delta table before applying transformations. The predicate
+    is evaluated for each row."""
 
     timeseries_column: Optional[str] = None
 
     transformation_sql: Optional[str] = None
-    """A single SQL SELECT expression applied after filter_condition. Should contains all the columns
-    needed (eg. "SELECT *, col_a + col_b AS col_c FROM x.y.z WHERE col_a > 0" would have
-    ``transformation_sql`` "*, col_a + col_b AS col_c") If transformation_sql is not provided, all
+    """A single SQL SELECT expression applied after filter_condition. The expression must contain all
+    required columns (e.g., "*, col_a + col_b AS col_c"). If transformation_sql is not provided, all
     columns of the delta table are present in the DataSource dataframe."""
 
     def as_dict(self) -> dict:
@@ -1724,6 +2039,8 @@ class DeltaTableSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition.as_dict()
         if self.entity_columns:
             body["entity_columns"] = [v for v in self.entity_columns]
         if self.filter_condition is not None:
@@ -1741,6 +2058,8 @@ class DeltaTableSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition
         if self.entity_columns:
             body["entity_columns"] = self.entity_columns
         if self.filter_condition is not None:
@@ -1758,6 +2077,7 @@ class DeltaTableSource:
         """Deserializes the DeltaTableSource from a dictionary."""
         return cls(
             dataframe_schema=d.get("dataframe_schema", None),
+            date_partition=_from_dict(d, "date_partition", DatePartition),
             entity_columns=d.get("entity_columns", None),
             filter_condition=d.get("filter_condition", None),
             full_name=d.get("full_name", None),
@@ -1767,9 +2087,36 @@ class DeltaTableSource:
 
 
 @dataclass
+class DetectIssuesResponse:
+    """The issue detection run that the request started, or that an earlier request with the same
+    ``idempotency_token`` started."""
+
+    issue_detection_run: Optional[IssueDetectionRun] = None
+    """The run DetectIssues started."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DetectIssuesResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.issue_detection_run:
+            body["issue_detection_run"] = self.issue_detection_run.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DetectIssuesResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.issue_detection_run:
+            body["issue_detection_run"] = self.issue_detection_run
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DetectIssuesResponse:
+        """Deserializes the DetectIssuesResponse from a dictionary."""
+        return cls(issue_detection_run=_from_dict(d, "issue_detection_run", IssueDetectionRun))
+
+
+@dataclass
 class DirectMtlsConfig:
-    """Direct connection configs for mTLS, as Kafka Connections do not support mTLS yet . Temporarily
-    used until UC Kafka Connections gain mTLS support."""
+    """Direct connection configs for mTLS, as Kafka Connections do not support mTLS yet."""
 
     bootstrap_servers: str
     """A comma-separated list of host:port pairs for the Kafka bootstrap servers."""
@@ -1841,6 +2188,40 @@ class DirectSchemas:
             key_schema=_from_dict(d, "key_schema", SchemaConfig),
             payload_schema=_from_dict(d, "payload_schema", SchemaConfig),
         )
+
+
+@dataclass
+class EntityBinding:
+    """Binds one entity column of a Lookup's upstream Feature to the input that supplies its values."""
+
+    entity: str
+    """Specifies the entity column of the upstream Feature."""
+
+    input: InputReference
+    """Specifies where the column's values come from."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EntityBinding into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.entity is not None:
+            body["entity"] = self.entity
+        if self.input:
+            body["input"] = self.input.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EntityBinding into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.entity is not None:
+            body["entity"] = self.entity
+        if self.input:
+            body["input"] = self.input
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EntityBinding:
+        """Deserializes the EntityBinding from a dictionary."""
+        return cls(entity=d.get("entity", None), input=_from_dict(d, "input", InputReference))
 
 
 @dataclass
@@ -1964,26 +2345,31 @@ class Experiment:
     """An experiment and its metadata."""
 
     artifact_location: Optional[str] = None
-    """Location where artifacts for the experiment are stored."""
+    """URI of the location where the artifacts of the experiment's runs are stored. Experiments created
+    without an explicit location use MLflow-managed storage under
+    ``dbfs:/databricks/mlflow-tracking/<experiment_id>``."""
 
     creation_time: Optional[int] = None
-    """Creation time"""
+    """Time when the experiment was created, as a Unix timestamp in milliseconds."""
 
     experiment_id: Optional[str] = None
     """Unique identifier for the experiment."""
 
     last_update_time: Optional[int] = None
-    """Last update time"""
+    """Time when the experiment metadata was last updated, as a Unix timestamp in milliseconds."""
 
     lifecycle_stage: Optional[str] = None
-    """Current life cycle stage of the experiment: "active" or "deleted". Deleted experiments are not
-    returned by APIs."""
+    """Current life cycle stage of the experiment: ``active`` or ``deleted``. Deleted experiments are
+    excluded from list and search results unless ``view_type`` requests them, and can be restored
+    until they are permanently deleted."""
 
     name: Optional[str] = None
-    """Human readable name that identifies the experiment."""
+    """Name of the experiment. A workspace experiment is named by its absolute path in the workspace; a
+    notebook experiment has the path of its notebook."""
 
     tags: Optional[List[ExperimentTag]] = None
-    """Tags: Additional metadata key-value pairs."""
+    """Tags set on the experiment, as key-value pairs, including system tags such as ``mlflow.ownerId``
+    that MLflow maintains."""
 
     trace_location: Optional[ExperimentTraceLocation] = None
     """The location where the experiment's traces are stored. Unset when traces are stored in the
@@ -2281,10 +2667,10 @@ class ExperimentTag:
     """A tag for an experiment."""
 
     key: Optional[str] = None
-    """The tag key."""
+    """The tag key. Keys are at most 255 characters long."""
 
     value: Optional[str] = None
-    """The tag value."""
+    """The tag value. Values are at most 65535 characters long."""
 
     def as_dict(self) -> dict:
         """Serializes the ExperimentTag into a dictionary suitable for use as a JSON request body."""
@@ -2338,11 +2724,31 @@ class ExperimentTraceLocation:
 
 
 @dataclass
+class ExternalTrigger:
+    """A trigger that disables automatic materialization, including the initial run at creation. Runs
+    are instead triggered through the ``TriggerMaterializationSet`` API. Supported only for batch
+    materializations in a materialization set."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ExternalTrigger into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ExternalTrigger into a shallow dictionary of its immediate attributes."""
+        body = {}
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ExternalTrigger:
+        """Deserializes the ExternalTrigger from a dictionary."""
+        return cls()
+
+
+@dataclass
 class Feature:
     full_name: str
-    """The full three-part name (catalog, schema, name) of the feature. This is the feature's resource
-    identifier; the catalog_name, schema_name, and name fields below are OUTPUT_ONLY decomposed
-    views of this value."""
+    """The full three-part name (catalog, schema, name) of the feature."""
 
     source: DataSource
     """The data source of the feature."""
@@ -2363,7 +2769,8 @@ class Feature:
     """The description of the feature."""
 
     entities: Optional[List[EntityColumn]] = None
-    """The entity columns for the feature, used as aggregation keys and for query-time lookup."""
+    """The entity columns for the feature, used as aggregation keys and for query-time lookup. Optional
+    since entities are not set for RequestSource features or on-demand calculated features."""
 
     filter_condition: Optional[str] = None
 
@@ -2379,13 +2786,18 @@ class Feature:
     name: Optional[str] = None
     """Name of the feature, extracted from the full three-part name (catalog.schema.name)."""
 
+    output_type_text: Optional[str] = None
+    """Output type in Databricks SQL DDL (e.g., "BIGINT", "DECIMAL(10,2)", "ARRAY<STRING>",
+    "STRUCTname:STRING")."""
+
     schema_name: Optional[str] = None
     """Name of parent schema relative to its parent catalog."""
 
     time_window: Optional[TimeWindow] = None
 
     timeseries_column: Optional[TimeseriesColumn] = None
-    """Column recording time, used for point-in-time joins, backfills, and aggregations."""
+    """Column recording time, used for point-in-time joins, backfills, and aggregations. Optional since
+    a timeseries column is not set for RequestSource features or on-demand calculated features."""
 
     def as_dict(self) -> dict:
         """Serializes the Feature into a dictionary suitable for use as a JSON request body."""
@@ -2412,6 +2824,8 @@ class Feature:
             body["lineage_context"] = self.lineage_context.as_dict()
         if self.name is not None:
             body["name"] = self.name
+        if self.output_type_text is not None:
+            body["output_type_text"] = self.output_type_text
         if self.schema_name is not None:
             body["schema_name"] = self.schema_name
         if self.source:
@@ -2447,6 +2861,8 @@ class Feature:
             body["lineage_context"] = self.lineage_context
         if self.name is not None:
             body["name"] = self.name
+        if self.output_type_text is not None:
+            body["output_type_text"] = self.output_type_text
         if self.schema_name is not None:
             body["schema_name"] = self.schema_name
         if self.source:
@@ -2472,11 +2888,132 @@ class Feature:
             inputs=d.get("inputs", None),
             lineage_context=_from_dict(d, "lineage_context", LineageContext),
             name=d.get("name", None),
+            output_type_text=d.get("output_type_text", None),
             schema_name=d.get("schema_name", None),
             source=_from_dict(d, "source", DataSource),
             time_window=_from_dict(d, "time_window", TimeWindow),
             timeseries_column=_from_dict(d, "timeseries_column", TimeseriesColumn),
         )
+
+
+@dataclass
+class FeatureBackfillStatus:
+    """Backfill status of one requested feature."""
+
+    date_statuses: Optional[List[BackfillDateRangeStatus]] = None
+    """Status of each output date range, covering each requested range plus one window after its end;
+    adjacent ranges with the same state and phase are merged. Failed ranges appear while the
+    backfill is still running and turn SUCCEEDED if a retry succeeds; empty for column-selection
+    features."""
+
+    feature_full_name: Optional[str] = None
+    """Full name of the feature."""
+
+    def as_dict(self) -> dict:
+        """Serializes the FeatureBackfillStatus into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.date_statuses:
+            body["date_statuses"] = [v.as_dict() for v in self.date_statuses]
+        if self.feature_full_name is not None:
+            body["feature_full_name"] = self.feature_full_name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the FeatureBackfillStatus into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.date_statuses:
+            body["date_statuses"] = self.date_statuses
+        if self.feature_full_name is not None:
+            body["feature_full_name"] = self.feature_full_name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> FeatureBackfillStatus:
+        """Deserializes the FeatureBackfillStatus from a dictionary."""
+        return cls(
+            date_statuses=_repeated_dict(d, "date_statuses", BackfillDateRangeStatus),
+            feature_full_name=d.get("feature_full_name", None),
+        )
+
+
+@dataclass
+class FeatureFunction:
+    """A Python UDF that computes a feature."""
+
+    udf: str
+    """Three-part name of the Python UDF."""
+
+    input_bindings: Optional[List[FeatureFunctionInputBinding]] = None
+    """Bindings of the UDF's parameters to features. Order is not significant, and GetFeatureSpec can
+    return them in a different order."""
+
+    output: Optional[str] = None
+    """Output name of the feature that the UDF computes."""
+
+    def as_dict(self) -> dict:
+        """Serializes the FeatureFunction into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.input_bindings:
+            body["input_bindings"] = [v.as_dict() for v in self.input_bindings]
+        if self.output is not None:
+            body["output"] = self.output
+        if self.udf is not None:
+            body["udf"] = self.udf
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the FeatureFunction into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.input_bindings:
+            body["input_bindings"] = self.input_bindings
+        if self.output is not None:
+            body["output"] = self.output
+        if self.udf is not None:
+            body["udf"] = self.udf
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> FeatureFunction:
+        """Deserializes the FeatureFunction from a dictionary."""
+        return cls(
+            input_bindings=_repeated_dict(d, "input_bindings", FeatureFunctionInputBinding),
+            output=d.get("output", None),
+            udf=d.get("udf", None),
+        )
+
+
+@dataclass
+class FeatureFunctionInputBinding:
+    """Binds one parameter of the UDF to a feature."""
+
+    parameter: str
+    """Name of the UDF parameter."""
+
+    bound_feature: str
+    """Name of the feature bound to the parameter."""
+
+    def as_dict(self) -> dict:
+        """Serializes the FeatureFunctionInputBinding into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.bound_feature is not None:
+            body["bound_feature"] = self.bound_feature
+        if self.parameter is not None:
+            body["parameter"] = self.parameter
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the FeatureFunctionInputBinding into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.bound_feature is not None:
+            body["bound_feature"] = self.bound_feature
+        if self.parameter is not None:
+            body["parameter"] = self.parameter
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> FeatureFunctionInputBinding:
+        """Deserializes the FeatureFunctionInputBinding from a dictionary."""
+        return cls(bound_feature=d.get("bound_feature", None), parameter=d.get("parameter", None))
 
 
 @dataclass
@@ -2638,6 +3175,85 @@ class FeatureList:
 
 
 @dataclass
+class FeatureLookup:
+    """Features to look up from a feature table."""
+
+    table: str
+    """Three-part name of the feature table."""
+
+    lookup_keys: List[str]
+    """Keys to use when joining with the feature table."""
+
+    default_values: Optional[List[DefaultValue]] = None
+    """Default values for features. Order is not significant, and GetFeatureSpec can return them in a
+    different order."""
+
+    feature_names: Optional[List[str]] = None
+    """Names of the features to look up, or empty to look up every feature in the table."""
+
+    lookback_window: Optional[Duration] = None
+    """Lookback window to use when performing point-in-time lookup."""
+
+    rename_outputs: Optional[List[RenameOutput]] = None
+    """Output names for features, in place of their names in the feature table. Order is not
+    significant, and GetFeatureSpec can return them in a different order."""
+
+    timestamp_lookup_keys: Optional[List[str]] = None
+    """Keys to use when performing point-in-time lookup."""
+
+    def as_dict(self) -> dict:
+        """Serializes the FeatureLookup into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.default_values:
+            body["default_values"] = [v.as_dict() for v in self.default_values]
+        if self.feature_names:
+            body["feature_names"] = [v for v in self.feature_names]
+        if self.lookback_window is not None:
+            body["lookback_window"] = self.lookback_window.ToJsonString()
+        if self.lookup_keys:
+            body["lookup_keys"] = [v for v in self.lookup_keys]
+        if self.rename_outputs:
+            body["rename_outputs"] = [v.as_dict() for v in self.rename_outputs]
+        if self.table is not None:
+            body["table"] = self.table
+        if self.timestamp_lookup_keys:
+            body["timestamp_lookup_keys"] = [v for v in self.timestamp_lookup_keys]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the FeatureLookup into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.default_values:
+            body["default_values"] = self.default_values
+        if self.feature_names:
+            body["feature_names"] = self.feature_names
+        if self.lookback_window is not None:
+            body["lookback_window"] = self.lookback_window
+        if self.lookup_keys:
+            body["lookup_keys"] = self.lookup_keys
+        if self.rename_outputs:
+            body["rename_outputs"] = self.rename_outputs
+        if self.table is not None:
+            body["table"] = self.table
+        if self.timestamp_lookup_keys:
+            body["timestamp_lookup_keys"] = self.timestamp_lookup_keys
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> FeatureLookup:
+        """Deserializes the FeatureLookup from a dictionary."""
+        return cls(
+            default_values=_repeated_dict(d, "default_values", DefaultValue),
+            feature_names=d.get("feature_names", None),
+            lookback_window=_duration(d, "lookback_window"),
+            lookup_keys=d.get("lookup_keys", None),
+            rename_outputs=_repeated_dict(d, "rename_outputs", RenameOutput),
+            table=d.get("table", None),
+            timestamp_lookup_keys=d.get("timestamp_lookup_keys", None),
+        )
+
+
+@dataclass
 class FeatureReference:
     """A reference to one registered upstream Feature. A message rather than a bare name so an upstream
     can later be pinned more precisely (e.g. by version) without a breaking type change."""
@@ -2663,6 +3279,63 @@ class FeatureReference:
     def from_dict(cls, d: Dict[str, Any]) -> FeatureReference:
         """Deserializes the FeatureReference from a dictionary."""
         return cls(feature=d.get("feature", None))
+
+
+@dataclass
+class FeatureSpec:
+    """A named set of features to serve, stored as a Unity Catalog function."""
+
+    name: str
+    """Three-part name (catalog.schema.feature_spec) of the feature spec."""
+
+    exclude_columns: Optional[List[str]] = None
+    """Output names of columns to leave out of the feature spec. Order is not significant, and
+    GetFeatureSpec can return them in a different order."""
+
+    extra_pip_requirements: Optional[PipRequirements] = None
+    """Extra pip requirements to install in the serving container, in addition to the defaults and
+    those resolved from the features."""
+
+    features: Optional[List[Features]] = None
+    """The Features (either a declarative one, or a lookup from a feature table, or a feature function)
+    to serve. A declarative feature (``DeclarativeFeature``) cannot be combined with lookups
+    (``FeatureLookup``) and functions (``FeatureFunction``) in one feature spec."""
+
+    def as_dict(self) -> dict:
+        """Serializes the FeatureSpec into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.exclude_columns:
+            body["exclude_columns"] = [v for v in self.exclude_columns]
+        if self.extra_pip_requirements:
+            body["extra_pip_requirements"] = self.extra_pip_requirements.as_dict()
+        if self.features:
+            body["features"] = [v.as_dict() for v in self.features]
+        if self.name is not None:
+            body["name"] = self.name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the FeatureSpec into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.exclude_columns:
+            body["exclude_columns"] = self.exclude_columns
+        if self.extra_pip_requirements:
+            body["extra_pip_requirements"] = self.extra_pip_requirements
+        if self.features:
+            body["features"] = self.features
+        if self.name is not None:
+            body["name"] = self.name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> FeatureSpec:
+        """Deserializes the FeatureSpec from a dictionary."""
+        return cls(
+            exclude_columns=d.get("exclude_columns", None),
+            extra_pip_requirements=_from_dict(d, "extra_pip_requirements", PipRequirements),
+            features=_repeated_dict(d, "features", Features),
+            name=d.get("name", None),
+        )
 
 
 @dataclass
@@ -2722,6 +3395,51 @@ class FeatureViewSource:
     def from_dict(cls, d: Dict[str, Any]) -> FeatureViewSource:
         """Deserializes the FeatureViewSource from a dictionary."""
         return cls(feature_references=_repeated_dict(d, "feature_references", FeatureReference))
+
+
+@dataclass
+class Features:
+    """One entry of a feature spec: a Feature, a feature table lookup, or a feature function."""
+
+    declarative_feature: Optional[DeclarativeFeature] = None
+    """A Feature, referenced by its three-part Unity Catalog name."""
+
+    feature_function: Optional[FeatureFunction] = None
+    """A feature function."""
+
+    feature_lookup: Optional[FeatureLookup] = None
+    """A feature table lookup."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Features into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.declarative_feature:
+            body["declarative_feature"] = self.declarative_feature.as_dict()
+        if self.feature_function:
+            body["feature_function"] = self.feature_function.as_dict()
+        if self.feature_lookup:
+            body["feature_lookup"] = self.feature_lookup.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Features into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.declarative_feature:
+            body["declarative_feature"] = self.declarative_feature
+        if self.feature_function:
+            body["feature_function"] = self.feature_function
+        if self.feature_lookup:
+            body["feature_lookup"] = self.feature_lookup
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Features:
+        """Deserializes the Features from a dictionary."""
+        return cls(
+            declarative_feature=_from_dict(d, "declarative_feature", DeclarativeFeature),
+            feature_function=_from_dict(d, "feature_function", FeatureFunction),
+            feature_lookup=_from_dict(d, "feature_lookup", FeatureLookup),
+        )
 
 
 @dataclass
@@ -2835,9 +3553,14 @@ class FirstDistinctFunction:
     n: int
     """The number of distinct values to return."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the FirstDistinctFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -2847,6 +3570,8 @@ class FirstDistinctFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the FirstDistinctFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -2856,7 +3581,7 @@ class FirstDistinctFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> FirstDistinctFunction:
         """Deserializes the FirstDistinctFunction from a dictionary."""
-        return cls(input=d.get("input", None), n=_int64(d, "n"))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None), n=_int64(d, "n"))
 
 
 @dataclass
@@ -2866,9 +3591,14 @@ class FirstFunction:
     input: str
     """The input column from which the first value is returned."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the FirstFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         return body
@@ -2876,6 +3606,8 @@ class FirstFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the FirstFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         return body
@@ -2883,7 +3615,7 @@ class FirstFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> FirstFunction:
         """Deserializes the FirstFunction from a dictionary."""
-        return cls(input=d.get("input", None))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None))
 
 
 @dataclass
@@ -2896,9 +3628,14 @@ class FirstNFunction:
     n: int
     """The number of values to return."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the FirstNFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -2908,6 +3645,8 @@ class FirstNFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the FirstNFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -2917,7 +3656,7 @@ class FirstNFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> FirstNFunction:
         """Deserializes the FirstNFunction from a dictionary."""
-        return cls(input=d.get("input", None), n=_int64(d, "n"))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None), n=_int64(d, "n"))
 
 
 @dataclass
@@ -3016,6 +3755,12 @@ class Function:
 
     function_type: Optional[FunctionFunctionType] = None
 
+    lookup: Optional[Lookup] = None
+    """Looks up an upstream Feature using entity values from other Features or the request."""
+
+    secondary_keys: Optional[SecondaryKeys] = None
+    """Selects the secondary key values an upstream Feature has stored for the request's entity."""
+
     def as_dict(self) -> dict:
         """Serializes the Function into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -3029,6 +3774,10 @@ class Function:
             body["extra_parameters"] = [v.as_dict() for v in self.extra_parameters]
         if self.function_type is not None:
             body["function_type"] = self.function_type.value
+        if self.lookup:
+            body["lookup"] = self.lookup.as_dict()
+        if self.secondary_keys:
+            body["secondary_keys"] = self.secondary_keys.as_dict()
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -3044,6 +3793,10 @@ class Function:
             body["extra_parameters"] = self.extra_parameters
         if self.function_type is not None:
             body["function_type"] = self.function_type
+        if self.lookup:
+            body["lookup"] = self.lookup
+        if self.secondary_keys:
+            body["secondary_keys"] = self.secondary_keys
         return body
 
     @classmethod
@@ -3055,6 +3808,8 @@ class Function:
             custom_udf=_from_dict(d, "custom_udf", CustomUdf),
             extra_parameters=_repeated_dict(d, "extra_parameters", FunctionExtraParameter),
             function_type=_enum(d, "function_type", FunctionFunctionType),
+            lookup=_from_dict(d, "lookup", Lookup),
+            secondary_keys=_from_dict(d, "secondary_keys", SecondaryKeys),
         )
 
 
@@ -3486,6 +4241,74 @@ class HttpUrlSpecWithoutSecret:
 
 
 @dataclass
+class IcebergTableSource:
+    """A Unity Catalog managed or foreign Iceberg table, in Iceberg v2 or v3 format. Table identity,
+    format, schema, and permissions are resolved through Unity Catalog."""
+
+    full_name: str
+    """Full three-part name of the source table. May be omitted on reads when inaccessible."""
+
+    dataframe_schema: Optional[str] = None
+    """Schema of the resulting dataframe after transformations, in Spark StructType JSON format (from
+    df.schema.json()). Required if transformation_sql is specified. Example:
+    {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}"""
+
+    date_partition: Optional[DatePartition] = None
+    """Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+    Partition/event-time skew must be within the source's settling delay."""
+
+    filter_condition: Optional[str] = None
+    """A single WHERE clause to filter the Iceberg table before applying transformations. The predicate
+    is evaluated for each row."""
+
+    transformation_sql: Optional[str] = None
+    """A single SQL SELECT expression applied after filter_condition. The expression must contain all
+    required columns (e.g., "*, col_a + col_b AS col_c"). If transformation_sql is not provided, all
+    columns of the Iceberg table are present in the DataSource dataframe."""
+
+    def as_dict(self) -> dict:
+        """Serializes the IcebergTableSource into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.dataframe_schema is not None:
+            body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition.as_dict()
+        if self.filter_condition is not None:
+            body["filter_condition"] = self.filter_condition
+        if self.full_name is not None:
+            body["full_name"] = self.full_name
+        if self.transformation_sql is not None:
+            body["transformation_sql"] = self.transformation_sql
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the IcebergTableSource into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.dataframe_schema is not None:
+            body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition
+        if self.filter_condition is not None:
+            body["filter_condition"] = self.filter_condition
+        if self.full_name is not None:
+            body["full_name"] = self.full_name
+        if self.transformation_sql is not None:
+            body["transformation_sql"] = self.transformation_sql
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> IcebergTableSource:
+        """Deserializes the IcebergTableSource from a dictionary."""
+        return cls(
+            dataframe_schema=d.get("dataframe_schema", None),
+            date_partition=_from_dict(d, "date_partition", DatePartition),
+            filter_condition=d.get("filter_condition", None),
+            full_name=d.get("full_name", None),
+            transformation_sql=d.get("transformation_sql", None),
+        )
+
+
+@dataclass
 class IngestionConfig:
     """Configuration for the Databricks-managed ingestion pipeline. Groups the ingestion destination
     (required) and optional backfill source."""
@@ -3595,11 +4418,17 @@ class IngestionDestination:
     delta_table_name: Optional[str] = None
     """The full three-part name (catalog, schema, name) of the Delta table to be created for ingestion."""
 
+    view_name: Optional[str] = None
+    """The full three-part name (catalog, schema, name) of an existing view to use instead of creating
+    a Delta table. The view is dropped when the Stream is deleted."""
+
     def as_dict(self) -> dict:
         """Serializes the IngestionDestination into a dictionary suitable for use as a JSON request body."""
         body = {}
         if self.delta_table_name is not None:
             body["delta_table_name"] = self.delta_table_name
+        if self.view_name is not None:
+            body["view_name"] = self.view_name
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -3607,12 +4436,14 @@ class IngestionDestination:
         body = {}
         if self.delta_table_name is not None:
             body["delta_table_name"] = self.delta_table_name
+        if self.view_name is not None:
+            body["view_name"] = self.view_name
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> IngestionDestination:
         """Deserializes the IngestionDestination from a dictionary."""
-        return cls(delta_table_name=d.get("delta_table_name", None))
+        return cls(delta_table_name=d.get("delta_table_name", None), view_name=d.get("view_name", None))
 
 
 @dataclass
@@ -3650,6 +4481,34 @@ class InputBinding:
 
 
 @dataclass
+class InputReference:
+    """The input that supplies a value. A value from the request comes from a Feature whose source is a
+    RequestSource."""
+
+    feature: Optional[FeatureReference] = None
+    """Specifies another Feature whose output supplies the value."""
+
+    def as_dict(self) -> dict:
+        """Serializes the InputReference into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.feature:
+            body["feature"] = self.feature.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the InputReference into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.feature:
+            body["feature"] = self.feature
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> InputReference:
+        """Deserializes the InputReference from a dictionary."""
+        return cls(feature=_from_dict(d, "feature", FeatureReference))
+
+
+@dataclass
 class InputTag:
     """Tag for a dataset input."""
 
@@ -3681,6 +4540,328 @@ class InputTag:
     def from_dict(cls, d: Dict[str, Any]) -> InputTag:
         """Deserializes the InputTag from a dictionary."""
         return cls(key=d.get("key", None), value=d.get("value", None))
+
+
+@dataclass
+class Issue:
+    """A quality or operational problem found in an experiment's traces."""
+
+    title: str
+    """Non-empty, at most 250 UTF-8 bytes."""
+
+    severity: IssueSeverity
+    """Cannot be cleared: an Issue without a severity would match no severity filter."""
+
+    categories: Optional[List[str]] = None
+    """At most 10 values of at most 64 UTF-8 bytes each, unique case-insensitively. Leading and
+    trailing whitespace is trimmed."""
+
+    create_time: Optional[Timestamp] = None
+    """When the Issue was created."""
+
+    created_by: Optional[str] = None
+    """The email of the user whose request created the Issue. source_type tells whether issue detection
+    created it."""
+
+    description: Optional[str] = None
+    """Markdown, at most 32 KiB."""
+
+    issue_id: Optional[str] = None
+    """The last segment of ``name``. Issue assessments on traces reference the Issue by this ID."""
+
+    last_seen_time: Optional[Timestamp] = None
+    """The request time of the latest trace the Issue affects. Required, and can't be cleared, unless
+    source_type is MANUAL. A MANUAL Issue without one returns its create_time."""
+
+    last_updated_by: Optional[str] = None
+    """The email of the user whose request last updated the Issue."""
+
+    metadata: Optional[Dict[str, str]] = None
+    """Additional details about the Issue, such as how issue detection observed it. Not a stable
+    contract: keys and values can change without notice, so clients must tolerate unknown and
+    missing keys. At most 20 entries, with keys of at most 64 UTF-8 bytes. Values are at most 256
+    UTF-8 bytes, except recent_affected_trace_ids (4 KiB) and suggested_fix (16 KiB)."""
+
+    name: Optional[str] = None
+    """The Issue's resource name, as ``experiments/{experiment}/issues/{issue}``, where
+    ``{experiment}`` is the experiment ID and ``{issue}`` is the Issue ID: ``iss-`` followed by 32
+    lowercase hex digits. For example,
+    ``experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef``."""
+
+    source_id: Optional[str] = None
+    """Set once at create. For ADHOC_RUN and SCHEDULED_RUN, the ID of the issue detection run in the
+    same experiment that created the Issue. Absent for MANUAL."""
+
+    source_type: Optional[IssueSourceType] = None
+    """Set once at create. Defaults to MANUAL."""
+
+    status: Optional[IssueStatus] = None
+    """Defaults to PENDING on create, and can't be cleared."""
+
+    tags: Optional[Dict[str, str]] = None
+    """Caller-owned; the server never writes system values here. At most 10 entries. Keys match
+    ^[A-Za-z0-9_.:/-]+$ and are at most 128 UTF-8 bytes; values are at most 256 UTF-8 bytes."""
+
+    update_time: Optional[Timestamp] = None
+    """When the Issue was last updated."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Issue into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.categories:
+            body["categories"] = [v for v in self.categories]
+        if self.create_time is not None:
+            body["create_time"] = self.create_time.ToJsonString()
+        if self.created_by is not None:
+            body["created_by"] = self.created_by
+        if self.description is not None:
+            body["description"] = self.description
+        if self.issue_id is not None:
+            body["issue_id"] = self.issue_id
+        if self.last_seen_time is not None:
+            body["last_seen_time"] = self.last_seen_time.ToJsonString()
+        if self.last_updated_by is not None:
+            body["last_updated_by"] = self.last_updated_by
+        if self.metadata:
+            body["metadata"] = self.metadata
+        if self.name is not None:
+            body["name"] = self.name
+        if self.severity is not None:
+            body["severity"] = self.severity.value
+        if self.source_id is not None:
+            body["source_id"] = self.source_id
+        if self.source_type is not None:
+            body["source_type"] = self.source_type.value
+        if self.status is not None:
+            body["status"] = self.status.value
+        if self.tags:
+            body["tags"] = self.tags
+        if self.title is not None:
+            body["title"] = self.title
+        if self.update_time is not None:
+            body["update_time"] = self.update_time.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Issue into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.categories:
+            body["categories"] = self.categories
+        if self.create_time is not None:
+            body["create_time"] = self.create_time
+        if self.created_by is not None:
+            body["created_by"] = self.created_by
+        if self.description is not None:
+            body["description"] = self.description
+        if self.issue_id is not None:
+            body["issue_id"] = self.issue_id
+        if self.last_seen_time is not None:
+            body["last_seen_time"] = self.last_seen_time
+        if self.last_updated_by is not None:
+            body["last_updated_by"] = self.last_updated_by
+        if self.metadata:
+            body["metadata"] = self.metadata
+        if self.name is not None:
+            body["name"] = self.name
+        if self.severity is not None:
+            body["severity"] = self.severity
+        if self.source_id is not None:
+            body["source_id"] = self.source_id
+        if self.source_type is not None:
+            body["source_type"] = self.source_type
+        if self.status is not None:
+            body["status"] = self.status
+        if self.tags:
+            body["tags"] = self.tags
+        if self.title is not None:
+            body["title"] = self.title
+        if self.update_time is not None:
+            body["update_time"] = self.update_time
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Issue:
+        """Deserializes the Issue from a dictionary."""
+        return cls(
+            categories=d.get("categories", None),
+            create_time=_timestamp(d, "create_time"),
+            created_by=d.get("created_by", None),
+            description=d.get("description", None),
+            issue_id=d.get("issue_id", None),
+            last_seen_time=_timestamp(d, "last_seen_time"),
+            last_updated_by=d.get("last_updated_by", None),
+            metadata=d.get("metadata", None),
+            name=d.get("name", None),
+            severity=_enum(d, "severity", IssueSeverity),
+            source_id=d.get("source_id", None),
+            source_type=_enum(d, "source_type", IssueSourceType),
+            status=_enum(d, "status", IssueStatus),
+            tags=d.get("tags", None),
+            title=d.get("title", None),
+            update_time=_timestamp(d, "update_time"),
+        )
+
+
+@dataclass
+class IssueDetectionRun:
+    """An issue detection run, which a Genie Code agent carries out as a Jobs run."""
+
+    end_time: Optional[Timestamp] = None
+    """The time the run ended. It is set once the run is SUCCEEDED, FAILED or CANCELED."""
+
+    error_message: Optional[str] = None
+    """The reason the run FAILED. It is unset otherwise."""
+
+    job_run_id: Optional[str] = None
+    """The run's Jobs run ID. The Issues the run files have source_type ADHOC_RUN and source_id
+    ``jobs:<job_run_id>``."""
+
+    name: Optional[str] = None
+    """The run's resource name, as ``experiments/{experiment}/issue-detection-runs/{job_run_id}``,
+    where ``{experiment}`` is the experiment ID and ``{job_run_id}`` is the run's Jobs run ID. For
+    example, ``experiments/1234567890/issue-detection-runs/987654321``."""
+
+    start_time: Optional[Timestamp] = None
+    """The time the run started, which can be before its agent begins analyzing traces."""
+
+    state: Optional[IssueDetectionRunState] = None
+    """The run's current state."""
+
+    def as_dict(self) -> dict:
+        """Serializes the IssueDetectionRun into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.end_time is not None:
+            body["end_time"] = self.end_time.ToJsonString()
+        if self.error_message is not None:
+            body["error_message"] = self.error_message
+        if self.job_run_id is not None:
+            body["job_run_id"] = self.job_run_id
+        if self.name is not None:
+            body["name"] = self.name
+        if self.start_time is not None:
+            body["start_time"] = self.start_time.ToJsonString()
+        if self.state is not None:
+            body["state"] = self.state.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the IssueDetectionRun into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.end_time is not None:
+            body["end_time"] = self.end_time
+        if self.error_message is not None:
+            body["error_message"] = self.error_message
+        if self.job_run_id is not None:
+            body["job_run_id"] = self.job_run_id
+        if self.name is not None:
+            body["name"] = self.name
+        if self.start_time is not None:
+            body["start_time"] = self.start_time
+        if self.state is not None:
+            body["state"] = self.state
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> IssueDetectionRun:
+        """Deserializes the IssueDetectionRun from a dictionary."""
+        return cls(
+            end_time=_timestamp(d, "end_time"),
+            error_message=d.get("error_message", None),
+            job_run_id=d.get("job_run_id", None),
+            name=d.get("name", None),
+            start_time=_timestamp(d, "start_time"),
+            state=_enum(d, "state", IssueDetectionRunState),
+        )
+
+
+class IssueDetectionRunState(Enum):
+    """The state of an issue detection run. The names follow MLflow's job statuses."""
+
+    ISSUE_DETECTION_RUN_STATE_CANCELED = "ISSUE_DETECTION_RUN_STATE_CANCELED"
+    ISSUE_DETECTION_RUN_STATE_FAILED = "ISSUE_DETECTION_RUN_STATE_FAILED"
+    ISSUE_DETECTION_RUN_STATE_RUNNING = "ISSUE_DETECTION_RUN_STATE_RUNNING"
+    ISSUE_DETECTION_RUN_STATE_SUCCEEDED = "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
+
+
+class IssueSeverity(Enum):
+    """How serious an Issue is, ordered LOW < MEDIUM < HIGH."""
+
+    HIGH = "HIGH"
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+
+
+class IssueSortKey(Enum):
+    """The field that search results are ordered by. SEVERITY breaks ties by last_seen_time, in the
+    same direction. Results are grouped by status first (PENDING, RESOLVED, then REJECTED, whatever
+    the sort_order), and remaining ties are broken by issue ID, so paging is stable."""
+
+    CREATE_TIME = "CREATE_TIME"
+    LAST_SEEN_TIME = "LAST_SEEN_TIME"
+    SEVERITY = "SEVERITY"
+    UPDATE_TIME = "UPDATE_TIME"
+
+
+class IssueSourceType(Enum):
+    """What created an Issue: ADHOC_RUN, an issue detection run started on demand; SCHEDULED_RUN, one
+    started by a schedule; SINGLE_TRACE_ANALYSIS, an analysis of a single trace; or MANUAL, a
+    person."""
+
+    ADHOC_RUN = "ADHOC_RUN"
+    MANUAL = "MANUAL"
+    SCHEDULED_RUN = "SCHEDULED_RUN"
+    SINGLE_TRACE_ANALYSIS = "SINGLE_TRACE_ANALYSIS"
+
+
+class IssueStatus(Enum):
+    """The triage status of an Issue: PENDING means open and awaiting triage, RESOLVED means judged
+    real and addressed, and REJECTED means judged not to be an issue."""
+
+    PENDING = "PENDING"
+    REJECTED = "REJECTED"
+    RESOLVED = "RESOLVED"
+
+
+@dataclass
+class IssueTagFilter:
+    """One predicate over Issue.tags."""
+
+    key: str
+    """Matched exactly."""
+
+    values: Optional[List[str]] = None
+    """Matched exactly, and ORed together. Empty matches any Issue carrying the key."""
+
+    def as_dict(self) -> dict:
+        """Serializes the IssueTagFilter into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.key is not None:
+            body["key"] = self.key
+        if self.values:
+            body["values"] = [v for v in self.values]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the IssueTagFilter into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.key is not None:
+            body["key"] = self.key
+        if self.values:
+            body["values"] = self.values
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> IssueTagFilter:
+        """Deserializes the IssueTagFilter from a dictionary."""
+        return cls(key=d.get("key", None), values=d.get("values", None))
+
+
+class IssueView(Enum):
+    """Which fields each search result includes: BASIC has every field except ``description``, and may
+    omit large ``metadata`` entries; FULL has every field."""
+
+    BASIC = "BASIC"
+    FULL = "FULL"
 
 
 @dataclass
@@ -4109,9 +5290,14 @@ class LastDistinctFunction:
     n: int
     """The number of distinct values to return."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the LastDistinctFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -4121,6 +5307,8 @@ class LastDistinctFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the LastDistinctFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -4130,7 +5318,7 @@ class LastDistinctFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> LastDistinctFunction:
         """Deserializes the LastDistinctFunction from a dictionary."""
-        return cls(input=d.get("input", None), n=_int64(d, "n"))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None), n=_int64(d, "n"))
 
 
 @dataclass
@@ -4140,9 +5328,14 @@ class LastFunction:
     input: str
     """The input column from which the last value is returned."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the LastFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         return body
@@ -4150,6 +5343,8 @@ class LastFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the LastFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         return body
@@ -4157,7 +5352,7 @@ class LastFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> LastFunction:
         """Deserializes the LastFunction from a dictionary."""
-        return cls(input=d.get("input", None))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None))
 
 
 @dataclass
@@ -4170,9 +5365,14 @@ class LastNFunction:
     n: int
     """The number of values to return."""
 
+    ignore_nulls: Optional[bool] = None
+    """When true, rows whose input is NULL are skipped."""
+
     def as_dict(self) -> dict:
         """Serializes the LastNFunction into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -4182,6 +5382,8 @@ class LastNFunction:
     def as_shallow_dict(self) -> dict:
         """Serializes the LastNFunction into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ignore_nulls is not None:
+            body["ignore_nulls"] = self.ignore_nulls
         if self.input is not None:
             body["input"] = self.input
         if self.n is not None:
@@ -4191,7 +5393,7 @@ class LastNFunction:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> LastNFunction:
         """Deserializes the LastNFunction from a dictionary."""
-        return cls(input=d.get("input", None), n=_int64(d, "n"))
+        return cls(ignore_nulls=d.get("ignore_nulls", None), input=d.get("input", None), n=_int64(d, "n"))
 
 
 @dataclass
@@ -4788,8 +5990,7 @@ class LogParamResponse:
 
 @dataclass
 class LoggedModel:
-    """A logged model message includes logged model attributes, tags, registration info, params, and
-    linked run metrics."""
+    """A logged model message includes logged model attributes, tags, params, and linked run metrics."""
 
     data: Optional[LoggedModelData] = None
     """The params and metrics attached to the logged model."""
@@ -4859,7 +6060,7 @@ class LoggedModelData:
 
 @dataclass
 class LoggedModelInfo:
-    """A LoggedModelInfo includes logged model attributes, tags, and registration info."""
+    """A LoggedModelInfo includes logged model attributes and tags."""
 
     artifact_uri: Optional[str] = None
     """The URI of the directory where model artifacts are stored."""
@@ -5051,6 +6252,525 @@ class LoggedModelTag:
 
 
 @dataclass
+class Lookup:
+    """Looks up an upstream Feature using entity values bound from other Features or from the request.
+    When a binding is an array, such as the output of a SecondaryKeys Feature, returns one value per
+    position as an array aligned with that binding. The Feature's source must be a FeatureViewSource
+    that includes ``feature`` and every Feature referenced in ``entities``. Currently, exactly one
+    entity must be bound to a Feature: a SecondaryKeys Feature whose key has the same name as that
+    entity. Its target can be ``feature`` or another Feature. Every other entity must be bound to a
+    request column of the same name. Names are compared without struct prefixes, so ``user_id``
+    matches ``value.user_id``. A FeatureSpec can't also look up ``feature`` with all of its entities
+    supplied."""
+
+    feature: FeatureReference
+    """The upstream Feature to look up."""
+
+    entities: List[EntityBinding]
+    """One binding per entity column of the upstream Feature. Every entity column must be bound exactly
+    once."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Lookup into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.entities:
+            body["entities"] = [v.as_dict() for v in self.entities]
+        if self.feature:
+            body["feature"] = self.feature.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Lookup into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.entities:
+            body["entities"] = self.entities
+        if self.feature:
+            body["feature"] = self.feature
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Lookup:
+        """Deserializes the Lookup from a dictionary."""
+        return cls(
+            entities=_repeated_dict(d, "entities", EntityBinding), feature=_from_dict(d, "feature", FeatureReference)
+        )
+
+
+@dataclass
+class MaterializationDurationWarningNotification:
+    """Who to notify when a materialization run takes longer than ``threshold``."""
+
+    threshold: Duration
+    """How long a run can take before the notification is sent, in whole seconds and greater than zero."""
+
+    destination_ids: Optional[List[str]] = None
+    """IDs of the notification destinations (for example Slack, Microsoft Teams, PagerDuty, or a
+    generic webhook) to notify."""
+
+    email_addresses: Optional[List[str]] = None
+    """Email addresses to notify."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationDurationWarningNotification into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.destination_ids:
+            body["destination_ids"] = [v for v in self.destination_ids]
+        if self.email_addresses:
+            body["email_addresses"] = [v for v in self.email_addresses]
+        if self.threshold is not None:
+            body["threshold"] = self.threshold.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationDurationWarningNotification into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.destination_ids:
+            body["destination_ids"] = self.destination_ids
+        if self.email_addresses:
+            body["email_addresses"] = self.email_addresses
+        if self.threshold is not None:
+            body["threshold"] = self.threshold
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationDurationWarningNotification:
+        """Deserializes the MaterializationDurationWarningNotification from a dictionary."""
+        return cls(
+            destination_ids=d.get("destination_ids", None),
+            email_addresses=d.get("email_addresses", None),
+            threshold=_duration(d, "threshold"),
+        )
+
+
+@dataclass
+class MaterializationFailureNotification:
+    """Recipients to notify when a materialization run fails."""
+
+    destination_ids: Optional[List[str]] = None
+    """IDs of the notification destinations (for example Slack, Microsoft Teams, PagerDuty, or a
+    generic webhook) to notify. Not supported for streaming materialized features."""
+
+    email_addresses: Optional[List[str]] = None
+    """Email addresses to notify."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationFailureNotification into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.destination_ids:
+            body["destination_ids"] = [v for v in self.destination_ids]
+        if self.email_addresses:
+            body["email_addresses"] = [v for v in self.email_addresses]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationFailureNotification into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.destination_ids:
+            body["destination_ids"] = self.destination_ids
+        if self.email_addresses:
+            body["email_addresses"] = self.email_addresses
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationFailureNotification:
+        """Deserializes the MaterializationFailureNotification from a dictionary."""
+        return cls(destination_ids=d.get("destination_ids", None), email_addresses=d.get("email_addresses", None))
+
+
+@dataclass
+class MaterializationNotifications:
+    """Notifications for the jobs and pipelines that materialize features, one field per trigger."""
+
+    on_duration_warning: Optional[MaterializationDurationWarningNotification] = None
+    """Who to notify when a run takes longer than a threshold. Not supported for streaming materialized
+    features."""
+
+    on_failure: Optional[MaterializationFailureNotification] = None
+    """Who to notify when a run fails."""
+
+    on_success: Optional[MaterializationSuccessNotification] = None
+    """Who to notify when a run succeeds."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationNotifications into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.on_duration_warning:
+            body["on_duration_warning"] = self.on_duration_warning.as_dict()
+        if self.on_failure:
+            body["on_failure"] = self.on_failure.as_dict()
+        if self.on_success:
+            body["on_success"] = self.on_success.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationNotifications into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.on_duration_warning:
+            body["on_duration_warning"] = self.on_duration_warning
+        if self.on_failure:
+            body["on_failure"] = self.on_failure
+        if self.on_success:
+            body["on_success"] = self.on_success
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationNotifications:
+        """Deserializes the MaterializationNotifications from a dictionary."""
+        return cls(
+            on_duration_warning=_from_dict(d, "on_duration_warning", MaterializationDurationWarningNotification),
+            on_failure=_from_dict(d, "on_failure", MaterializationFailureNotification),
+            on_success=_from_dict(d, "on_success", MaterializationSuccessNotification),
+        )
+
+
+@dataclass
+class MaterializationRunProgress:
+    """Progress of a requested run, which may materialize multiple members of the set."""
+
+    error: Optional[DatabricksServiceExceptionWithDetailsProto] = None
+    """The failure, including a failure to submit the run. Present when ``state`` is ``FAILED``."""
+
+    materialized_feature_ids: Optional[List[str]] = None
+    """IDs of the materialized features assigned to this run when the operation was created."""
+
+    state: Optional[MaterializationRunProgressState] = None
+    """Current state of the requested run."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationRunProgress into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.error:
+            body["error"] = self.error.as_dict()
+        if self.materialized_feature_ids:
+            body["materialized_feature_ids"] = [v for v in self.materialized_feature_ids]
+        if self.state is not None:
+            body["state"] = self.state.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationRunProgress into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.error:
+            body["error"] = self.error
+        if self.materialized_feature_ids:
+            body["materialized_feature_ids"] = self.materialized_feature_ids
+        if self.state is not None:
+            body["state"] = self.state
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationRunProgress:
+        """Deserializes the MaterializationRunProgress from a dictionary."""
+        return cls(
+            error=_from_dict(d, "error", DatabricksServiceExceptionWithDetailsProto),
+            materialized_feature_ids=d.get("materialized_feature_ids", None),
+            state=_enum(d, "state", MaterializationRunProgressState),
+        )
+
+
+class MaterializationRunProgressState(Enum):
+    """Lifecycle state of a requested materialization run."""
+
+    CANCELLED = "CANCELLED"
+    FAILED = "FAILED"
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    SUCCEEDED = "SUCCEEDED"
+
+
+@dataclass
+class MaterializationSet:
+    """A group of materialized features created and managed as a single unit."""
+
+    materialization_set_id: Optional[str] = None
+    """Server-assigned unique identifier for the materialization set."""
+
+    materialized_features: Optional[List[MaterializedFeature]] = None
+    """The materialized features in this set. Order is not significant. An ``UpdateMaterializationSet``
+    request with ``materialized_features`` or ``*`` in its update mask deletes omitted materialized
+    features."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationSet into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.materialization_set_id is not None:
+            body["materialization_set_id"] = self.materialization_set_id
+        if self.materialized_features:
+            body["materialized_features"] = [v.as_dict() for v in self.materialized_features]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationSet into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.materialization_set_id is not None:
+            body["materialization_set_id"] = self.materialization_set_id
+        if self.materialized_features:
+            body["materialized_features"] = self.materialized_features
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationSet:
+        """Deserializes the MaterializationSet from a dictionary."""
+        return cls(
+            materialization_set_id=d.get("materialization_set_id", None),
+            materialized_features=_repeated_dict(d, "materialized_features", MaterializedFeature),
+        )
+
+
+@dataclass
+class MaterializationSetDeletionProgress:
+    """What a partly failed DeleteMaterializationSet got through, attached to the error so a caller can
+    tell which materialized feature members are gone and which ones still need attention. The set
+    itself is left in place whenever any member failed, so a retry can still find the members."""
+
+    deleted_materialized_feature_ids: Optional[List[str]] = None
+    """Members that are no longer materialized, including any that were already gone."""
+
+    failed_materialized_features: Optional[List[MaterializedFeatureChangeFailure]] = None
+    """Members that could not be deleted, one entry each."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationSetDeletionProgress into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.deleted_materialized_feature_ids:
+            body["deleted_materialized_feature_ids"] = [v for v in self.deleted_materialized_feature_ids]
+        if self.failed_materialized_features:
+            body["failed_materialized_features"] = [v.as_dict() for v in self.failed_materialized_features]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationSetDeletionProgress into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.deleted_materialized_feature_ids:
+            body["deleted_materialized_feature_ids"] = self.deleted_materialized_feature_ids
+        if self.failed_materialized_features:
+            body["failed_materialized_features"] = self.failed_materialized_features
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationSetDeletionProgress:
+        """Deserializes the MaterializationSetDeletionProgress from a dictionary."""
+        return cls(
+            deleted_materialized_feature_ids=d.get("deleted_materialized_feature_ids", None),
+            failed_materialized_features=_repeated_dict(
+                d, "failed_materialized_features", MaterializedFeatureChangeFailure
+            ),
+        )
+
+
+@dataclass
+class MaterializationSetOperationMetadata:
+    """Progress of a materialization set operation."""
+
+    create_time: Optional[Timestamp] = None
+    """Time at which the operation was requested."""
+
+    deletion_progress: Optional[MaterializationSetDeletionProgress] = None
+    """Set by a ``DeleteMaterializationSet`` operation."""
+
+    feature_full_names: Optional[List[str]] = None
+    """Full names of the features the set materializes, one entry per feature."""
+
+    materialization_set_id: Optional[str] = None
+    """ID of the materialization set the operation targets."""
+
+    state: Optional[MaterializationSetOperationMetadataState] = None
+    """Current state of the operation."""
+
+    trigger_progress: Optional[MaterializationSetTriggerProgress] = None
+    """Set by a ``TriggerMaterializationSet`` operation."""
+
+    update_progress: Optional[MaterializationSetUpdateProgress] = None
+    """Set by an ``UpdateMaterializationSet`` operation."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationSetOperationMetadata into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.create_time is not None:
+            body["create_time"] = self.create_time.ToJsonString()
+        if self.deletion_progress:
+            body["deletion_progress"] = self.deletion_progress.as_dict()
+        if self.feature_full_names:
+            body["feature_full_names"] = [v for v in self.feature_full_names]
+        if self.materialization_set_id is not None:
+            body["materialization_set_id"] = self.materialization_set_id
+        if self.state is not None:
+            body["state"] = self.state.value
+        if self.trigger_progress:
+            body["trigger_progress"] = self.trigger_progress.as_dict()
+        if self.update_progress:
+            body["update_progress"] = self.update_progress.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationSetOperationMetadata into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.create_time is not None:
+            body["create_time"] = self.create_time
+        if self.deletion_progress:
+            body["deletion_progress"] = self.deletion_progress
+        if self.feature_full_names:
+            body["feature_full_names"] = self.feature_full_names
+        if self.materialization_set_id is not None:
+            body["materialization_set_id"] = self.materialization_set_id
+        if self.state is not None:
+            body["state"] = self.state
+        if self.trigger_progress:
+            body["trigger_progress"] = self.trigger_progress
+        if self.update_progress:
+            body["update_progress"] = self.update_progress
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationSetOperationMetadata:
+        """Deserializes the MaterializationSetOperationMetadata from a dictionary."""
+        return cls(
+            create_time=_timestamp(d, "create_time"),
+            deletion_progress=_from_dict(d, "deletion_progress", MaterializationSetDeletionProgress),
+            feature_full_names=d.get("feature_full_names", None),
+            materialization_set_id=d.get("materialization_set_id", None),
+            state=_enum(d, "state", MaterializationSetOperationMetadataState),
+            trigger_progress=_from_dict(d, "trigger_progress", MaterializationSetTriggerProgress),
+            update_progress=_from_dict(d, "update_progress", MaterializationSetUpdateProgress),
+        )
+
+
+class MaterializationSetOperationMetadataState(Enum):
+    """Lifecycle state of a materialization set operation."""
+
+    CANCELLED = "CANCELLED"
+    FAILED = "FAILED"
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    SUCCEEDED = "SUCCEEDED"
+
+
+@dataclass
+class MaterializationSetTriggerProgress:
+    """Progress and outcomes of the runs requested by ``TriggerMaterializationSet``. Run outcomes are
+    read from Jobs, including after the operation finishes. If Jobs no longer provides a run's
+    status, reading the operation returns a status-read error.
+
+    Once all requested runs have finished, the operation fails if any run failed. Otherwise, it is
+    cancelled if any run was cancelled, and succeeds if all runs succeeded."""
+
+    materialization_time: Optional[Timestamp] = None
+    """The requested materialization time at millisecond precision. Unset if no time was specified in
+    the request."""
+
+    runs: Optional[List[MaterializationRunProgress]] = None
+    """One entry per requested run, including runs that fail or are cancelled before submission."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationSetTriggerProgress into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.materialization_time is not None:
+            body["materialization_time"] = self.materialization_time.ToJsonString()
+        if self.runs:
+            body["runs"] = [v.as_dict() for v in self.runs]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationSetTriggerProgress into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.materialization_time is not None:
+            body["materialization_time"] = self.materialization_time
+        if self.runs:
+            body["runs"] = self.runs
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationSetTriggerProgress:
+        """Deserializes the MaterializationSetTriggerProgress from a dictionary."""
+        return cls(
+            materialization_time=_timestamp(d, "materialization_time"),
+            runs=_repeated_dict(d, "runs", MaterializationRunProgress),
+        )
+
+
+@dataclass
+class MaterializationSetUpdateProgress:
+    """Progress and outcomes of an ``UpdateMaterializationSet`` operation."""
+
+    deleted_materialized_feature_ids: Optional[List[str]] = None
+    """IDs of materialized features that were deleted."""
+
+    failed_materialized_features: Optional[List[MaterializedFeatureChangeFailure]] = None
+    """Materialized features that could not be updated or deleted, one entry each."""
+
+    updated_materialized_feature_ids: Optional[List[str]] = None
+    """IDs of materialized features whose mutable state was updated."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationSetUpdateProgress into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.deleted_materialized_feature_ids:
+            body["deleted_materialized_feature_ids"] = [v for v in self.deleted_materialized_feature_ids]
+        if self.failed_materialized_features:
+            body["failed_materialized_features"] = [v.as_dict() for v in self.failed_materialized_features]
+        if self.updated_materialized_feature_ids:
+            body["updated_materialized_feature_ids"] = [v for v in self.updated_materialized_feature_ids]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationSetUpdateProgress into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.deleted_materialized_feature_ids:
+            body["deleted_materialized_feature_ids"] = self.deleted_materialized_feature_ids
+        if self.failed_materialized_features:
+            body["failed_materialized_features"] = self.failed_materialized_features
+        if self.updated_materialized_feature_ids:
+            body["updated_materialized_feature_ids"] = self.updated_materialized_feature_ids
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationSetUpdateProgress:
+        """Deserializes the MaterializationSetUpdateProgress from a dictionary."""
+        return cls(
+            deleted_materialized_feature_ids=d.get("deleted_materialized_feature_ids", None),
+            failed_materialized_features=_repeated_dict(
+                d, "failed_materialized_features", MaterializedFeatureChangeFailure
+            ),
+            updated_materialized_feature_ids=d.get("updated_materialized_feature_ids", None),
+        )
+
+
+@dataclass
+class MaterializationSuccessNotification:
+    """Recipients to notify when a materialization run succeeds."""
+
+    destination_ids: Optional[List[str]] = None
+    """IDs of the notification destinations (for example Slack, Microsoft Teams, PagerDuty, or a
+    generic webhook) to notify. Not supported for streaming materialized features."""
+
+    email_addresses: Optional[List[str]] = None
+    """Email addresses to notify."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationSuccessNotification into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.destination_ids:
+            body["destination_ids"] = [v for v in self.destination_ids]
+        if self.email_addresses:
+            body["email_addresses"] = [v for v in self.email_addresses]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationSuccessNotification into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.destination_ids:
+            body["destination_ids"] = self.destination_ids
+        if self.email_addresses:
+            body["email_addresses"] = self.email_addresses
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationSuccessNotification:
+        """Deserializes the MaterializationSuccessNotification from a dictionary."""
+        return cls(destination_ids=d.get("destination_ids", None), email_addresses=d.get("email_addresses", None))
+
+
+@dataclass
 class MaterializedFeature:
     """A materialized feature represents a feature that is continuously computed and stored."""
 
@@ -5064,10 +6784,19 @@ class MaterializedFeature:
     cron_schedule: Optional[str] = None
 
     cron_schedule_trigger: Optional[CronSchedule] = None
-    """A cron-based schedule trigger for the materialization pipeline."""
+    """A cron-based schedule trigger for batch materialization."""
+
+    external_trigger: Optional[ExternalTrigger] = None
+    """A trigger that disables automatic materialization, including the initial run at creation. Runs
+    are instead triggered through the ``TriggerMaterializationSet`` API. Supported only for batch
+    materializations in a materialization set."""
 
     is_online: Optional[bool] = None
     """True if this is an online materialized feature. False if it is an offline materialized feature."""
+
+    job_id: Optional[int] = None
+    """The ID of the job that materializes the feature. This is present for both batch and streaming
+    features."""
 
     last_materialization_time: Optional[str] = None
     """The timestamp when the pipeline last ran and updated the materialized feature values. If the
@@ -5077,18 +6806,34 @@ class MaterializedFeature:
     """Name of the latest backfill operation on this materialized feature. Format:
     operations/{operation_id}."""
 
+    materialization_set_id: Optional[str] = None
+    """The ID of the materialization set containing this materialized feature. Unset for a materialized
+    feature that is not part of a set."""
+
     materialized_feature_id: Optional[str] = None
     """Server-assigned unique identifier for the materialized feature."""
 
+    notifications: Optional[MaterializationNotifications] = None
+    """Notification configuration around the lifecycle of the job or pipeline that materializes this
+    feature. Features which are materialized in the same pipeline will share the same notification."""
+
     offline_store_config: Optional[OfflineStoreConfig] = None
-    """Destination for writing feature values to an offline Delta table."""
+    """Destination for writing feature values to an offline Delta table. The resulting table is
+    returned as ``table_name``."""
 
     online_store_config: Optional[OnlineStoreConfig] = None
-    """Destination for writing feature values to an online Lakebase table."""
+    """Destination for writing feature values to an online Lakebase table. The resulting table is
+    returned as ``table_name``."""
+
+    operations: Optional[MaterializedFeatureOperations] = None
+    """Operations associated with this materialized feature."""
+
+    pipeline_id: Optional[str] = None
+    """The ID of the pipeline that materializes this feature. This is only present for streaming
+    features."""
 
     pipeline_schedule_state: Optional[MaterializedFeaturePipelineScheduleState] = None
-    """The schedule state of the materialization pipeline. Hidden from GraphQL: being deprecated, so
-    not exposed to Catalog Explorer."""
+    """Deprecated: This legacy pipeline setting does not control batch job scheduling."""
 
     streaming_mode: Optional[StreamingMode] = None
     """The Structured Streaming trigger mode used for materialization. Real-time mode (RTM) targets
@@ -5100,7 +6845,7 @@ class MaterializedFeature:
     table or Lakebase table). Output only."""
 
     table_trigger: Optional[TableTrigger] = None
-    """A trigger that fires when the upstream source table changes."""
+    """A trigger that starts batch materialization when the upstream source table changes."""
 
     tags: Optional[Dict[str, str]] = None
     """Custom tags to associate with this materialization. They are applied to the materialization job
@@ -5120,20 +6865,32 @@ class MaterializedFeature:
             body["cron_schedule"] = self.cron_schedule
         if self.cron_schedule_trigger:
             body["cron_schedule_trigger"] = self.cron_schedule_trigger.as_dict()
+        if self.external_trigger:
+            body["external_trigger"] = self.external_trigger.as_dict()
         if self.feature_name is not None:
             body["feature_name"] = self.feature_name
         if self.is_online is not None:
             body["is_online"] = self.is_online
+        if self.job_id is not None:
+            body["job_id"] = self.job_id
         if self.last_materialization_time is not None:
             body["last_materialization_time"] = self.last_materialization_time
         if self.latest_backfill_operation is not None:
             body["latest_backfill_operation"] = self.latest_backfill_operation
+        if self.materialization_set_id is not None:
+            body["materialization_set_id"] = self.materialization_set_id
         if self.materialized_feature_id is not None:
             body["materialized_feature_id"] = self.materialized_feature_id
+        if self.notifications:
+            body["notifications"] = self.notifications.as_dict()
         if self.offline_store_config:
             body["offline_store_config"] = self.offline_store_config.as_dict()
         if self.online_store_config:
             body["online_store_config"] = self.online_store_config.as_dict()
+        if self.operations:
+            body["operations"] = self.operations.as_dict()
+        if self.pipeline_id is not None:
+            body["pipeline_id"] = self.pipeline_id
         if self.pipeline_schedule_state is not None:
             body["pipeline_schedule_state"] = self.pipeline_schedule_state.value
         if self.streaming_mode:
@@ -5155,20 +6912,32 @@ class MaterializedFeature:
             body["cron_schedule"] = self.cron_schedule
         if self.cron_schedule_trigger:
             body["cron_schedule_trigger"] = self.cron_schedule_trigger
+        if self.external_trigger:
+            body["external_trigger"] = self.external_trigger
         if self.feature_name is not None:
             body["feature_name"] = self.feature_name
         if self.is_online is not None:
             body["is_online"] = self.is_online
+        if self.job_id is not None:
+            body["job_id"] = self.job_id
         if self.last_materialization_time is not None:
             body["last_materialization_time"] = self.last_materialization_time
         if self.latest_backfill_operation is not None:
             body["latest_backfill_operation"] = self.latest_backfill_operation
+        if self.materialization_set_id is not None:
+            body["materialization_set_id"] = self.materialization_set_id
         if self.materialized_feature_id is not None:
             body["materialized_feature_id"] = self.materialized_feature_id
+        if self.notifications:
+            body["notifications"] = self.notifications
         if self.offline_store_config:
             body["offline_store_config"] = self.offline_store_config
         if self.online_store_config:
             body["online_store_config"] = self.online_store_config
+        if self.operations:
+            body["operations"] = self.operations
+        if self.pipeline_id is not None:
+            body["pipeline_id"] = self.pipeline_id
         if self.pipeline_schedule_state is not None:
             body["pipeline_schedule_state"] = self.pipeline_schedule_state
         if self.streaming_mode:
@@ -5188,19 +6957,97 @@ class MaterializedFeature:
             budget_policy_id=d.get("budget_policy_id", None),
             cron_schedule=d.get("cron_schedule", None),
             cron_schedule_trigger=_from_dict(d, "cron_schedule_trigger", CronSchedule),
+            external_trigger=_from_dict(d, "external_trigger", ExternalTrigger),
             feature_name=d.get("feature_name", None),
             is_online=d.get("is_online", None),
+            job_id=_int64(d, "job_id"),
             last_materialization_time=d.get("last_materialization_time", None),
             latest_backfill_operation=d.get("latest_backfill_operation", None),
+            materialization_set_id=d.get("materialization_set_id", None),
             materialized_feature_id=d.get("materialized_feature_id", None),
+            notifications=_from_dict(d, "notifications", MaterializationNotifications),
             offline_store_config=_from_dict(d, "offline_store_config", OfflineStoreConfig),
             online_store_config=_from_dict(d, "online_store_config", OnlineStoreConfig),
+            operations=_from_dict(d, "operations", MaterializedFeatureOperations),
+            pipeline_id=d.get("pipeline_id", None),
             pipeline_schedule_state=_enum(d, "pipeline_schedule_state", MaterializedFeaturePipelineScheduleState),
             streaming_mode=_from_dict(d, "streaming_mode", StreamingMode),
             table_name=d.get("table_name", None),
             table_trigger=_from_dict(d, "table_trigger", TableTrigger),
             tags=d.get("tags", None),
         )
+
+
+@dataclass
+class MaterializedFeatureChangeFailure:
+    """Why one materialization set member could not be changed."""
+
+    error_code: Optional[str] = None
+    """Databricks error code name of the failure, for example "RESOURCE_CONFLICT"."""
+
+    materialized_feature_id: Optional[str] = None
+    """The member that could not be changed."""
+
+    message: Optional[str] = None
+    """The failure's message."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializedFeatureChangeFailure into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.error_code is not None:
+            body["error_code"] = self.error_code
+        if self.materialized_feature_id is not None:
+            body["materialized_feature_id"] = self.materialized_feature_id
+        if self.message is not None:
+            body["message"] = self.message
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializedFeatureChangeFailure into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.error_code is not None:
+            body["error_code"] = self.error_code
+        if self.materialized_feature_id is not None:
+            body["materialized_feature_id"] = self.materialized_feature_id
+        if self.message is not None:
+            body["message"] = self.message
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializedFeatureChangeFailure:
+        """Deserializes the MaterializedFeatureChangeFailure from a dictionary."""
+        return cls(
+            error_code=d.get("error_code", None),
+            materialized_feature_id=d.get("materialized_feature_id", None),
+            message=d.get("message", None),
+        )
+
+
+@dataclass
+class MaterializedFeatureOperations:
+    """References to operations on a materialized feature."""
+
+    latest_entity_purge_operation: Optional[str] = None
+    """Name of the latest entity purge operation. Format: operations/{operation_id}."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializedFeatureOperations into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.latest_entity_purge_operation is not None:
+            body["latest_entity_purge_operation"] = self.latest_entity_purge_operation
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializedFeatureOperations into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.latest_entity_purge_operation is not None:
+            body["latest_entity_purge_operation"] = self.latest_entity_purge_operation
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializedFeatureOperations:
+        """Deserializes the MaterializedFeatureOperations from a dictionary."""
+        return cls(latest_entity_purge_operation=d.get("latest_entity_purge_operation", None))
 
 
 class MaterializedFeaturePipelineScheduleState(Enum):
@@ -5262,7 +7109,7 @@ class Metric:
     """The step at which the metric was logged."""
 
     timestamp: Optional[int] = None
-    """The timestamp at which the metric was recorded."""
+    """Time at which the metric was recorded, as a Unix timestamp in milliseconds."""
 
     value: Optional[float] = None
     """The value of the metric."""
@@ -5615,45 +7462,54 @@ class ModelTag:
 
 @dataclass
 class ModelVersion:
+    """A version of a registered model in the Workspace Model Registry. Each version points to the
+    model artifacts it was registered from and moves through the stages ``None``, ``Staging``,
+    ``Production`` and ``Archived``."""
+
     creation_timestamp: Optional[int] = None
-    """Timestamp recorded when this ``model_version`` was created."""
+    """Time when the model version was created, as a Unix timestamp in milliseconds."""
 
     current_stage: Optional[str] = None
-    """Current stage for this ``model_version``."""
+    """Current stage of the model version. Valid values are ``None``, ``Staging``, ``Production`` and
+    ``Archived``. A new model version starts in ``None``."""
 
     description: Optional[str] = None
-    """Description of this ``model_version``."""
+    """User-provided description of the model version."""
 
     last_updated_timestamp: Optional[int] = None
-    """Timestamp recorded when metadata for this ``model_version`` was last updated."""
+    """Time when the metadata of the model version was last updated, as a Unix timestamp in
+    milliseconds."""
 
     name: Optional[str] = None
-    """Unique name of the model"""
+    """Name of the registered model that the version belongs to."""
 
     run_id: Optional[str] = None
-    """MLflow run ID used when creating ``model_version``, if ``source`` was generated by an experiment
-    run stored in MLflow tracking server."""
+    """ID of the MLflow run that produced the model artifacts, if ``source`` comes from a run in the
+    MLflow tracking server."""
 
     run_link: Optional[str] = None
-    """Run Link: Direct link to the run that generated this version"""
+    """URL of the MLflow run that generated the model version, as given in the create request. It is
+    typically set when the run is hosted on a different tracking server than the registry."""
 
     source: Optional[str] = None
-    """URI indicating the location of the source model artifacts, used when creating ``model_version``"""
+    """URI of the model artifacts that the model version was registered from, as given in the create
+    request."""
 
     status: Optional[ModelVersionStatus] = None
-    """Current status of ``model_version``"""
+    """Registration status of the model version. The version can be used once the status is ``READY``."""
 
     status_message: Optional[str] = None
-    """Details on current ``status``, if it is pending or failed."""
+    """Details on the current ``status``, such as the reason why registration failed."""
 
     tags: Optional[List[ModelVersionTag]] = None
-    """Tags: Additional metadata key-value pairs for this ``model_version``."""
+    """Key-value tags attached to the model version."""
 
     user_id: Optional[str] = None
     """User that created this ``model_version``."""
 
     version: Optional[str] = None
-    """Model's version number."""
+    """Version number of the model version, as a string. Version numbers start at 1 for each registered
+    model."""
 
     def as_dict(self) -> dict:
         """Serializes the ModelVersion into a dictionary suitable for use as a JSON request body."""
@@ -5743,6 +7599,8 @@ class ModelVersionDatabricks:
     """Creation time of the object, as a Unix timestamp in milliseconds."""
 
     current_stage: Optional[str] = None
+    """Current stage of the model version. Valid values are ``None``, ``Staging``, ``Production`` and
+    ``Archived``."""
 
     description: Optional[str] = None
     """User-specified description for the object."""
@@ -5761,10 +7619,10 @@ class ModelVersionDatabricks:
     """Name of the model."""
 
     open_requests: Optional[List[Activity]] = None
-    """Open requests for this ``model_versions``. Gap in sequence number is intentional and is done in
-    order to match field sequence numbers of ``ModelVersion`` proto message"""
+    """Open stage transition requests for the model version."""
 
     permission_level: Optional[PermissionLevel] = None
+    """Permission level of the requesting user on the registered model that the version belongs to."""
 
     run_id: Optional[str] = None
     """Unique identifier for the MLflow tracking run associated with the source model artifacts."""
@@ -5779,6 +7637,7 @@ class ModelVersionDatabricks:
     model version."""
 
     status: Optional[Status] = None
+    """Registration status of the model version. The version can be used once the status is ``READY``."""
 
     status_message: Optional[str] = None
     """Details on the current status, for example why registration failed."""
@@ -5945,13 +7804,7 @@ class MtlsConfig:
     and truststore (CAs trusted to verify the broker) live as JKS files on Unity Catalog volumes,
     with their passwords stored in Databricks secret scopes. This matches the SSL setup pattern
     documented at
-    https://docs.databricks.com/en/connect/streaming/kafka/authentication#use-ssl-to-connect-databricks-to-kafka.
-
-    At materialization time, the generated PySpark code passes the JKS file paths and resolved
-    passwords through to the Kafka SSL options (kafka.ssl.keystore.location,
-    kafka.ssl.keystore.password, kafka.ssl.key.password, kafka.ssl.truststore.location,
-    kafka.ssl.truststore.password). Passwords are resolved on the Spark cluster via
-    dbutils.secrets.get; this message stores only references, never password values."""
+    https://docs.databricks.com/en/connect/streaming/kafka/authentication#use-ssl-to-connect-databricks-to-kafka."""
 
     keystore_location: str
     """Unity Catalog volume path to the JKS keystore file containing the client certificate and private
@@ -6173,6 +8026,9 @@ class OnlineStoreConfig:
     online_store_name: str
     """The name of the target online store."""
 
+    serving_optimizations: Optional[OnlineStoreConfigServingOptimizations] = None
+    """Read optimizations for the online table."""
+
     def as_dict(self) -> dict:
         """Serializes the OnlineStoreConfig into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -6182,6 +8038,8 @@ class OnlineStoreConfig:
             body["online_store_name"] = self.online_store_name
         if self.schema_name is not None:
             body["schema_name"] = self.schema_name
+        if self.serving_optimizations:
+            body["serving_optimizations"] = self.serving_optimizations.as_dict()
         if self.table_name_prefix is not None:
             body["table_name_prefix"] = self.table_name_prefix
         return body
@@ -6195,6 +8053,8 @@ class OnlineStoreConfig:
             body["online_store_name"] = self.online_store_name
         if self.schema_name is not None:
             body["schema_name"] = self.schema_name
+        if self.serving_optimizations:
+            body["serving_optimizations"] = self.serving_optimizations
         if self.table_name_prefix is not None:
             body["table_name_prefix"] = self.table_name_prefix
         return body
@@ -6206,8 +8066,40 @@ class OnlineStoreConfig:
             catalog_name=d.get("catalog_name", None),
             online_store_name=d.get("online_store_name", None),
             schema_name=d.get("schema_name", None),
+            serving_optimizations=_from_dict(d, "serving_optimizations", OnlineStoreConfigServingOptimizations),
             table_name_prefix=d.get("table_name_prefix", None),
         )
+
+
+@dataclass
+class OnlineStoreConfigServingOptimizations:
+    """How the online table is tuned for the reads it will serve. Only supported for streaming
+    materializations."""
+
+    secondary_key_index: Optional[bool] = None
+    """Adds a covering index so SecondaryKeys Features can read all of an entity's rows from the index
+    alone. The index holds every Feature value, so Postgres's index limits apply: at most 32 key and
+    value columns in total, and Features with ARRAY, MAP, STRUCT, APPROX_COUNT_DISTINCT or
+    APPROX_PERCENTILE values cannot be materialized to a table with this optimization."""
+
+    def as_dict(self) -> dict:
+        """Serializes the OnlineStoreConfigServingOptimizations into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.secondary_key_index is not None:
+            body["secondary_key_index"] = self.secondary_key_index
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the OnlineStoreConfigServingOptimizations into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.secondary_key_index is not None:
+            body["secondary_key_index"] = self.secondary_key_index
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> OnlineStoreConfigServingOptimizations:
+        """Deserializes the OnlineStoreConfigServingOptimizations from a dictionary."""
+        return cls(secondary_key_index=d.get("secondary_key_index", None))
 
 
 class OnlineStoreState(Enum):
@@ -6330,6 +8222,33 @@ class PermissionLevel(Enum):
     CAN_MANAGE_PRODUCTION_VERSIONS = "CAN_MANAGE_PRODUCTION_VERSIONS"
     CAN_MANAGE_STAGING_VERSIONS = "CAN_MANAGE_STAGING_VERSIONS"
     CAN_READ = "CAN_READ"
+
+
+@dataclass
+class PipRequirements:
+    """Pip requirements to install in a serving container."""
+
+    requirements: List[str]
+    """Pip requirement strings (PEP 508) or UC Volume whl paths (/Volumes/...)."""
+
+    def as_dict(self) -> dict:
+        """Serializes the PipRequirements into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.requirements:
+            body["requirements"] = [v for v in self.requirements]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the PipRequirements into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.requirements:
+            body["requirements"] = self.requirements
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> PipRequirements:
+        """Deserializes the PipRequirements from a dictionary."""
+        return cls(requirements=d.get("requirements", None))
 
 
 @dataclass
@@ -6491,6 +8410,9 @@ class PurgeFeatureEntitiesMetadata:
     create_time: Optional[Timestamp] = None
     """Time at which the purge operation was created."""
 
+    delete_rows: Optional[bool] = None
+    """Whether this purge deletes matching rows instead of setting feature values to null."""
+
     entities_table: Optional[str] = None
     """Fully qualified name of the Unity Catalog Delta table containing the entity keys to purge."""
 
@@ -6511,6 +8433,8 @@ class PurgeFeatureEntitiesMetadata:
         body = {}
         if self.create_time is not None:
             body["create_time"] = self.create_time.ToJsonString()
+        if self.delete_rows is not None:
+            body["delete_rows"] = self.delete_rows
         if self.entities_table is not None:
             body["entities_table"] = self.entities_table
         if self.entities_table_version is not None:
@@ -6528,6 +8452,8 @@ class PurgeFeatureEntitiesMetadata:
         body = {}
         if self.create_time is not None:
             body["create_time"] = self.create_time
+        if self.delete_rows is not None:
+            body["delete_rows"] = self.delete_rows
         if self.entities_table is not None:
             body["entities_table"] = self.entities_table
         if self.entities_table_version is not None:
@@ -6545,6 +8471,7 @@ class PurgeFeatureEntitiesMetadata:
         """Deserializes the PurgeFeatureEntitiesMetadata from a dictionary."""
         return cls(
             create_time=_timestamp(d, "create_time"),
+            delete_rows=d.get("delete_rows", None),
             entities_table=d.get("entities_table", None),
             entities_table_version=d.get("entities_table_version", None),
             features=d.get("features", None),
@@ -6559,7 +8486,11 @@ class PurgeFeatureEntitiesMetadataState(Enum):
     CANCELLED = "CANCELLED"
     FAILED = "FAILED"
     PENDING = "PENDING"
+    PENDING_CLEANUP = "PENDING_CLEANUP"
+    PENDING_PURGE = "PENDING_PURGE"
     RUNNING = "RUNNING"
+    RUNNING_CLEANUP = "RUNNING_CLEANUP"
+    RUNNING_PURGE = "RUNNING_PURGE"
     SUCCEEDED = "SUCCEEDED"
 
 
@@ -7108,9 +9039,47 @@ class RenameModelResponse:
 
 
 @dataclass
+class RenameOutput:
+    """An output name for a looked-up feature."""
+
+    feature: str
+    """Name of the feature in the feature table."""
+
+    output: str
+    """Output name for the feature."""
+
+    def as_dict(self) -> dict:
+        """Serializes the RenameOutput into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.feature is not None:
+            body["feature"] = self.feature
+        if self.output is not None:
+            body["output"] = self.output
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the RenameOutput into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.feature is not None:
+            body["feature"] = self.feature
+        if self.output is not None:
+            body["output"] = self.output
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> RenameOutput:
+        """Deserializes the RenameOutput from a dictionary."""
+        return cls(feature=d.get("feature", None), output=d.get("output", None))
+
+
+@dataclass
 class RequestSource:
     """A request-time data source whose value is provided at inference time: offline batch scoring or
     online serving endpoint"""
+
+    dataframe_schema: Optional[str] = None
+    """A schema containing scalar or nested fields, in Spark StructType JSON format (from
+    df.schema.json()). This preserves field, array-element, and map-value nullability."""
 
     flat_schema: Optional[FlatSchema] = None
     """A flat schema with scalar-typed fields only."""
@@ -7118,6 +9087,8 @@ class RequestSource:
     def as_dict(self) -> dict:
         """Serializes the RequestSource into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.dataframe_schema is not None:
+            body["dataframe_schema"] = self.dataframe_schema
         if self.flat_schema:
             body["flat_schema"] = self.flat_schema.as_dict()
         return body
@@ -7125,6 +9096,8 @@ class RequestSource:
     def as_shallow_dict(self) -> dict:
         """Serializes the RequestSource into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.dataframe_schema is not None:
+            body["dataframe_schema"] = self.dataframe_schema
         if self.flat_schema:
             body["flat_schema"] = self.flat_schema
         return body
@@ -7132,7 +9105,9 @@ class RequestSource:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> RequestSource:
         """Deserializes the RequestSource from a dictionary."""
-        return cls(flat_schema=_from_dict(d, "flat_schema", FlatSchema))
+        return cls(
+            dataframe_schema=d.get("dataframe_schema", None), flat_schema=_from_dict(d, "flat_schema", FlatSchema)
+        )
 
 
 @dataclass
@@ -7328,18 +9303,18 @@ class RunInfo:
     """Metadata of a single run."""
 
     artifact_uri: Optional[str] = None
-    """URI of the directory where artifacts should be uploaded. This can be a local path (starting with
-    "/"), or a distributed file system (DFS) path, like ``s3://bucket/directory`` or
-    ``dbfs:/my/directory``. If not set, the local ``./mlruns`` directory is chosen."""
+    """URI of the directory where the run's artifacts are stored. MLflow sets it when the run is
+    created, as the ``artifact_location`` of the run's experiment followed by
+    ``/<run_id>/artifacts``."""
 
     end_time: Optional[int] = None
     """Unix timestamp of when the run ended in milliseconds."""
 
     experiment_id: Optional[str] = None
-    """The experiment ID."""
+    """ID of the experiment that the run belongs to."""
 
     lifecycle_stage: Optional[str] = None
-    """Current life cycle stage of the experiment : OneOf("active", "deleted")"""
+    """Current life cycle stage of the run: ``active`` or ``deleted``."""
 
     run_id: Optional[str] = None
     """Unique identifier for the run."""
@@ -7443,7 +9418,7 @@ class RunInputs:
     """Run inputs."""
 
     dataset_inputs: Optional[List[DatasetInput]] = None
-    """Run metrics."""
+    """Datasets used as inputs to the run."""
 
     model_inputs: Optional[List[ModelInput]] = None
     """Model inputs to the Run."""
@@ -7520,17 +9495,42 @@ class SawtoothWindow:
     delay: Optional[Duration] = None
     """Delay is not currently supported for Sawtooth windows."""
 
+    effective_step_duration: Optional[Duration] = None
+    """The step in use, resolved when the feature was created. Always populated on read. Features
+    created before this field existed report their step_duration, or 24 hours when that is unset."""
+
+    refresh_cutoff_offset: Optional[Duration] = None
+    """When serving switches to a step's batch value, relative to the start of that step; before then
+    it serves the previous step's. Resolved from effective_step_duration on every read: 18 hours for
+    a 24-hour step. Training sets use it to match serving."""
+
+    step_duration: Optional[Duration] = None
+    """How often the batch-computed part of the window refreshes. The served window covers between
+    window_duration - step_duration and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h,
+    8h, 12h or 24h, and window_duration must be more than twice the step. Defaults to 24h."""
+
+    step_policy: Optional[SawtoothWindowStepPolicy] = None
+    """How the step is chosen. The value is returned exactly as it was sent at creation."""
+
     window_duration: Optional[Duration] = None
-    """The duration of the window. Must be positive and span more than two days when set, so that both
-    the batch (N-1 day) and stale-path (N-2 day) partial aggregates are well defined. The duration
-    need not be a whole number of days (e.g. 3 days 15 minutes is allowed). Absent means lifetime
-    (aggregate over the entity's entire history)."""
+    """The duration of the window. Must be positive and span more than twice the step (two days at the
+    default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day) partial
+    aggregates are well defined. The duration need not be a whole number of days (e.g. 3 days 15
+    minutes is allowed). Absent means lifetime (aggregate over the entity's entire history)."""
 
     def as_dict(self) -> dict:
         """Serializes the SawtoothWindow into a dictionary suitable for use as a JSON request body."""
         body = {}
         if self.delay is not None:
             body["delay"] = self.delay.ToJsonString()
+        if self.effective_step_duration is not None:
+            body["effective_step_duration"] = self.effective_step_duration.ToJsonString()
+        if self.refresh_cutoff_offset is not None:
+            body["refresh_cutoff_offset"] = self.refresh_cutoff_offset.ToJsonString()
+        if self.step_duration is not None:
+            body["step_duration"] = self.step_duration.ToJsonString()
+        if self.step_policy is not None:
+            body["step_policy"] = self.step_policy.value
         if self.window_duration is not None:
             body["window_duration"] = self.window_duration.ToJsonString()
         return body
@@ -7540,6 +9540,14 @@ class SawtoothWindow:
         body = {}
         if self.delay is not None:
             body["delay"] = self.delay
+        if self.effective_step_duration is not None:
+            body["effective_step_duration"] = self.effective_step_duration
+        if self.refresh_cutoff_offset is not None:
+            body["refresh_cutoff_offset"] = self.refresh_cutoff_offset
+        if self.step_duration is not None:
+            body["step_duration"] = self.step_duration
+        if self.step_policy is not None:
+            body["step_policy"] = self.step_policy
         if self.window_duration is not None:
             body["window_duration"] = self.window_duration
         return body
@@ -7547,7 +9555,20 @@ class SawtoothWindow:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> SawtoothWindow:
         """Deserializes the SawtoothWindow from a dictionary."""
-        return cls(delay=_duration(d, "delay"), window_duration=_duration(d, "window_duration"))
+        return cls(
+            delay=_duration(d, "delay"),
+            effective_step_duration=_duration(d, "effective_step_duration"),
+            refresh_cutoff_offset=_duration(d, "refresh_cutoff_offset"),
+            step_duration=_duration(d, "step_duration"),
+            step_policy=_enum(d, "step_policy", SawtoothWindowStepPolicy),
+            window_duration=_duration(d, "window_duration"),
+        )
+
+
+class SawtoothWindowStepPolicy(Enum):
+    """Controls how the sawtooth window's refresh step is selected."""
+
+    AUTO = "AUTO"
 
 
 class ScalarDataType(Enum):
@@ -7695,8 +9716,9 @@ class SchemaLocatorFormat(Enum):
 class SchemaRegistryConfig:
     """Configuration for resolving a Stream's schema from an external schema registry (e.g. Confluent)."""
 
-    api_secret_ref: SecretScopeReference
-    """Reference to the schema registry API secret in a Databricks secret scope."""
+    api_secret_ref: Optional[SecretScopeReference] = None
+    """Reference to the schema registry API secret in a Databricks secret scope. Set this only if
+    required for authentication for the schema registry."""
 
     key_schema_locator: Optional[SchemaLocator] = None
     """Schema locator for the message key. Only used for Kafka streams. At least one of
@@ -7747,6 +9769,116 @@ class SchemaRegistryConfig:
 
 
 @dataclass
+class SdpSource:
+    """A Spark Declarative Pipeline (SDP) data source."""
+
+    dataframe_schema: Optional[str] = None
+    """Schema of the resulting dataframe after transformations, in Spark StructType JSON format (from
+    df.schema.json()). Required if transformation_sql is specified. Example:
+    {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}"""
+
+    date_partition: Optional[DatePartition] = None
+    """Optional date or ingestion-time pruning configuration for the output table. Exact event-time
+    filters still apply. Retained even before the output table exists. Partition/event-time skew
+    must be within the source's settling delay."""
+
+    filter_condition: Optional[str] = None
+    """Single WHERE clause to filter the pipeline's output table before applying transformations. Will
+    be row-wise evaluated, so should only include conditionals and projections."""
+
+    input_tables: Optional[List[str]] = None
+    """The full three-part names of the tables the pipeline reads from. Required to materialize this
+    feature with a TableTrigger, which starts a run when these tables update. Each table must exist
+    when the feature is created. Feature Store doesn't confirm that the pipeline reads from these
+    tables. At most 25 tables."""
+
+    output_table: Optional[str] = None
+    """The full three-part (catalog, schema, table) name of the pipeline's output table to read from.
+    The table doesn't need to exist until the pipeline first runs. Required."""
+
+    pipeline_id: Optional[str] = None
+    """The ID of the Spark Declarative Pipeline that Feature Store runs to produce this source, before
+    each materialization or backfill. The pipeline must already exist when the feature is created,
+    and you need CAN_RUN, CAN_MANAGE, or owner permission on it. It doesn't need to have run yet.
+    Deleting the feature doesn't delete the pipeline. If the pipeline is deleted, this field reads
+    back empty. Required."""
+
+    pipeline_state: Optional[SdpSourceState] = None
+    """State tracking pipeline execution and output table validation. PENDING until the pipeline has
+    run at least once and created the output table; then RESOLVED on success, or ERROR on failure."""
+
+    transformation_sql: Optional[str] = None
+    """A single SQL SELECT expression applied after filter_condition. Should contain all the columns
+    needed (eg. "SELECT *, col_a + col_b AS col_c FROM x.y.z WHERE col_a > 0" would have
+    ``transformation_sql`` "*, col_a + col_b AS col_c") If transformation_sql is not provided, all
+    columns of the pipeline's output table are present in the DataSource dataframe."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SdpSource into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.dataframe_schema is not None:
+            body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition.as_dict()
+        if self.filter_condition is not None:
+            body["filter_condition"] = self.filter_condition
+        if self.input_tables:
+            body["input_tables"] = [v for v in self.input_tables]
+        if self.output_table is not None:
+            body["output_table"] = self.output_table
+        if self.pipeline_id is not None:
+            body["pipeline_id"] = self.pipeline_id
+        if self.pipeline_state is not None:
+            body["pipeline_state"] = self.pipeline_state.value
+        if self.transformation_sql is not None:
+            body["transformation_sql"] = self.transformation_sql
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SdpSource into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.dataframe_schema is not None:
+            body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition
+        if self.filter_condition is not None:
+            body["filter_condition"] = self.filter_condition
+        if self.input_tables:
+            body["input_tables"] = self.input_tables
+        if self.output_table is not None:
+            body["output_table"] = self.output_table
+        if self.pipeline_id is not None:
+            body["pipeline_id"] = self.pipeline_id
+        if self.pipeline_state is not None:
+            body["pipeline_state"] = self.pipeline_state
+        if self.transformation_sql is not None:
+            body["transformation_sql"] = self.transformation_sql
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SdpSource:
+        """Deserializes the SdpSource from a dictionary."""
+        return cls(
+            dataframe_schema=d.get("dataframe_schema", None),
+            date_partition=_from_dict(d, "date_partition", DatePartition),
+            filter_condition=d.get("filter_condition", None),
+            input_tables=d.get("input_tables", None),
+            output_table=d.get("output_table", None),
+            pipeline_id=d.get("pipeline_id", None),
+            pipeline_state=_enum(d, "pipeline_state", SdpSourceState),
+            transformation_sql=d.get("transformation_sql", None),
+        )
+
+
+class SdpSourceState(Enum):
+    """State of the SDP source relative to pipeline execution and output table validation."""
+
+    ERROR = "ERROR"
+    PENDING = "PENDING"
+    RESOLVED = "RESOLVED"
+
+
+@dataclass
 class SearchExperimentsResponse:
     experiments: Optional[List[Experiment]] = None
     """Experiments that match the search criteria"""
@@ -7778,6 +9910,51 @@ class SearchExperimentsResponse:
         """Deserializes the SearchExperimentsResponse from a dictionary."""
         return cls(
             experiments=_repeated_dict(d, "experiments", Experiment), next_page_token=d.get("next_page_token", None)
+        )
+
+
+@dataclass
+class SearchIssuesResponse:
+    """One page of SearchIssues results."""
+
+    issues: Optional[List[Issue]] = None
+    """The page's Issues, in the requested order."""
+
+    next_page_token: Optional[str] = None
+    """Absent on the last page."""
+
+    total_size: Optional[int] = None
+    """Exact number of matching Issues."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SearchIssuesResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.issues:
+            body["issues"] = [v.as_dict() for v in self.issues]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.total_size is not None:
+            body["total_size"] = self.total_size
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SearchIssuesResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.issues:
+            body["issues"] = self.issues
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.total_size is not None:
+            body["total_size"] = self.total_size
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SearchIssuesResponse:
+        """Deserializes the SearchIssuesResponse from a dictionary."""
+        return cls(
+            issues=_repeated_dict(d, "issues", Issue),
+            next_page_token=d.get("next_page_token", None),
+            total_size=d.get("total_size", None),
         )
 
 
@@ -7903,7 +10080,7 @@ class SearchLoggedModelsResponse:
 @dataclass
 class SearchModelVersionsResponse:
     model_versions: Optional[List[ModelVersion]] = None
-    """Models that match the search criteria"""
+    """Model versions that match the search filter."""
 
     next_page_token: Optional[str] = None
     """Pagination token to request next page of models for the same search query."""
@@ -8003,9 +10180,56 @@ class SearchRunsResponse:
 
 
 @dataclass
+class SecondaryKeys:
+    """Returns the values of one entity column that an upstream Feature has stored for the request's
+    other entity columns, as an array. For example, given a Feature with entities (user_id, ad_id),
+    returns the ad_ids stored for the requested user_id. The Feature's source must be a
+    FeatureViewSource that includes ``feature``."""
+
+    feature: FeatureReference
+    """The upstream Feature whose stored keys are selected."""
+
+    key: str
+    """The entity column of the upstream Feature to return values for. It is not supplied by the
+    request."""
+
+    max_keys: int
+    """Maximum number of keys to return per entity, in primary key order. Must not exceed the workspace
+    limit."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SecondaryKeys into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.feature:
+            body["feature"] = self.feature.as_dict()
+        if self.key is not None:
+            body["key"] = self.key
+        if self.max_keys is not None:
+            body["max_keys"] = self.max_keys
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SecondaryKeys into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.feature:
+            body["feature"] = self.feature
+        if self.key is not None:
+            body["key"] = self.key
+        if self.max_keys is not None:
+            body["max_keys"] = self.max_keys
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SecondaryKeys:
+        """Deserializes the SecondaryKeys from a dictionary."""
+        return cls(
+            feature=_from_dict(d, "feature", FeatureReference), key=d.get("key", None), max_keys=_int64(d, "max_keys")
+        )
+
+
+@dataclass
 class SecretScopeReference:
-    """Reference to an entry in a Databricks secret scope. The referenced value is fetched on the Spark
-    cluster at materialization time via dbutils.secrets.get(scope, key)."""
+    """Reference to an entry in a Databricks secret scope."""
 
     scope: str
     """The Databricks secret scope name."""
@@ -8184,6 +10408,13 @@ class SlidingWindow:
         )
 
 
+class SortOrder(Enum):
+    """The direction of the ordering."""
+
+    ASCENDING = "ASCENDING"
+    DESCENDING = "DESCENDING"
+
+
 @dataclass
 class SourceLateness:
     """Configures when event-time data from this source is considered complete for a Feature."""
@@ -8287,7 +10518,7 @@ class StddevSampFunction:
 @dataclass
 class Stream:
     """A Stream is a governed UC entity representing an external streaming data source. The
-    source_config oneof determines the streaming platform source (e.g. Kafka, Kinesis, etc.)."""
+    source_config field determines the streaming platform source (e.g. Kafka, Kinesis)."""
 
     name: str
     """Full three-part (catalog.schema.stream) name of the stream."""
@@ -8454,9 +10685,7 @@ class StreamConnectionConfig:
     """Specifies how to connect and authenticate to the stream platform."""
 
     direct_mtls_config: Optional[DirectMtlsConfig] = None
-    """Direct mTLS configuration for stream platform access. This is only used in the short term until
-    UC Kafka Connections support mTLS . Once UC Kafka Connections support mTLS, this will be
-    deprecated."""
+    """Direct mTLS configuration for stream platform access."""
 
     uc_connection_name: Optional[str] = None
     """Name of an existing UC Connection for stream platform access. Must be the correct type for the
@@ -8566,6 +10795,10 @@ class StreamSource:
     """Schema of the resulting dataframe after transformations, in Spark StructType JSON format (from
     df.schema.json()). Any subsequent functions operate against this dataframe."""
 
+    date_partition: Optional[DatePartition] = None
+    """Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+    Partition/event-time skew must be within the source's settling delay."""
+
     filter_condition: Optional[str] = None
     """The filter condition applied to the source data before aggregation."""
 
@@ -8578,6 +10811,8 @@ class StreamSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition.as_dict()
         if self.filter_condition is not None:
             body["filter_condition"] = self.filter_condition
         if self.full_name is not None:
@@ -8591,6 +10826,8 @@ class StreamSource:
         body = {}
         if self.dataframe_schema is not None:
             body["dataframe_schema"] = self.dataframe_schema
+        if self.date_partition:
+            body["date_partition"] = self.date_partition
         if self.filter_condition is not None:
             body["filter_condition"] = self.filter_condition
         if self.full_name is not None:
@@ -8604,6 +10841,7 @@ class StreamSource:
         """Deserializes the StreamSource from a dictionary."""
         return cls(
             dataframe_schema=d.get("dataframe_schema", None),
+            date_partition=_from_dict(d, "date_partition", DatePartition),
             filter_condition=d.get("filter_condition", None),
             full_name=d.get("full_name", None),
             transformation_sql=d.get("transformation_sql", None),
@@ -8655,16 +10893,31 @@ class StreamingMode:
     """The desired data freshness for feature materialization, expressed as a duration string (e.g. "1
     minute")."""
 
+    max_rows_per_second: Optional[int] = None
+    """Maximum rows per second written to the online store by this feature's streaming flow. Unset
+    means no cap. Rolling-window and sawtooth-window aggregation features support it on their
+    streaming leg; column-selection features do not. Materialized features which are computed
+    together use the smallest value set among them."""
+
     mode: Optional[StreamingModeStreamingModeType] = None
     """The type of streaming mode used by the materialization pipeline."""
+
+    shuffle_partitions: Optional[int] = None
+    """Number of shuffle partitions for streaming materialization of this feature. Higher values
+    process high-throughput features with more parallelism at higher compute cost. Materialized
+    features which are computed together will use the largest value set among them."""
 
     def as_dict(self) -> dict:
         """Serializes the StreamingMode into a dictionary suitable for use as a JSON request body."""
         body = {}
         if self.freshness_target is not None:
             body["freshness_target"] = self.freshness_target
+        if self.max_rows_per_second is not None:
+            body["max_rows_per_second"] = self.max_rows_per_second
         if self.mode is not None:
             body["mode"] = self.mode.value
+        if self.shuffle_partitions is not None:
+            body["shuffle_partitions"] = self.shuffle_partitions
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -8672,15 +10925,22 @@ class StreamingMode:
         body = {}
         if self.freshness_target is not None:
             body["freshness_target"] = self.freshness_target
+        if self.max_rows_per_second is not None:
+            body["max_rows_per_second"] = self.max_rows_per_second
         if self.mode is not None:
             body["mode"] = self.mode
+        if self.shuffle_partitions is not None:
+            body["shuffle_partitions"] = self.shuffle_partitions
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> StreamingMode:
         """Deserializes the StreamingMode from a dictionary."""
         return cls(
-            freshness_target=d.get("freshness_target", None), mode=_enum(d, "mode", StreamingModeStreamingModeType)
+            freshness_target=d.get("freshness_target", None),
+            max_rows_per_second=d.get("max_rows_per_second", None),
+            mode=_enum(d, "mode", StreamingModeStreamingModeType),
+            shuffle_partitions=d.get("shuffle_partitions", None),
         )
 
 
@@ -8768,22 +11028,74 @@ class SumFunction:
 
 @dataclass
 class TableTrigger:
-    """A trigger that fires when the upstream source table changes."""
+    """A trigger that starts batch materialization when the feature's source table changes: a
+    DeltaTableSource's table, or an SdpSource's input_tables."""
+
+    condition: Optional[TableTriggerTableTriggerCondition] = None
+    """Which source table updates trigger a materialization run. If not set, any source table update
+    triggers a run."""
+
+    min_time_between_triggers: Optional[Duration] = None
+    """The minimum time between two triggered runs, so a frequently updated source table does not
+    trigger runs too often. If not set, a feature with a sliding window uses half its slide_duration
+    and a feature with a tumbling window uses half its window_duration, clamped to between 5 minutes
+    and 1 hour. Other features have no minimum."""
+
+    paused: Optional[bool] = None
+    """Whether automatic materialization is paused. Defaults to ``false``. Supported only for
+    materializations in a materialization set. Use the ``UpdateMaterializationSet`` API to pause or
+    resume the set.
+    
+    Pausing does not cancel running or queued runs. Runs can still be triggered through the
+    ``TriggerMaterializationSet`` API. Resuming does not submit a run. Creating a paused
+    materialization skips its initial run."""
+
+    wait_after_last_change: Optional[Duration] = None
+    """How long the source table must go without updates before a run starts, so a series of updates
+    settles before the run. If not set, a run starts as soon as the source table updates."""
 
     def as_dict(self) -> dict:
         """Serializes the TableTrigger into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.condition is not None:
+            body["condition"] = self.condition.value
+        if self.min_time_between_triggers is not None:
+            body["min_time_between_triggers"] = self.min_time_between_triggers.ToJsonString()
+        if self.paused is not None:
+            body["paused"] = self.paused
+        if self.wait_after_last_change is not None:
+            body["wait_after_last_change"] = self.wait_after_last_change.ToJsonString()
         return body
 
     def as_shallow_dict(self) -> dict:
         """Serializes the TableTrigger into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.condition is not None:
+            body["condition"] = self.condition
+        if self.min_time_between_triggers is not None:
+            body["min_time_between_triggers"] = self.min_time_between_triggers
+        if self.paused is not None:
+            body["paused"] = self.paused
+        if self.wait_after_last_change is not None:
+            body["wait_after_last_change"] = self.wait_after_last_change
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> TableTrigger:
         """Deserializes the TableTrigger from a dictionary."""
-        return cls()
+        return cls(
+            condition=_enum(d, "condition", TableTriggerTableTriggerCondition),
+            min_time_between_triggers=_duration(d, "min_time_between_triggers"),
+            paused=d.get("paused", None),
+            wait_after_last_change=_duration(d, "wait_after_last_change"),
+        )
+
+
+class TableTriggerTableTriggerCondition(Enum):
+    """Which source table updates trigger a materialization run."""
+
+    TABLE_TRIGGER_CONDITION_ALL_UPDATED = "TABLE_TRIGGER_CONDITION_ALL_UPDATED"
+    TABLE_TRIGGER_CONDITION_ANY_UPDATED = "TABLE_TRIGGER_CONDITION_ANY_UPDATED"
 
 
 @dataclass
@@ -8836,7 +11148,8 @@ class TimeWindow:
     lifetime window produces no output before start_time. If unset, tumbling and fixed-duration
     sliding windows first emit at an offset-aligned boundary after a full window can be formed. If
     unset, lifetime sliding windows and rolling windows emit as soon as eligible source data exists.
-    Not currently supported for sawtooth windows or for Features with a stream source."""
+    For sawtooth windows, start_time must not be later than the time the Feature is created. Not
+    supported for rolling windows on Features with a stream source."""
 
     tumbling: Optional[TumblingWindow] = None
 
@@ -9007,6 +11320,26 @@ class TransitionStageResponse:
     def from_dict(cls, d: Dict[str, Any]) -> TransitionStageResponse:
         """Deserializes the TransitionStageResponse from a dictionary."""
         return cls(model_version_databricks=_from_dict(d, "model_version_databricks", ModelVersionDatabricks))
+
+
+@dataclass
+class TriggerMaterializationSetResponse:
+    """Result of a successful ``TriggerMaterializationSet`` operation."""
+
+    def as_dict(self) -> dict:
+        """Serializes the TriggerMaterializationSetResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the TriggerMaterializationSetResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> TriggerMaterializationSetResponse:
+        """Deserializes the TriggerMaterializationSetResponse from a dictionary."""
+        return cls()
 
 
 @dataclass
@@ -9182,7 +11515,7 @@ class UpdateModelResponse:
 @dataclass
 class UpdateModelVersionResponse:
     model_version: Optional[ModelVersion] = None
-    """Return new version number generated for this model in registry."""
+    """The updated model version."""
 
     def as_dict(self) -> dict:
         """Serializes the UpdateModelVersionResponse into a dictionary suitable for use as a JSON request body."""
@@ -9336,6 +11669,33 @@ class ExperimentsAPI:
     def __init__(self, api_client):
         self._api = api_client
 
+    def cancel_issue_detection_run(self, name: str) -> CancelIssueDetectionRunResponse:
+        """Cancels an issue detection run that is running, whoever started it, and returns the run. The caller
+        needs CAN_EDIT on the experiment. The run stops once its agent's session ends, which can take a
+        moment; Issues it filed before then are kept. Cancelling a run that has already ended returns it
+        unchanged.
+
+        :param name: str
+          The run to cancel, as ``experiments/{experiment}/issue-detection-runs/{job_run_id}``, where
+          ``{experiment}`` is the experiment ID and ``{job_run_id}`` is the run's Jobs run ID. For example,
+          ``experiments/1234567890/issue-detection-runs/987654321``.
+
+        :returns: :class:`CancelIssueDetectionRunResponse`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/mlflow/{name}/cancel", body=body, headers=headers)
+        return CancelIssueDetectionRunResponse.from_dict(res)
+
     def create_experiment(
         self,
         name: str,
@@ -9353,15 +11713,16 @@ class ExperimentsAPI:
         error codes.
 
         :param name: str
-          Experiment name.
+          Name of the experiment, as an absolute path in the workspace. Experiments cannot be created under
+          ``/Repos``.
         :param artifact_location: str (optional)
-          Location where all artifacts for the experiment are stored. If not provided, the remote server will
-          select an appropriate default.
+          URI of the location where the artifacts of the experiment's runs are stored, such as a Unity Catalog
+          volume path of the form ``dbfs:/Volumes/<catalog>/<schema>/<volume>/<path>``. The URI must have a
+          scheme other than ``file`` and must not point under the MLflow-managed prefix
+          ``dbfs:/databricks/mlflow-tracking``. If omitted, artifacts are stored in MLflow-managed storage.
+          See https://docs.databricks.com/aws/en/mlflow/experiments for the supported locations.
         :param tags: List[:class:`ExperimentTag`] (optional)
-          A collection of tags to set on the experiment. Maximum tag size and number of tags per request
-          depends on the storage backend. All storage backends are guaranteed to support tag keys up to 250
-          bytes in size and tag values up to 5000 bytes in size. All storage backends are also guaranteed to
-          support up to 20 tags per request.
+          Tags to set on the new experiment, as key-value pairs. A request can include at most 100 tags.
         :param trace_location: :class:`ExperimentTraceLocation` (optional)
           The location where the experiment's traces are stored. When set, the underlying storage is
           provisioned and the experiment's traces are routed to it. When unset, traces are stored in the
@@ -9390,6 +11751,37 @@ class ExperimentsAPI:
 
         res = self._api.do("POST", "/api/2.0/mlflow/experiments/create", body=body, headers=headers)
         return CreateExperimentResponse.from_dict(res)
+
+    def create_issue(self, parent: str, issue: Issue, *, issue_id: Optional[str] = None) -> Issue:
+        """Creates an issue in an experiment.
+
+        :param parent: str
+          The experiment to create the Issue in, as ``experiments/{experiment}``, where ``{experiment}`` is
+          the experiment ID. For example, ``experiments/1234567890``.
+        :param issue: :class:`Issue`
+          Output-only fields are ignored.
+        :param issue_id: str (optional)
+          Optional client-chosen ID: iss- followed by 32 lowercase hex digits. A retry with the same ID fails
+          with ALREADY_EXISTS rather than making a duplicate. The server generates one if unset.
+
+        :returns: :class:`Issue`
+        """
+
+        body = issue.as_dict()
+        query = {}
+        if issue_id is not None:
+            query["issue_id"] = issue_id
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/mlflow/{parent}/issues", query=query, body=body, headers=headers)
+        return Issue.from_dict(res)
 
     def create_logged_model(
         self,
@@ -9454,8 +11846,8 @@ class ExperimentsAPI:
         user_id: Optional[str] = None,
     ) -> CreateRunResponse:
         """Creates a new run within an experiment. A run is usually a single execution of a machine learning or
-        data ETL pipeline. MLflow uses runs to track the ``mlflowParam``, ``mlflowMetric``, and
-        ``mlflowRunTag`` associated with a single execution.
+        data ETL pipeline. MLflow uses runs to track the params, metrics, and tags associated with a single
+        execution.
 
         :param experiment_id: str (optional)
           ID of the associated experiment.
@@ -9497,7 +11889,8 @@ class ExperimentsAPI:
 
     def delete_experiment(self, experiment_id: str):
         """Marks an experiment and associated metadata, runs, metrics, params, and tags for deletion. If the
-        experiment uses FileStore, artifacts associated with the experiment are also deleted.
+        experiment uses FileStore, artifacts associated with the experiment are also deleted. Only workspace
+        experiments can be deleted through this method.
 
         :param experiment_id: str
           ID of the associated experiment.
@@ -9518,6 +11911,40 @@ class ExperimentsAPI:
             headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
 
         self._api.do("POST", "/api/2.0/mlflow/experiments/delete", body=body, headers=headers)
+
+    def delete_issue(self, name: str, *, force: Optional[bool] = None, sql_warehouse_id: Optional[str] = None):
+        """Deletes an issue. Fails if assessments on the experiment's Unity Catalog traces reference it, unless
+        ``force`` is set to delete them too. An assessment written shortly before the request might not be
+        found yet, so it is neither checked nor deleted.
+
+        :param name: str
+          The Issue to delete, as ``experiments/{experiment}/issues/{issue}``, where ``{experiment}`` is the
+          experiment ID and ``{issue}`` is the Issue ID: ``iss-`` followed by 32 lowercase hex digits. For
+          example, ``experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef``.
+        :param force: bool (optional)
+          Whether to also delete the assessments that reference the Issue on the experiment's Unity Catalog
+          traces. Defaults to false.
+        :param sql_warehouse_id: str (optional)
+          The SQL warehouse that searches and deletes the Issue's assessments. Required when the experiment's
+          traces are stored in Unity Catalog.
+
+
+        """
+
+        query = {}
+        if force is not None:
+            query["force"] = force
+        if sql_warehouse_id is not None:
+            query["sql_warehouse_id"] = sql_warehouse_id
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        self._api.do("DELETE", f"/api/2.0/mlflow/{name}", query=query, headers=headers)
 
     def delete_logged_model(self, model_id: str):
         """Delete a logged model.
@@ -9647,6 +12074,82 @@ class ExperimentsAPI:
             headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
 
         self._api.do("POST", "/api/2.0/mlflow/runs/delete-tag", body=body, headers=headers)
+
+    def detect_issues(
+        self,
+        parent: str,
+        *,
+        filter_string: Optional[str] = None,
+        idempotency_token: Optional[str] = None,
+        sql_warehouse_id: Optional[str] = None,
+        trace_ids: Optional[List[str]] = None,
+    ) -> DetectIssuesResponse:
+        """Starts an issue detection run over the experiment's traces, and returns the run as soon as it starts,
+        before its analysis finishes. A Genie Code agent analyzes the traces as the caller, which might take a
+        long time. The run is a Jobs run, and files its findings as Issues. The caller needs CAN_EDIT on the
+        experiment, which must store its traces in Unity Catalog; otherwise this fails with BAD_REQUEST. The
+        caller also needs SELECT on the trace tables and MODIFY on the table that stores the traces'
+        assessments, plus USE CATALOG and USE SCHEMA on their catalogs and schemas; otherwise this fails with
+        PERMISSION_DENIED before any run starts. An experiment can have several runs at once. Retrying a
+        request with the same ``idempotency_token`` returns the run the first request started.
+
+        :param parent: str
+          The experiment whose traces the run analyzes, as ``experiments/{experiment}``, where
+          ``{experiment}`` is the experiment ID. For example, ``experiments/1234567890``.
+        :param filter_string: str (optional)
+          Restricts the run to traces that match this filter, written in MLflow's trace search syntax:
+          conditions joined with AND, on fields such as trace.status, trace.name, trace.timestamp_ms,
+          trace.execution_time_ms, tags.<key> and metadata.<key>. For example: ``trace.timestamp_ms >
+          1711089570679 AND tags.env = 'prod'``. DetectIssues doesn't parse the filter, so a filter that
+          MLflow rejects fails the run. The filter can be at most 2048 UTF-8 bytes, with no control
+          characters.
+
+          The run has no default time window. When the filter has no bounds on trace.timestamp_ms, or is
+          unset, the run's agent chooses which matching traces to analyze. It starts with a broad search of
+          the most recent traces, and adds targeted searches, such as for traces with errors, slow traces and
+          particular trace names. Each search returns at most 100 traces. That limit applies to each search
+          rather than to the run, and the run doesn't promise to cover every matching trace: it analyzes the
+          traces its searches return, without sampling them at random.
+        :param idempotency_token: str (optional)
+          A token the caller generates to make the request safe to retry. Generate a new token, such as a
+          random UUID, for each run to start, and send the same token when retrying that request. A request
+          with the same token as the caller's earlier request in the experiment returns the run that request
+          started, instead of starting another. Requests with different tokens, or without one, each start a
+          run. The token can be any string of at most 64 characters, with no control characters. For example,
+          ``6b2d1c7e-4f3a-4e8b-9a1d-2c5e7f9b0a13``.
+        :param sql_warehouse_id: str (optional)
+          The SQL warehouse the run reads the experiment's traces through. If set, every trace read uses this
+          warehouse; when unset, the run uses the compute the experiment's traces page would choose for the
+          caller.
+        :param trace_ids: List[str] (optional)
+          Restricts the run to exactly these traces, such as the traces a user selected. When set, the run's
+          agent reads only these traces, and the request can't also set ``filter_string``. Each ID is a Unity
+          Catalog trace ID: 32 lowercase hex digits, with no ``tr-`` prefix. The list can hold at most 100
+          distinct IDs. For example, ``5b8aedc3e2a4f1b09c7d6e5f4a3b2c1d``.
+
+        :returns: :class:`DetectIssuesResponse`
+        """
+
+        body = {}
+        if filter_string is not None:
+            body["filter_string"] = filter_string
+        if idempotency_token is not None:
+            body["idempotency_token"] = idempotency_token
+        if sql_warehouse_id is not None:
+            body["sql_warehouse_id"] = sql_warehouse_id
+        if trace_ids is not None:
+            body["trace_ids"] = [v for v in trace_ids]
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/mlflow/{parent}/issues:detect", body=body, headers=headers)
+        return DetectIssuesResponse.from_dict(res)
 
     def finalize_logged_model(self, model_id: str, status: LoggedModelStatus) -> FinalizeLoggedModelResponse:
         """Finalize a logged model.
@@ -9781,6 +12284,50 @@ class ExperimentsAPI:
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]
+
+    def get_issue(self, name: str) -> Issue:
+        """Gets an issue.
+
+        :param name: str
+          The Issue to get, as ``experiments/{experiment}/issues/{issue}``, where ``{experiment}`` is the
+          experiment ID and ``{issue}`` is the Issue ID: ``iss-`` followed by 32 lowercase hex digits. For
+          example, ``experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef``.
+
+        :returns: :class:`Issue`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/mlflow/{name}", headers=headers)
+        return Issue.from_dict(res)
+
+    def get_issue_detection_run(self, name: str) -> IssueDetectionRun:
+        """Gets an issue detection run, which anyone who can read the experiment can see, whoever started it.
+
+        :param name: str
+          The run to get, as ``experiments/{experiment}/issue-detection-runs/{job_run_id}``, where
+          ``{experiment}`` is the experiment ID and ``{job_run_id}`` is the run's Jobs run ID. For example,
+          ``experiments/1234567890/issue-detection-runs/987654321``.
+
+        :returns: :class:`IssueDetectionRun`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/mlflow/{name}", headers=headers)
+        return IssueDetectionRun.from_dict(res)
 
     def get_logged_model(self, model_id: str) -> GetLoggedModelResponse:
         """Get a logged model.
@@ -9937,14 +12484,14 @@ class ExperimentsAPI:
         page_token: Optional[str] = None,
         view_type: Optional[ViewType] = None,
     ) -> Iterator[Experiment]:
-        """Gets a list of all experiments.
+        """Gets a list of all experiments, ordered by creation time with the newest first.
 
         :param max_results: int (optional)
           Maximum number of experiments desired. If ``max_results`` is unspecified, return all experiments. If
           ``max_results`` is too large, it'll be automatically capped at 1000. Callers of this endpoint are
           encouraged to pass max_results explicitly and leverage page_token to iterate through experiments.
         :param page_token: str (optional)
-          Token indicating the page of experiments to fetch
+          Page token returned as ``next_page_token`` by a previous call. Omit it to fetch the first page.
         :param view_type: :class:`ViewType` (optional)
           Qualifier for type of experiments to be returned. If unspecified, return only active experiments.
 
@@ -10090,7 +12637,7 @@ class ExperimentsAPI:
     def log_logged_model_params(self, model_id: str, *, params: Optional[List[LoggedModelParameter]] = None):
         """Logs params for a logged model. A param is a key-value pair (string key, string value). Examples
         include hyperparameters used for ML model training. A param can be logged only once for a logged
-        model, and attempting to overwrite an existing param with a different value will result in an error
+        model, and attempting to overwrite an existing param with a different value will result in an error.
 
         :param model_id: str
           The ID of the logged model to log params for.
@@ -10286,6 +12833,8 @@ class ExperimentsAPI:
         params, and tags. If experiment uses FileStore, underlying artifacts associated with experiment are
         also restored.
 
+        Only workspace experiments can be restored through this method.
+
         Throws ``RESOURCE_DOES_NOT_EXIST`` if experiment was never created or was permanently deleted.
 
         :param experiment_id: str
@@ -10383,15 +12932,20 @@ class ExperimentsAPI:
         """Searches for experiments that satisfy specified search criteria.
 
         :param filter: str (optional)
-          String representing a SQL filter condition (e.g. "name ILIKE 'my-experiment%'")
+          Filter condition on the experiment name and tags. The ``name`` attribute and ``tags.<key>`` support
+          the operators ``=``, ``!=``, ``LIKE`` and ``ILIKE`` (case-insensitive ``LIKE``), string values are
+          wrapped in single quotes, and several conditions can be combined with ``AND``. No wildcard is added
+          automatically, so include ``%`` in a ``LIKE`` pattern where you need one.
         :param max_results: int (optional)
-          Maximum number of experiments desired. Max threshold is 3000.
+          Maximum number of experiments to return per page. Larger values are capped by the server, so use
+          ``page_token`` to retrieve further pages.
         :param order_by: List[str] (optional)
-          List of columns for ordering search results, which can include experiment name and last updated
-          timestamp with an optional "DESC" or "ASC" annotation, where "ASC" is the default. Tiebreaks are
-          done by experiment id DESC.
+          Columns to order the results by, each given as ``name``, ``basename`` (the last segment of the
+          name), ``experiment_id``, ``creation_time`` or ``last_update_time`` with an optional ``ASC`` or
+          ``DESC`` suffix, where ``ASC`` is the default. If omitted, results are ordered by last update time
+          with the most recently updated experiment first. Tiebreaks are done by experiment id DESC.
         :param page_token: str (optional)
-          Token indicating the page of experiments to fetch
+          Page token returned as ``next_page_token`` by a previous call. Omit it to fetch the first page.
         :param view_type: :class:`ViewType` (optional)
           Qualifier for type of experiments to be returned. If unspecified, return only active experiments.
 
@@ -10423,6 +12977,91 @@ class ExperimentsAPI:
             if "experiments" in json:
                 for v in json["experiments"]:
                     yield Experiment.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            body["page_token"] = json["next_page_token"]
+
+    def search_issues(
+        self,
+        parent: str,
+        *,
+        categories: Optional[List[str]] = None,
+        page_size: Optional[int] = None,
+        page_token: Optional[str] = None,
+        query: Optional[str] = None,
+        severities: Optional[List[IssueSeverity]] = None,
+        sort_key: Optional[IssueSortKey] = None,
+        sort_order: Optional[SortOrder] = None,
+        statuses: Optional[List[IssueStatus]] = None,
+        tag_filters: Optional[List[IssueTagFilter]] = None,
+        view: Optional[IssueView] = None,
+    ) -> Iterator[Issue]:
+        """Searches the issues in an experiment, filtered and sorted.
+
+        :param parent: str
+          The experiment to search, as ``experiments/{experiment}``, where ``{experiment}`` is the experiment
+          ID. For example, ``experiments/1234567890``.
+        :param categories: List[str] (optional)
+          Matches Issues with any of these categories, case-insensitively.
+        :param page_size: int (optional)
+          Defaults to 20; values above 100 are clamped.
+        :param page_token: str (optional)
+          Expires after 15 minutes. Every other argument except ``view`` must match the request that returned
+          the token.
+        :param query: str (optional)
+          Case-insensitive substring match on title.
+        :param severities: List[:class:`IssueSeverity`] (optional)
+          Matches Issues with any of these severities.
+        :param sort_key: :class:`IssueSortKey` (optional)
+          Defaults to SEVERITY.
+        :param sort_order: :class:`SortOrder` (optional)
+          Defaults to DESCENDING.
+        :param statuses: List[:class:`IssueStatus`] (optional)
+          Matches Issues with any of these statuses. Different filters AND together, and an empty filter
+          matches every Issue.
+        :param tag_filters: List[:class:`IssueTagFilter`] (optional)
+          Matches Issues that satisfy every filter. At most 10 filters of 20 values each.
+        :param view: :class:`IssueView` (optional)
+          Defaults to BASIC.
+
+        :returns: Iterator over :class:`Issue`
+        """
+
+        body = {}
+        if categories is not None:
+            body["categories"] = [v for v in categories]
+        if page_size is not None:
+            body["page_size"] = page_size
+        if page_token is not None:
+            body["page_token"] = page_token
+        if query is not None:
+            body["query"] = query
+        if severities is not None:
+            body["severities"] = [v.value for v in severities]
+        if sort_key is not None:
+            body["sort_key"] = sort_key.value
+        if sort_order is not None:
+            body["sort_order"] = sort_order.value
+        if statuses is not None:
+            body["statuses"] = [v.value for v in statuses]
+        if tag_filters is not None:
+            body["tag_filters"] = [v.as_dict() for v in tag_filters]
+        if view is not None:
+            body["view"] = view.value
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do("POST", f"/api/2.0/mlflow/{parent}/issues:search", body=body, headers=headers)
+            if "issues" in json:
+                for v in json["issues"]:
+                    yield Issue.from_dict(v)
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             body["page_token"] = json["next_page_token"]
@@ -10499,7 +13138,7 @@ class ExperimentsAPI:
     ) -> Iterator[Run]:
         """Searches for runs that satisfy expressions.
 
-        Search expressions can use ``mlflowMetric`` and ``mlflowParam`` keys.
+        Search expressions can use metric, param, and tag keys.
 
         :param experiment_ids: List[str] (optional)
           List of experiment IDs to search over.
@@ -10567,9 +13206,11 @@ class ExperimentsAPI:
         :param experiment_id: str
           ID of the experiment under which to log the tag. Must be provided.
         :param key: str
-          Name of the tag. Keys up to 250 bytes in size are supported.
+          Key of the tag. Keys are at most 255 characters long. Setting a key that already exists replaces its
+          value. System tags such as ``mlflow.ownerId``, ``mlflow.ownerEmail`` and ``mlflow.experimentType``
+          cannot be set.
         :param value: str
-          String value of the tag being logged. Values up to 64KB in size are supported.
+          Value of the tag. Values are at most 65535 characters long.
 
 
         """
@@ -10682,12 +13323,13 @@ class ExperimentsAPI:
         self._api.do("POST", "/api/2.0/mlflow/runs/set-tag", body=body, headers=headers)
 
     def update_experiment(self, experiment_id: str, *, new_name: Optional[str] = None):
-        """Updates experiment metadata.
+        """Updates experiment metadata. Only workspace experiments can be updated; a notebook experiment takes
+        its name from its notebook.
 
         :param experiment_id: str
           ID of the associated experiment.
         :param new_name: str (optional)
-          If provided, the experiment's name is changed to the new name. The new name must be unique.
+          New name for the experiment, as an absolute path in the workspace. The new name must be unique.
 
 
         """
@@ -10707,6 +13349,42 @@ class ExperimentsAPI:
             headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
 
         self._api.do("POST", "/api/2.0/mlflow/experiments/update", body=body, headers=headers)
+
+    def update_issue(self, name: str, issue: Issue, update_mask: FieldMask) -> Issue:
+        """Updates the fields of an issue named in ``update_mask``.
+
+        :param name: str
+          The Issue's resource name, as ``experiments/{experiment}/issues/{issue}``, where ``{experiment}`` is
+          the experiment ID and ``{issue}`` is the Issue ID: ``iss-`` followed by 32 lowercase hex digits. For
+          example, ``experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef``.
+        :param issue: :class:`Issue`
+          ``issue.name`` identifies the target.
+        :param update_mask: FieldMask
+          Accepts title, description, status, severity, categories, tags, last_seen_time, and metadata.<key>.
+          A path with an empty value clears the field, except that title, status, and severity can't be
+          cleared, and last_seen_time can be cleared only when source_type is MANUAL. categories and tags are
+          replaced whole. metadata is updated per key: a metadata.<key> path sets that key from
+          issue.metadata, or removes it when issue.metadata lacks it, and leaves the other keys alone. A bare
+          metadata path is rejected.
+
+        :returns: :class:`Issue`
+        """
+
+        body = issue.as_dict()
+        query = {}
+        if update_mask is not None:
+            query["update_mask"] = update_mask.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("PATCH", f"/api/2.0/mlflow/{name}", query=query, body=body, headers=headers)
+        return Issue.from_dict(res)
 
     def update_permissions(
         self, experiment_id: str, *, access_control_list: Optional[List[ExperimentAccessControlRequest]] = None
@@ -10786,7 +13464,7 @@ class ExperimentsAPI:
 
 
 class FeatureEngineeringAPI:
-    """[description]"""
+    """Feature Engineering provides APIs for managing features and materialized features."""
 
     def __init__(self, api_client):
         self._api = api_client
@@ -10803,9 +13481,11 @@ class FeatureEngineeringAPI:
         """Backfill features.
 
         :param feature_full_names: List[str]
-          Full names of the features to backfill.
+          Full names of the features to backfill. All features must share the same interval between values and
+          the same offset. The interval is the slide_duration of a sliding window or the window_duration of a
+          tumbling window.
         :param backfill_ranges: List[:class:`BackfillRange`]
-          Output ranges to backfill.
+          Time ranges of source data to backfill. Ranges must not overlap.
         :param budget_policy_id: str (optional)
           The budget policy ID, in UUID format, used to attribute the serverless compute cost of this
           backfill. If not specified, a default budget policy may be applied.
@@ -10920,6 +13600,29 @@ class FeatureEngineeringAPI:
         res = self._api.do("POST", "/api/2.0/feature-engineering/features", body=body, headers=headers)
         return Feature.from_dict(res)
 
+    def create_feature_spec(self, feature_spec: FeatureSpec) -> FeatureSpec:
+        """Create a feature spec.
+
+        :param feature_spec: :class:`FeatureSpec`
+          The feature spec to create.
+
+        :returns: :class:`FeatureSpec`
+        """
+
+        body = feature_spec.as_dict()
+        query = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", "/api/2.0/feature-engineering/feature-specs", body=body, headers=headers)
+        return FeatureSpec.from_dict(res)
+
     def create_kafka_config(self, kafka_config: KafkaConfig) -> KafkaConfig:
         """Create a Kafka config. During PrPr, Kafka configs can be read and used when creating features under
         the entire metastore. Only the creator of the Kafka config can delete it.
@@ -10942,6 +13645,48 @@ class FeatureEngineeringAPI:
 
         res = self._api.do("POST", "/api/2.0/feature-engineering/features/kafka-configs", body=body, headers=headers)
         return KafkaConfig.from_dict(res)
+
+    def create_materialization_set(
+        self, materialization_set: MaterializationSet, *, request_id: Optional[str] = None
+    ) -> CreateMaterializationSetOperation:
+        """Create a materialization set.
+
+        :param materialization_set: :class:`MaterializationSet`
+          The materialization set to create. Set ``materialization_set_id`` to choose the identifier, or omit
+          it to have one assigned.
+
+          Members with a cron schedule or table trigger must request the same ``paused`` value. An omitted
+          ``paused`` defaults to ``false``. A set can be created paused only if all members are batch
+          materializations.
+        :param request_id: str (optional)
+          Idempotency token for the request. A second request carrying a token that has already been used
+          returns the operation the first one created, whatever state it reached, and creates no second set.
+          The token is not checked against the rest of the request, so reusing one for a different set returns
+          the original operation rather than an error. Omit it and each request creates its own set.
+
+        :returns: :class:`Operation`
+        """
+
+        if request_id is None or request_id == "":
+            request_id = str(uuid.uuid4())
+        body = materialization_set.as_dict()
+        query = {}
+        if request_id is not None:
+            query["request_id"] = request_id
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "POST", "/api/2.0/feature-engineering/materialization-sets", query=query, body=body, headers=headers
+        )
+        operation = Operation.from_dict(res)
+        return CreateMaterializationSetOperation(self, operation)
 
     def create_materialized_feature(self, materialized_feature: MaterializedFeature) -> MaterializedFeature:
         """Create a materialized feature.
@@ -11008,6 +13753,25 @@ class FeatureEngineeringAPI:
 
         self._api.do("DELETE", f"/api/2.0/feature-engineering/features/{full_name}", headers=headers)
 
+    def delete_feature_spec(self, name: str):
+        """Delete a feature spec.
+
+        :param name: str
+          Three-part name (catalog.schema.feature_spec) of the feature spec to delete.
+
+
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        self._api.do("DELETE", f"/api/2.0/feature-engineering/feature-specs/{name}", headers=headers)
+
     def delete_kafka_config(self, name: str):
         """Delete a Kafka config. During PrPr, Kafka configs can be read and used when creating features under
         the entire metastore. Only the creator of the Kafka config can delete it.
@@ -11027,6 +13791,51 @@ class FeatureEngineeringAPI:
             headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
 
         self._api.do("DELETE", f"/api/2.0/feature-engineering/features/kafka-configs/{name}", headers=headers)
+
+    def delete_materialization_set(
+        self, materialization_set_id: str, *, allow_missing: Optional[bool] = None, request_id: Optional[str] = None
+    ) -> DeleteMaterializationSetOperation:
+        """Delete a materialization set and every materialized feature in it. The set is gone afterwards, so a
+        later read returns NOT_FOUND and the set id is free to use again.
+
+        :param materialization_set_id: str
+          The ID of the materialization set to delete.
+        :param allow_missing: bool (optional)
+          Return success instead of NOT_FOUND when the set does not exist, so a repeated destroy is
+          idempotent.
+        :param request_id: str (optional)
+          Idempotency token for the request. A second request carrying a token that has already been used
+          returns the operation the first one created, whatever state it reached, and deletes nothing further.
+          The token is not checked against the rest of the request. Omit it and each request deletes
+          independently.
+
+        :returns: :class:`Operation`
+        """
+
+        if request_id is None or request_id == "":
+            request_id = str(uuid.uuid4())
+
+        query = {}
+        if allow_missing is not None:
+            query["allow_missing"] = allow_missing
+        if request_id is not None:
+            query["request_id"] = request_id
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "DELETE",
+            f"/api/2.0/feature-engineering/materialization-sets/{materialization_set_id}",
+            query=query,
+            headers=headers,
+        )
+        operation = Operation.from_dict(res)
+        return DeleteMaterializationSetOperation(self, operation)
 
     def delete_materialized_feature(self, materialized_feature_id: str):
         """Delete a materialized feature.
@@ -11088,6 +13897,26 @@ class FeatureEngineeringAPI:
         res = self._api.do("GET", f"/api/2.0/feature-engineering/features/{full_name}", headers=headers)
         return Feature.from_dict(res)
 
+    def get_feature_spec(self, name: str) -> FeatureSpec:
+        """Get a feature spec.
+
+        :param name: str
+          Three-part name (catalog.schema.feature_spec) of the feature spec to get.
+
+        :returns: :class:`FeatureSpec`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/feature-engineering/feature-specs/{name}", headers=headers)
+        return FeatureSpec.from_dict(res)
+
     def get_kafka_config(self, name: str) -> KafkaConfig:
         """Get a Kafka config. During PrPr, Kafka configs can be read and used when creating features under the
         entire metastore. Only the creator of the Kafka config can delete it.
@@ -11108,6 +13937,29 @@ class FeatureEngineeringAPI:
 
         res = self._api.do("GET", f"/api/2.0/feature-engineering/features/kafka-configs/{name}", headers=headers)
         return KafkaConfig.from_dict(res)
+
+    def get_materialization_set(self, materialization_set_id: str) -> MaterializationSet:
+        """Get a materialization set and the materialized features in it. A set whose materialized feature
+        members have all been deleted is returned with an empty member list.
+
+        :param materialization_set_id: str
+          The ID of the materialization set.
+
+        :returns: :class:`MaterializationSet`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "GET", f"/api/2.0/feature-engineering/materialization-sets/{materialization_set_id}", headers=headers
+        )
+        return MaterializationSet.from_dict(res)
 
     def get_materialized_feature(self, materialized_feature_id: str) -> MaterializedFeature:
         """Get a materialized feature.
@@ -11340,6 +14192,7 @@ class FeatureEngineeringAPI:
         entities_table: str,
         *,
         budget_policy_id: Optional[str] = None,
+        delete_rows: Optional[bool] = None,
         request_id: Optional[str] = None,
         tags: Optional[Dict[str, str]] = None,
     ) -> PurgeFeatureEntitiesOperation:
@@ -11347,8 +14200,8 @@ class FeatureEngineeringAPI:
 
         :param features: List[str]
           Fully qualified names of the features to purge. At least one nonempty feature name is required. A
-          request may contain at most 10000 features; submit additional features in separate requests.
-          Duplicate features are rejected.
+          request may contain at most 500 features; submit additional features in separate requests. Duplicate
+          features are rejected.
         :param entities_table: str
           Fully qualified name of the Unity Catalog Delta table containing the entity keys to purge. The table
           may contain a subset of each feature's entity-key columns. A partial key match deletes all feature
@@ -11356,6 +14209,11 @@ class FeatureEngineeringAPI:
         :param budget_policy_id: str (optional)
           The budget policy ID, in UUID format, used to attribute the serverless compute cost of this purge.
           If not specified, a default budget policy may be applied.
+        :param delete_rows: bool (optional)
+          If false feature values are set to null on purge but rows are not deleted. If true then the full
+          rows containing entities are deleted. Defaults to false. When true, the request must include every
+          feature which shares the same ``table_name`` property in their MaterializedFeature. Features from
+          multiple tables may be included if all features materialized in each table are included.
         :param request_id: str (optional)
           Optional UUID4 idempotency token for the request.
         :param tags: Dict[str,str] (optional)
@@ -11374,6 +14232,8 @@ class FeatureEngineeringAPI:
         body = {}
         if budget_policy_id is not None:
             body["budget_policy_id"] = budget_policy_id
+        if delete_rows is not None:
+            body["delete_rows"] = delete_rows
         if entities_table is not None:
             body["entities_table"] = entities_table
         if features is not None:
@@ -11397,17 +14257,83 @@ class FeatureEngineeringAPI:
         operation = Operation.from_dict(res)
         return PurgeFeatureEntitiesOperation(self, operation)
 
+    def trigger_materialization_set(
+        self,
+        materialization_set_id: str,
+        *,
+        materialization_time: Optional[Timestamp] = None,
+        request_id: Optional[str] = None,
+    ) -> TriggerMaterializationSetOperation:
+        """Requests materialization of all members of the set. The set must be nonempty and contain only batch
+        materializations. Runs are allowed while automatic scheduling is paused. Requested runs may wait in a
+        queue, subject to queue limits and expiry.
+
+        Returns a long-running operation that completes when every requested run reaches a terminal state.
+        Success requires all runs and any required online synchronization to succeed. Individual outcomes are
+        available in ``MaterializationSetTriggerProgress``.
+
+        Use ``CancelOperation`` to request cancellation of this operation's unfinished work. Cancellation is
+        best effort and does not undo completed writes. Online synchronization already in progress may
+        continue.
+
+        Runs use the features' configured windows and settling delay.
+
+        :param materialization_set_id: str
+          The ID of the materialization set to trigger.
+        :param materialization_time: Timestamp (optional)
+          Time used to evaluate feature values. If omitted, materialization uses the current time. Configured
+          windows and delays still apply. Precision is milliseconds; sub-millisecond fractions are truncated.
+
+          Must not be in the future. Batch jobs reject a time earlier than a target snapshot's retained
+          evaluation time. That check occurs during execution: the affected run fails with
+          "materialization_time ... precedes the snapshot evaluation time ...", and the failure is reported in
+          the operation's run progress.
+
+          Uses source data available at execution time. Does not guarantee recomputation of previously
+          materialized values.
+        :param request_id: str (optional)
+          Idempotency token in UUID format. Reusing it returns the original operation without starting
+          additional runs, even if the request differs or the operation has finished. If omitted, each request
+          triggers independently. Supply a token to recover an uncertain submission by retrying with the same
+          request_id; requests without one cannot resume it.
+
+        :returns: :class:`Operation`
+        """
+
+        if request_id is None or request_id == "":
+            request_id = str(uuid.uuid4())
+        body = {}
+        if materialization_time is not None:
+            body["materialization_time"] = materialization_time.ToJsonString()
+        if request_id is not None:
+            body["request_id"] = request_id
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "POST",
+            f"/api/2.0/feature-engineering/materialization-sets/{materialization_set_id}/trigger",
+            body=body,
+            headers=headers,
+        )
+        operation = Operation.from_dict(res)
+        return TriggerMaterializationSetOperation(self, operation)
+
     def update_feature(self, full_name: str, feature: Feature, update_mask: str) -> Feature:
         """Update a Feature.
 
         :param full_name: str
-          The full three-part name (catalog, schema, name) of the feature. This is the feature's resource
-          identifier; the catalog_name, schema_name, and name fields below are OUTPUT_ONLY decomposed views of
-          this value.
+          The full three-part name (catalog, schema, name) of the feature.
         :param feature: :class:`Feature`
-          Feature to update.
+          Feature whose full_name identifies the target. Only description is mutable.
         :param update_mask: str
-          The list of fields to update.
+          Fields to update. The only supported path is description.
 
         :returns: :class:`Feature`
         """
@@ -11468,18 +14394,99 @@ class FeatureEngineeringAPI:
         )
         return KafkaConfig.from_dict(res)
 
+    def update_materialization_set(
+        self,
+        materialization_set_id: str,
+        materialization_set: MaterializationSet,
+        update_mask: FieldMask,
+        *,
+        request_id: Optional[str] = None,
+    ) -> UpdateMaterializationSetOperation:
+        """Updates a materialization set. Supports changing pause settings and deleting materialized features
+        from the set.
+
+        Changes are not atomic. Some updates or deletions may succeed even if the operation fails. Individual
+        outcomes are available in ``MaterializationSetUpdateProgress``.
+
+        :param materialization_set_id: str
+          Server-assigned unique identifier for the materialization set.
+        :param materialization_set: :class:`MaterializationSet`
+          The desired state of the materialization set. ``materialization_set_id`` identifies the set.
+
+          A request that changes pause settings must leave the same effective ``paused`` value for all
+          retained eligible batch members with a cron schedule or table trigger. Streaming and sawtooth
+          materializations retain their existing pause settings.
+        :param update_mask: FieldMask
+          The fields to update, relative to the materialization set. Supported values are
+          ``materialized_features``, ``*``, and the pause-only paths
+          ``materialized_features.*.cron_schedule_trigger.paused`` and
+          ``materialized_features.*.table_trigger.paused``.
+
+          The ``materialized_features`` mask updates retained members and deletes omitted materialized
+          features. The ``*`` mask selects all fields of the set and follows the same membership rules. Adding
+          members is not supported.
+
+          Broad masks support changing pause and notifications together. Include every member to preserve
+          membership. An omitted ``paused`` is reset to ``false``.
+
+          Pause-only paths may be combined with each other, but cannot be mixed with ``materialized_features``
+          or ``*``, whose omitted-member semantics differ. Each supplied member identifies an existing member
+          by feature name, online store name (for online destinations), and streaming mode. Supply its
+          matching cron or table trigger with ``paused``; other settings need not be supplied and are ignored.
+          The wildcard addresses supplied members, not array positions. Omitted members are unchanged, never
+          deleted. Adding members or changing trigger types is not supported. A selected, omitted ``paused``
+          means ``false``. Eligible automatic batch members must have a uniform pause value. Streaming and
+          sawtooth members are unchanged by pause updates.
+
+          Fields outside the mask are unchanged. With broad masks, trigger types and settings other than
+          ``paused`` must remain unchanged in the request.
+        :param request_id: str (optional)
+          Idempotency token for the request. A second request carrying a token that has already been used
+          returns the operation the first one created, whatever state it reached, and changes nothing further.
+          The token is not checked against the rest of the request. Omit it and each request updates
+          independently.
+
+        :returns: :class:`Operation`
+        """
+
+        if request_id is None or request_id == "":
+            request_id = str(uuid.uuid4())
+        body = materialization_set.as_dict()
+        query = {}
+        if request_id is not None:
+            query["request_id"] = request_id
+        if update_mask is not None:
+            query["update_mask"] = update_mask.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "PATCH",
+            f"/api/2.0/feature-engineering/materialization-sets/{materialization_set_id}",
+            query=query,
+            body=body,
+            headers=headers,
+        )
+        operation = Operation.from_dict(res)
+        return UpdateMaterializationSetOperation(self, operation)
+
     def update_materialized_feature(
         self, materialized_feature_id: str, materialized_feature: MaterializedFeature, update_mask: str
     ) -> MaterializedFeature:
-        """Update a materialized feature (pause/resume).
+        """Updates a materialized feature.
 
         :param materialized_feature_id: str
           Server-assigned unique identifier for the materialized feature.
         :param materialized_feature: :class:`MaterializedFeature`
           The materialized feature to update.
         :param update_mask: str
-          Provide the materialization feature fields which should be updated. Currently, only the
-          pipeline_state field can be updated.
+          The fields to update. Only ``pipeline_schedule_state`` is supported.
 
         :returns: :class:`MaterializedFeature`
         """
@@ -11621,6 +14628,158 @@ class BackfillFeaturesOperation:
         return operation.done
 
 
+class CreateMaterializationSetOperation:
+    """Long-running operation for create_materialization_set"""
+
+    def __init__(self, impl: FeatureEngineeringAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> MaterializationSet:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`MaterializationSet`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            materialization_set = MaterializationSet.from_dict(operation.response)
+
+            return materialization_set, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MaterializationSetOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MaterializationSetOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MaterializationSetOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
+class DeleteMaterializationSetOperation:
+    """Long-running operation for delete_materialization_set"""
+
+    def __init__(self, impl: FeatureEngineeringAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None):
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`Any /* MISSING TYPE */`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            return {}, None
+
+        poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MaterializationSetOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MaterializationSetOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MaterializationSetOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
 class PurgeFeatureEntitiesOperation:
     """Long-running operation for purge_feature_entities"""
 
@@ -11683,6 +14842,166 @@ class PurgeFeatureEntitiesOperation:
             return None
 
         return PurgeFeatureEntitiesMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
+class TriggerMaterializationSetOperation:
+    """Long-running operation for trigger_materialization_set"""
+
+    def __init__(self, impl: FeatureEngineeringAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> TriggerMaterializationSetResponse:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`TriggerMaterializationSetResponse`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            trigger_materialization_set_response = TriggerMaterializationSetResponse.from_dict(operation.response)
+
+            return trigger_materialization_set_response, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def cancel(self):
+        """Starts asynchronous cancellation on a long-running operation. The server
+        makes a best effort to cancel the operation, but success is not guaranteed.
+        """
+        self._impl.cancel_operation(name=self._operation.name)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MaterializationSetOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MaterializationSetOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MaterializationSetOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
+class UpdateMaterializationSetOperation:
+    """Long-running operation for update_materialization_set"""
+
+    def __init__(self, impl: FeatureEngineeringAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> MaterializationSet:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`MaterializationSet`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            materialization_set = MaterializationSet.from_dict(operation.response)
+
+            return materialization_set, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MaterializationSetOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MaterializationSetOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MaterializationSetOperationMetadata.from_dict(self._operation.metadata)
 
     def done(self) -> bool:
         """Done reports whether the long-running operation has completed.
@@ -12463,19 +15782,21 @@ class ModelRegistryAPI:
         """Creates a model version.
 
         :param name: str
-          Register model under this name
+          Name of the existing registered model to create the version under.
         :param source: str
-          URI indicating the location of the model artifacts.
+          URI of the model artifacts to register, such as the artifact path of an MLflow run or a
+          ``models:/<model_name>/<version>`` URI of an existing ``READY`` model version. The registry copies
+          the artifacts asynchronously, so the new version starts in ``PENDING_REGISTRATION`` status.
         :param description: str (optional)
-          Optional description for model version.
+          Description of the model version.
         :param run_id: str (optional)
-          MLflow run ID for correlation, if ``source`` was generated by an experiment run in MLflow tracking
-          server
+          ID of the MLflow run that produced the model artifacts, if ``source`` comes from a run in the MLflow
+          tracking server. The ID is at most 32 characters long.
         :param run_link: str (optional)
           MLflow run link - this is the exact link of the run that generated this model version, potentially
           hosted at another instance of MLflow.
         :param tags: List[:class:`ModelVersionTag`] (optional)
-          Additional metadata for model version.
+          Tags to set on the new model version.
 
         :returns: :class:`CreateModelVersionResponse`
         """
@@ -13185,14 +16506,17 @@ class ModelRegistryAPI:
         """Searches for specific model versions based on the supplied **filter**.
 
         :param filter: str (optional)
-          String filter condition, like "name='my-model-name'". Must be a single boolean condition, with
-          string values wrapped in single quotes.
+          Filter condition on ``name``, ``run_id``, ``source`` or ``tags.<key>``. The filter must constrain at
+          least one of ``name``, ``run_id`` or ``source``. Conditions use ``=``, ``!=``, ``LIKE`` or
+          ``ILIKE``, and ``run_id`` also supports ``IN``. String values are wrapped in single quotes, and
+          several conditions can be combined with ``AND``.
         :param max_results: int (optional)
           Maximum number of models desired. Max threshold is 10K.
         :param order_by: List[str] (optional)
-          List of columns to be ordered by including model name, version, stage with an optional "DESC" or
-          "ASC" annotation, where "ASC" is the default. Tiebreaks are done by latest stage transition
-          timestamp, followed by name ASC, followed by version DESC.
+          Columns to order the results by, each given as ``name``, ``version``, ``current_stage`` or
+          ``last_updated_timestamp`` with an optional ``ASC`` or ``DESC`` suffix, where ``ASC`` is the
+          default. Tiebreaks are done by latest stage transition timestamp, followed by name ASC, followed by
+          version DESC.
         :param page_token: str (optional)
           Pagination token to go to next page based on previous search query.
 
@@ -13523,14 +16847,14 @@ class ModelRegistryAPI:
     def update_model_version(
         self, name: str, version: str, *, description: Optional[str] = None
     ) -> UpdateModelVersionResponse:
-        """Updates the model version.
+        """Updates the description of a model version.
 
         :param name: str
           Name of the registered model
         :param version: str
           Model version number
         :param description: str (optional)
-          If provided, updates the description for this ``registered_model``.
+          New description for the model version.
 
         :returns: :class:`UpdateModelVersionResponse`
         """

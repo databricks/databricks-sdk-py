@@ -31,8 +31,10 @@ class AutoTaggingConfig:
     automatically tagged with Unity Catalog tags."""
 
     classification_tag: str
-    """The Classification Tag. For built-in classes this is a system tag (e.g., "class.name",
-    "class.location"); for custom classes it is a user-defined governance tag key."""
+    """The tag key that auto-tagging applies. A built-in class uses its system tag (e.g., "class.name",
+    "class.location") unless its classifier sets another key; a custom class uses a governance tag
+    key. The built-in tags are listed at
+    https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification-tags."""
 
     auto_tagging_mode: AutoTaggingConfigAutoTaggingMode
     """Whether auto-tagging is enabled or disabled for this classification tag."""
@@ -80,20 +82,21 @@ class CatalogConfig:
     - It has no unique identifier of its own and uses its parent catalog's identifier (catalog_name)"""
 
     auto_tag_configs: Optional[List[AutoTaggingConfig]] = None
-    """List of auto-tagging configurations for this catalog. Empty list means no auto-tagging is
-    enabled."""
+    """Auto-tagging configurations that apply to this catalog. Each entry overrides the metastore-level
+    auto-tagging setting for its classification tag; tags without an entry inherit the
+    metastore-level setting."""
 
     excluded_schemas: Optional[CatalogConfigSchemaNames] = None
     """Schemas to exclude from the scan, each named relative to the parent catalog. If specified, all
-    schemas except the specified ones will be scanned. Mutually exclusive with ``included_schemas``:
-    only one may be set per request. If neither ``included_schemas`` nor ``excluded_schemas`` is
-    set, all schemas are scanned."""
+    schemas except the specified ones will be scanned, including schemas created later. Mutually
+    exclusive with ``included_schemas``: only one may be set per request. If neither
+    ``included_schemas`` nor ``excluded_schemas`` is set, all schemas are scanned."""
 
     included_schemas: Optional[CatalogConfigSchemaNames] = None
     """Schemas to include in the scan, each named relative to the parent catalog. If specified, only
-    listed schemas will be scanned. Mutually exclusive with ``excluded_schemas``: only one may be
-    set per request. If neither ``included_schemas`` nor ``excluded_schemas`` is set, all schemas
-    are scanned."""
+    listed schemas will be scanned. Schemas created later are not scanned until you add them to the
+    list. Mutually exclusive with ``excluded_schemas``: only one may be set per request. If neither
+    ``included_schemas`` nor ``excluded_schemas`` is set, all schemas are scanned."""
 
     name: Optional[str] = None
     """Resource name in the format: catalogs/{catalog_name}/config."""
@@ -162,6 +165,26 @@ class CatalogConfigSchemaNames:
         return cls(names=d.get("names", None))
 
 
+@dataclass
+class RescanCatalogResponse:
+    """Response for RescanCatalog. Empty for now; a named message lets later versions add fields."""
+
+    def as_dict(self) -> dict:
+        """Serializes the RescanCatalogResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the RescanCatalogResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> RescanCatalogResponse:
+        """Deserializes the RescanCatalogResponse from a dictionary."""
+        return cls()
+
+
 class DataClassificationAPI:
     """Manage data classification for Unity Catalog catalogs. Data classification automatically identifies and
     tags sensitive data (PII) in Unity Catalog tables. Each catalog can have at most one configuration
@@ -173,12 +196,12 @@ class DataClassificationAPI:
     def create_catalog_config(self, parent: str, catalog_config: CatalogConfig) -> CatalogConfig:
         """Create Data Classification configuration for a catalog.
 
-        Creates a new config resource, which enables Data Classification for the specified catalog.
-
-        - The config must not already exist for the catalog.
+        Creates a new config resource, which enables Data Classification for the specified catalog. The
+        catalog must not already have a config. Creating the config starts a scan of the selected schemas and
+        schedules recurring scans.
 
         :param parent: str
-          Parent resource in the format: catalogs/{catalog_name}
+          Name of the catalog to enable, in the format catalogs/{catalog_name}.
         :param catalog_config: :class:`CatalogConfig`
           The configuration to create.
 
@@ -202,8 +225,12 @@ class DataClassificationAPI:
     def delete_catalog_config(self, name: str):
         """Delete Data Classification configuration for a catalog.
 
+        Deleting the config disables Data Classification for the catalog and stops its scheduled scans. Tags
+        that auto-tagging already applied to columns are not removed. Deleting a config that does not exist
+        succeeds.
+
         :param name: str
-          Resource name in the format: catalogs/{catalog_name}/config
+          Resource name of the config, in the format catalogs/{catalog_name}/config.
 
 
         """
@@ -222,7 +249,7 @@ class DataClassificationAPI:
         """Get the Data Classification configuration for a catalog.
 
         :param name: str
-          Resource name in the format: catalogs/{catalog_name}/config
+          Resource name of the config, in the format catalogs/{catalog_name}/config.
 
         :returns: :class:`CatalogConfig`
         """
@@ -238,12 +265,42 @@ class DataClassificationAPI:
         res = self._api.do("GET", f"/api/data-classification/v1/{name}", headers=headers)
         return CatalogConfig.from_dict(res)
 
+    def rescan_catalog(self, name: str) -> RescanCatalogResponse:
+        """Rescan the tables in a catalog's Data Classification scope that changed since their last scan.
+
+        The rescan uses the catalog's current classifiers, follows its schema selection, and skips tables and
+        columns tagged to skip scanning. Tables with no commits since their last scan are skipped. Views and
+        tables without a Delta commit history keep their regular rescan schedule. The call returns once the
+        rescan is scheduled; scanning runs in the background. If a scan of the catalog is running, the call
+        cancels it and starts a new run.
+
+        - Data Classification must be enabled for the catalog.
+        - The call must come from the workspace where Data Classification was enabled.
+
+        :param name: str
+          Resource name of the catalog, in the format: catalogs/{catalog_name}.
+
+        :returns: :class:`RescanCatalogResponse`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/data-classification/v1/{name}/rescan", body=body, headers=headers)
+        return RescanCatalogResponse.from_dict(res)
+
     def update_catalog_config(self, name: str, catalog_config: CatalogConfig, update_mask: FieldMask) -> CatalogConfig:
         """Update the Data Classification configuration for a catalog.
 
-        - The config must already exist for the catalog.
-        - Updates fields specified in the update_mask. Use update_mask field to perform partial updates of the
-          configuration.
+        The config must already exist for the catalog. Only the fields named in ``update_mask`` change; the
+        other fields keep their current values.
 
         :param name: str
           Resource name in the format: catalogs/{catalog_name}/config.
@@ -251,7 +308,8 @@ class DataClassificationAPI:
           The configuration to apply to the catalog. The name field in catalog_config identifies which
           resource to update.
         :param update_mask: FieldMask
-          Field mask specifying which fields to update.
+          Comma-separated list of the fields of catalog_config to update, for example ``included_schemas``,
+          ``auto_tag_configs``, or ``mode``.
 
         :returns: :class:`CatalogConfig`
         """

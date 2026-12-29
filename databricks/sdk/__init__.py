@@ -1,15 +1,21 @@
 # Code generated from OpenAPI specs by Databricks SDK Generator. DO NOT EDIT.
-# ruff: noqa: F401, F403, F405, F811
+# ruff: noqa: E402, F401, F403, F405, F811
+
+# Other libraries can install packages under `databricks.sdk`, possibly into
+# another sys.path entry, so search them all.
+__path__ = __import__("pkgutil").extend_path(__path__, __name__)
 
 import json
 import logging
 from functools import cached_property
+from requests.adapters import BaseAdapter
 
 import databricks.sdk.core as client
 import databricks.sdk.dbutils as dbutils
 from databricks.sdk.credentials_provider import CredentialsStrategy
 from databricks.sdk.data_plane import DataPlaneTokenSource
 from databricks.sdk.service import agentbricks as pkg_agentbricks
+from databricks.sdk.service import agentkit as pkg_agentkit
 from databricks.sdk.service import aifunctions as pkg_aifunctions
 from databricks.sdk.service import aisearch as pkg_aisearch
 from databricks.sdk.service import apps as pkg_apps
@@ -18,6 +24,7 @@ from databricks.sdk.service import bundledeployments as pkg_bundledeployments
 from databricks.sdk.service import catalog as pkg_catalog
 from databricks.sdk.service import cleanrooms as pkg_cleanrooms
 from databricks.sdk.service import compute as pkg_compute
+from databricks.sdk.service import computemigrations as pkg_computemigrations
 from databricks.sdk.service import dashboards as pkg_dashboards
 from databricks.sdk.service import database as pkg_database
 from databricks.sdk.service import dataclassification as pkg_dataclassification
@@ -26,10 +33,14 @@ from databricks.sdk.service import disasterrecovery as pkg_disasterrecovery
 from databricks.sdk.service import domains as pkg_domains
 from databricks.sdk.service import environments as pkg_environments
 from databricks.sdk.service import files as pkg_files
+from databricks.sdk.service import genieagents as pkg_genieagents
+from databricks.sdk.service import geniemigrate as pkg_geniemigrate
 from databricks.sdk.service import iam as pkg_iam
 from databricks.sdk.service import iamv2 as pkg_iamv2
 from databricks.sdk.service import jobs as pkg_jobs
+from databricks.sdk.service import knowledge as pkg_knowledge
 from databricks.sdk.service import knowledgeassistants as pkg_knowledgeassistants
+from databricks.sdk.service import lakewatch as pkg_lakewatch
 from databricks.sdk.service import marketplace as pkg_marketplace
 from databricks.sdk.service import ml as pkg_ml
 from databricks.sdk.service import networking as pkg_networking
@@ -43,22 +54,28 @@ from databricks.sdk.service import serving as pkg_serving
 from databricks.sdk.service import settings as pkg_settings
 from databricks.sdk.service import settingsv2 as pkg_settingsv2
 from databricks.sdk.service import sharing as pkg_sharing
+from databricks.sdk.service import softwareartifacts as pkg_softwareartifacts
 from databricks.sdk.service import sql as pkg_sql
+from databricks.sdk.service import statementexecutionv2 as pkg_statementexecutionv2
 from databricks.sdk.service import supervisoragents as pkg_supervisoragents
 from databricks.sdk.service import tags as pkg_tags
 from databricks.sdk.service import vectorsearch as pkg_vectorsearch
 from databricks.sdk.service import workspace as pkg_workspace
+from databricks.sdk.service import workspacefilesv2 as pkg_workspacefilesv2
+from databricks.sdk.service import zeroops as pkg_zeroops
 
 from databricks.sdk.mixins.files import DbfsExt, FilesExt
 from databricks.sdk.mixins.compute import ClustersExt
 from databricks.sdk.mixins.workspace import WorkspaceExt
 from databricks.sdk.mixins.open_ai_client import ServingEndpointsExt
 from databricks.sdk.mixins.jobs import JobsExt
+from databricks.sdk.mixins.sandbox import SandboxExt
 from databricks.sdk.oauth import AuthorizationDetail
 from databricks.sdk.service.iam import AccessControlAPI
 from databricks.sdk.service.iam import AccountAccessControlAPI
 from databricks.sdk.service.iam import AccountAccessControlProxyAPI
 from databricks.sdk.service.agentbricks import AgentBricksAPI
+from databricks.sdk.service.agentkit import AgentKitAPI
 from databricks.sdk.service.aifunctions import AiFunctionsAPI
 from databricks.sdk.service.catalog import AiGatewayAPI
 from databricks.sdk.service.aisearch import AiSearchAPI
@@ -70,6 +87,7 @@ from databricks.sdk.service.sql import AlertsV2API
 from databricks.sdk.service.apps import AppsAPI
 from databricks.sdk.service.apps import AppsSettingsAPI
 from databricks.sdk.service.catalog import ArtifactAllowlistsAPI
+from databricks.sdk.service.iam import AssumeGroupAPI
 from databricks.sdk.service.settings import AutomaticClusterUpdateAPI
 from databricks.sdk.service.billing import BillableUsageAPI
 from databricks.sdk.service.billing import BudgetPolicyAPI
@@ -85,6 +103,7 @@ from databricks.sdk.service.compute import ClusterPoliciesAPI
 from databricks.sdk.service.compute import ClustersAPI
 from databricks.sdk.service.compute import CommandExecutionAPI
 from databricks.sdk.service.settings import ComplianceSecurityProfileAPI
+from databricks.sdk.service.computemigrations import ComputeMigrationsAPI
 from databricks.sdk.service.catalog import ConnectionsAPI
 from databricks.sdk.service.marketplace import ConsumerFulfillmentsAPI
 from databricks.sdk.service.marketplace import ConsumerInstallationsAPI
@@ -134,6 +153,8 @@ from databricks.sdk.service.files import FilesAPI
 from databricks.sdk.service.ml import ForecastingAPI
 from databricks.sdk.service.catalog import FunctionsAPI
 from databricks.sdk.service.dashboards import GenieAPI
+from databricks.sdk.service.genieagents import GenieAgentsAPI
+from databricks.sdk.service.geniemigrate import GenieMigrateAPI
 from databricks.sdk.service.workspace import GitCredentialsAPI
 from databricks.sdk.service.compute import GlobalInitScriptsAPI
 from databricks.sdk.service.catalog import GrantsAPI
@@ -145,9 +166,11 @@ from databricks.sdk.service.compute import InstanceProfilesAPI
 from databricks.sdk.service.settings import IpAccessListsAPI
 from databricks.sdk.service.settings import AccountIpAccessListsAPI
 from databricks.sdk.service.jobs import JobsAPI
+from databricks.sdk.service.knowledge import KnowledgeAPI
 from databricks.sdk.service.knowledgeassistants import KnowledgeAssistantsAPI
 from databricks.sdk.service.dashboards import LakeviewAPI
 from databricks.sdk.service.dashboards import LakeviewEmbeddedAPI
+from databricks.sdk.service.lakewatch import LakewatchAPI
 from databricks.sdk.service.compute import LibrariesAPI
 from databricks.sdk.service.settings import LlmProxyPartnerPoweredAccountAPI
 from databricks.sdk.service.settings import LlmProxyPartnerPoweredEnforceAPI
@@ -175,6 +198,7 @@ from databricks.sdk.service.jobs import PolicyComplianceForJobsAPI
 from databricks.sdk.service.compute import PolicyFamiliesAPI
 from databricks.sdk.service.postgres import PostgresAPI
 from databricks.sdk.service.provisioning import PrivateAccessAPI
+from databricks.sdk.service.networking import PrivateNetworkGatewaysAPI
 from databricks.sdk.service.marketplace import ProviderExchangeFiltersAPI
 from databricks.sdk.service.marketplace import ProviderExchangesAPI
 from databricks.sdk.service.marketplace import ProviderFilesAPI
@@ -204,6 +228,7 @@ from databricks.sdk.service.sandbox import SandboxAPI
 from databricks.sdk.service.catalog import SchemasAPI
 from databricks.sdk.service.workspace import SecretsAPI
 from databricks.sdk.service.catalog import SecretsUcAPI
+from databricks.sdk.service.compute import ServerlessComputeServiceAPI
 from databricks.sdk.service.oauth2 import ServicePrincipalFederationPolicyAPI
 from databricks.sdk.service.oauth2 import ServicePrincipalSecretsAPI
 from databricks.sdk.service.oauth2 import ServicePrincipalSecretsProxyAPI
@@ -215,8 +240,10 @@ from databricks.sdk.service.settings import SettingsAPI
 from databricks.sdk.service.settings import AccountSettingsAPI
 from databricks.sdk.service.settingsv2 import AccountSettingsV2API
 from databricks.sdk.service.sharing import SharesAPI
+from databricks.sdk.service.softwareartifacts import SoftwareArtifactsAPI
 from databricks.sdk.service.settings import SqlResultsDownloadAPI
 from databricks.sdk.service.sql import StatementExecutionAPI
+from databricks.sdk.service.statementexecutionv2 import StatementExecutionV2API
 from databricks.sdk.service.provisioning import StorageAPI
 from databricks.sdk.service.catalog import StorageCredentialsAPI
 from databricks.sdk.service.catalog import AccountStorageCredentialsAPI
@@ -243,10 +270,12 @@ from databricks.sdk.service.iam import WorkspaceAssignmentAPI
 from databricks.sdk.service.catalog import WorkspaceBindingsAPI
 from databricks.sdk.service.settings import WorkspaceConfAPI
 from databricks.sdk.service.tags import WorkspaceEntityTagAssignmentsAPI
+from databricks.sdk.service.workspacefilesv2 import WorkspaceFilesV2API
 from databricks.sdk.service.iamv2 import WorkspaceIamV2API
 from databricks.sdk.service.settings import WorkspaceNetworkConfigurationAPI
 from databricks.sdk.service.settingsv2 import WorkspaceSettingsV2API
 from databricks.sdk.service.provisioning import WorkspacesAPI
+from databricks.sdk.service.zeroops import ZeroOpsAPI
 from databricks.sdk.service.iam import AccountGroupsAPI
 from databricks.sdk.service.iam import AccountServicePrincipalsAPI
 from databricks.sdk.service.iam import AccountUsersAPI
@@ -255,7 +284,7 @@ from databricks.sdk.service.iam import ServicePrincipalsAPI
 from databricks.sdk.service.iam import UsersAPI
 from databricks.sdk.service.provisioning import Workspace
 from databricks.sdk import azure
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 
 _LOG = logging.getLogger(__name__)
@@ -321,6 +350,7 @@ class WorkspaceClient:
         scopes: Optional[List[str]] = None,
         authorization_details: Optional[List[AuthorizationDetail]] = None,
         custom_headers: Optional[dict] = None,
+        http_adapter: Optional[BaseAdapter] = None,
     ):
         if not config:
             config = client.Config(
@@ -358,13 +388,17 @@ class WorkspaceClient:
                     else None
                 ),
                 custom_headers=custom_headers,
+                http_adapter=http_adapter,
             )
         self._config = config.copy()
+        # ((host, configured workspace_id), numeric ID resolved through /Me)
+        self._resolved_workspace_id: Optional[Tuple[Tuple[Optional[str], Optional[str]], int]] = None
         self._api_client = client.ApiClient(self._config)
         serving_endpoints = ServingEndpointsExt(self._api_client)
         self._access_control = pkg_iam.AccessControlAPI(self._api_client)
         self._account_access_control_proxy = pkg_iam.AccountAccessControlProxyAPI(self._api_client)
         self._agent_bricks = pkg_agentbricks.AgentBricksAPI(self._api_client)
+        self._agent_kit = pkg_agentkit.AgentKitAPI(self._api_client)
         self._ai_functions = pkg_aifunctions.AiFunctionsAPI(self._api_client)
         self._ai_gateway = pkg_catalog.AiGatewayAPI(self._api_client)
         self._ai_search = pkg_aisearch.AiSearchAPI(self._api_client)
@@ -374,6 +408,7 @@ class WorkspaceClient:
         self._apps = pkg_apps.AppsAPI(self._api_client)
         self._apps_settings = pkg_apps.AppsSettingsAPI(self._api_client)
         self._artifact_allowlists = pkg_catalog.ArtifactAllowlistsAPI(self._api_client)
+        self._assume_group = pkg_iam.AssumeGroupAPI(self._api_client)
         self._bundle_deployments = pkg_bundledeployments.BundleDeploymentsAPI(self._api_client)
         self._catalogs = pkg_catalog.CatalogsAPI(self._api_client)
         self._clean_room_asset_revisions = pkg_cleanrooms.CleanRoomAssetRevisionsAPI(self._api_client)
@@ -384,6 +419,7 @@ class WorkspaceClient:
         self._cluster_policies = pkg_compute.ClusterPoliciesAPI(self._api_client)
         self._clusters = ClustersExt(self._api_client)
         self._command_execution = pkg_compute.CommandExecutionAPI(self._api_client)
+        self._compute_migrations = pkg_computemigrations.ComputeMigrationsAPI(self._api_client)
         self._connections = pkg_catalog.ConnectionsAPI(self._api_client)
         self._consumer_fulfillments = pkg_marketplace.ConsumerFulfillmentsAPI(self._api_client)
         self._consumer_installations = pkg_marketplace.ConsumerInstallationsAPI(self._api_client)
@@ -414,6 +450,8 @@ class WorkspaceClient:
         self._forecasting = pkg_ml.ForecastingAPI(self._api_client)
         self._functions = pkg_catalog.FunctionsAPI(self._api_client)
         self._genie = pkg_dashboards.GenieAPI(self._api_client)
+        self._genie_agents = pkg_genieagents.GenieAgentsAPI(self._api_client)
+        self._genie_migrate = pkg_geniemigrate.GenieMigrateAPI(self._api_client)
         self._git_credentials = pkg_workspace.GitCredentialsAPI(self._api_client)
         self._global_init_scripts = pkg_compute.GlobalInitScriptsAPI(self._api_client)
         self._grants = pkg_catalog.GrantsAPI(self._api_client)
@@ -422,9 +460,11 @@ class WorkspaceClient:
         self._instance_profiles = pkg_compute.InstanceProfilesAPI(self._api_client)
         self._ip_access_lists = pkg_settings.IpAccessListsAPI(self._api_client)
         self._jobs = JobsExt(self._api_client)
+        self._knowledge = pkg_knowledge.KnowledgeAPI(self._api_client)
         self._knowledge_assistants = pkg_knowledgeassistants.KnowledgeAssistantsAPI(self._api_client)
         self._lakeview = pkg_dashboards.LakeviewAPI(self._api_client)
         self._lakeview_embedded = pkg_dashboards.LakeviewEmbeddedAPI(self._api_client)
+        self._lakewatch = pkg_lakewatch.LakewatchAPI(self._api_client)
         self._libraries = pkg_compute.LibrariesAPI(self._api_client)
         self._materialized_features = pkg_ml.MaterializedFeaturesAPI(self._api_client)
         self._metastores = pkg_catalog.MetastoresAPI(self._api_client)
@@ -465,10 +505,11 @@ class WorkspaceClient:
         self._repos = pkg_workspace.ReposAPI(self._api_client)
         self._resource_quotas = pkg_catalog.ResourceQuotasAPI(self._api_client)
         self._rfa = pkg_catalog.RfaAPI(self._api_client)
-        self._sandbox = pkg_sandbox.SandboxAPI(self._api_client)
+        self._sandbox = SandboxExt(self._api_client)
         self._schemas = pkg_catalog.SchemasAPI(self._api_client)
         self._secrets = pkg_workspace.SecretsAPI(self._api_client)
         self._secrets_uc = pkg_catalog.SecretsUcAPI(self._api_client)
+        self._serverless_compute_service = pkg_compute.ServerlessComputeServiceAPI(self._api_client)
         self._service_principal_secrets_proxy = pkg_oauth2.ServicePrincipalSecretsProxyAPI(self._api_client)
         self._service_principals_v2 = pkg_iam.ServicePrincipalsV2API(self._api_client)
         self._serving_endpoints = serving_endpoints
@@ -480,7 +521,9 @@ class WorkspaceClient:
         )
         self._settings = pkg_settings.SettingsAPI(self._api_client)
         self._shares = pkg_sharing.SharesAPI(self._api_client)
+        self._software_artifacts = pkg_softwareartifacts.SoftwareArtifactsAPI(self._api_client)
         self._statement_execution = pkg_sql.StatementExecutionAPI(self._api_client)
+        self._statement_execution_v2 = pkg_statementexecutionv2.StatementExecutionV2API(self._api_client)
         self._storage_credentials = pkg_catalog.StorageCredentialsAPI(self._api_client)
         self._supervisor_agents = pkg_supervisoragents.SupervisorAgentsAPI(self._api_client)
         self._system_schemas = pkg_catalog.SystemSchemasAPI(self._api_client)
@@ -501,8 +544,10 @@ class WorkspaceClient:
         self._workspace_bindings = pkg_catalog.WorkspaceBindingsAPI(self._api_client)
         self._workspace_conf = pkg_settings.WorkspaceConfAPI(self._api_client)
         self._workspace_entity_tag_assignments = pkg_tags.WorkspaceEntityTagAssignmentsAPI(self._api_client)
+        self._workspace_files_v2 = pkg_workspacefilesv2.WorkspaceFilesV2API(self._api_client)
         self._workspace_iam_v2 = pkg_iamv2.WorkspaceIamV2API(self._api_client)
         self._workspace_settings_v2 = pkg_settingsv2.WorkspaceSettingsV2API(self._api_client)
+        self._zero_ops = pkg_zeroops.ZeroOpsAPI(self._api_client)
         self._groups = pkg_iam.GroupsAPI(self._api_client)
         self._service_principals = pkg_iam.ServicePrincipalsAPI(self._api_client)
         self._users = pkg_iam.UsersAPI(self._api_client)
@@ -538,8 +583,13 @@ class WorkspaceClient:
         return self._agent_bricks
 
     @property
+    def agent_kit(self) -> pkg_agentkit.AgentKitAPI:
+        """APIs for managing agent memory and durable session state."""
+        return self._agent_kit
+
+    @property
     def ai_functions(self) -> pkg_aifunctions.AiFunctionsAPI:
-        """Transform and enrich data with AI on Databricks."""
+        """Transform and enrich data with AI."""
         return self._ai_functions
 
     @property
@@ -581,6 +631,11 @@ class WorkspaceClient:
     def artifact_allowlists(self) -> pkg_catalog.ArtifactAllowlistsAPI:
         """In Databricks Runtime 13.3 and above, you can add libraries and init scripts to the `allowlist` in UC so that users can use these artifacts on compute configured with shared access mode."""
         return self._artifact_allowlists
+
+    @property
+    def assume_group(self) -> pkg_iam.AssumeGroupAPI:
+        """Manage the workspace's restricted sharing groups."""
+        return self._assume_group
 
     @property
     def bundle_deployments(self) -> pkg_bundledeployments.BundleDeploymentsAPI:
@@ -631,6 +686,11 @@ class WorkspaceClient:
     def command_execution(self) -> pkg_compute.CommandExecutionAPI:
         """This API allows execution of Python, Scala, SQL, or R commands on running Databricks Clusters."""
         return self._command_execution
+
+    @property
+    def compute_migrations(self) -> pkg_computemigrations.ComputeMigrationsAPI:
+        """Manage migrations of Classic compute workloads to Serverless."""
+        return self._compute_migrations
 
     @property
     def connections(self) -> pkg_catalog.ConnectionsAPI:
@@ -754,7 +814,7 @@ class WorkspaceClient:
 
     @property
     def feature_engineering(self) -> pkg_ml.FeatureEngineeringAPI:
-        """[description]."""
+        """Feature Engineering provides APIs for managing features and materialized features."""
         return self._feature_engineering
 
     @property
@@ -776,6 +836,16 @@ class WorkspaceClient:
     def genie(self) -> pkg_dashboards.GenieAPI:
         """Genie provides a no-code experience for business users, powered by AI/BI."""
         return self._genie
+
+    @property
+    def genie_agents(self) -> pkg_genieagents.GenieAgentsAPI:
+        """Genie provides a no-code experience for business users, powered by AI/BI."""
+        return self._genie_agents
+
+    @property
+    def genie_migrate(self) -> pkg_geniemigrate.GenieMigrateAPI:
+        """Use the Genie Migrate API to create and manage migration projects and the source files to convert."""
+        return self._genie_migrate
 
     @property
     def git_credentials(self) -> pkg_workspace.GitCredentialsAPI:
@@ -818,8 +888,13 @@ class WorkspaceClient:
         return self._jobs
 
     @property
+    def knowledge(self) -> pkg_knowledge.KnowledgeAPI:
+        """Create and manage knowledge pages — business terms and concepts organized by domain and linked to tables, dashboards, notebooks, and other assets so users can discover trusted, governed definitions."""
+        return self._knowledge
+
+    @property
     def knowledge_assistants(self) -> pkg_knowledgeassistants.KnowledgeAssistantsAPI:
-        """Manage Knowledge Assistants and related resources."""
+        """Manage legacy Knowledge Assistants and related resources."""
         return self._knowledge_assistants
 
     @property
@@ -831,6 +906,11 @@ class WorkspaceClient:
     def lakeview_embedded(self) -> pkg_dashboards.LakeviewEmbeddedAPI:
         """Token-based Lakeview APIs for embedding dashboards in external applications."""
         return self._lakeview_embedded
+
+    @property
+    def lakewatch(self) -> pkg_lakewatch.LakewatchAPI:
+        """Manage Lakewatch: security-analytics data sources, detection rules, and per-catalog configuration."""
+        return self._lakewatch
 
     @property
     def libraries(self) -> pkg_compute.LibrariesAPI:
@@ -1023,7 +1103,7 @@ class WorkspaceClient:
         return self._rfa
 
     @property
-    def sandbox(self) -> pkg_sandbox.SandboxAPI:
+    def sandbox(self) -> SandboxExt:
         """Create, manage, and control the lifecycle of sandboxes -- isolated, pre-configured, low-latency Serverless compute environments for running code."""
         return self._sandbox
 
@@ -1041,6 +1121,11 @@ class WorkspaceClient:
     def secrets_uc(self) -> pkg_catalog.SecretsUcAPI:
         """A secret is a Unity Catalog securable object that stores sensitive credential data (such as passwords, tokens, and keys) within a three-level namespace (**catalog_name.schema_name.secret_name**)."""
         return self._secrets_uc
+
+    @property
+    def serverless_compute_service(self) -> pkg_compute.ServerlessComputeServiceAPI:
+        """ServerlessCompute Service API."""
+        return self._serverless_compute_service
 
     @property
     def service_principal_secrets_proxy(self) -> pkg_oauth2.ServicePrincipalSecretsProxyAPI:
@@ -1073,9 +1158,19 @@ class WorkspaceClient:
         return self._shares
 
     @property
+    def software_artifacts(self) -> pkg_softwareartifacts.SoftwareArtifactsAPI:
+        """Manage software artifacts and their versions in Unity Catalog."""
+        return self._software_artifacts
+
+    @property
     def statement_execution(self) -> pkg_sql.StatementExecutionAPI:
         """The Databricks SQL Statement Execution API can be used to execute SQL statements on a SQL warehouse and fetch the result."""
         return self._statement_execution
+
+    @property
+    def statement_execution_v2(self) -> pkg_statementexecutionv2.StatementExecutionV2API:
+        """The Statement Execution API v2 can be used to execute SQL statements on a SQL warehouse and fetch the result."""
+        return self._statement_execution_v2
 
     @property
     def storage_credentials(self) -> pkg_catalog.StorageCredentialsAPI:
@@ -1084,7 +1179,7 @@ class WorkspaceClient:
 
     @property
     def supervisor_agents(self) -> pkg_supervisoragents.SupervisorAgentsAPI:
-        """Manage Supervisor Agents and related resources."""
+        """Manage legacy Supervisor Agents and related resources."""
         return self._supervisor_agents
 
     @property
@@ -1144,7 +1239,7 @@ class WorkspaceClient:
 
     @property
     def vector_search_indexes(self) -> pkg_vectorsearch.VectorSearchIndexesAPI:
-        """**Index**: An efficient representation of your embedding vectors that supports real-time and efficient approximate nearest neighbor (ANN) search queries."""
+        """**Index**: An efficient representation of your data that supports real-time vector (approximate nearest neighbor, ANN), full-text keyword, and hybrid search queries."""
         return self._vector_search_indexes
 
     @property
@@ -1178,6 +1273,11 @@ class WorkspaceClient:
         return self._workspace_entity_tag_assignments
 
     @property
+    def workspace_files_v2(self) -> pkg_workspacefilesv2.WorkspaceFilesV2API:
+        """Lists the objects in a workspace directory, one page at a time."""
+        return self._workspace_files_v2
+
+    @property
     def workspace_iam_v2(self) -> pkg_iamv2.WorkspaceIamV2API:
         """These APIs are used to manage identities and the workspace access of these identities in Databricks."""
         return self._workspace_iam_v2
@@ -1186,6 +1286,11 @@ class WorkspaceClient:
     def workspace_settings_v2(self) -> pkg_settingsv2.WorkspaceSettingsV2API:
         """APIs to manage workspace level settings."""
         return self._workspace_settings_v2
+
+    @property
+    def zero_ops(self) -> pkg_zeroops.ZeroOpsAPI:
+        """Manage Genie ZeroOps Agents."""
+        return self._zero_ops
 
     @property
     def groups(self) -> pkg_iam.GroupsAPI:
@@ -1210,16 +1315,30 @@ class WorkspaceClient:
     def get_workspace_id(self) -> int:
         """Get the workspace ID of the workspace that this client is connected to.
 
-        If ``Config.workspace_id`` is already set (from the databrickscfg profile,
-        the ``DATABRICKS_WORKSPACE_ID`` env var, host metadata, or a ``?o=`` query
-        param), it is returned without an API round-trip. Otherwise the ID is
-        fetched from the ``X-Databricks-Org-Id`` response header on
-        ``/api/2.0/preview/scim/v2/Me``.
+        If ``Config.workspace_id`` is already set to a numeric ID (from the
+        databrickscfg profile, the ``DATABRICKS_WORKSPACE_ID`` env var, host
+        metadata, or a ``?o=`` / ``?w=`` query param), it is returned without an
+        API round-trip. Otherwise the ID is fetched from the
+        ``X-Databricks-Org-Id`` response header on ``/api/2.0/preview/scim/v2/Me``
+        and cached on the client until the host or ``Config.workspace_id`` changes.
         """
-        if self._config.workspace_id:
-            return int(self._config.workspace_id)
-        response = self._api_client.do("GET", "/api/2.0/preview/scim/v2/Me", response_headers=["X-Databricks-Org-Id"])
-        return int(response["X-Databricks-Org-Id"])
+        workspace_id = self._config.workspace_id
+        if workspace_id and workspace_id.isascii() and workspace_id.isdigit():
+            return int(workspace_id)
+        cache_key = (self._config.host, workspace_id)
+        if self._resolved_workspace_id is not None and self._resolved_workspace_id[0] == cache_key:
+            return self._resolved_workspace_id[1]
+        # ?w= can carry a non-numeric workspace identifier. Send it so the server can route the request.
+        # The CLI writes the literal "none" to .databrickscfg when no workspace was selected: it is not an ID.
+        headers = None
+        if workspace_id and workspace_id.lower() != "none":
+            headers = {"X-Databricks-Workspace-Id": workspace_id}
+        response = self._api_client.do(
+            "GET", "/api/2.0/preview/scim/v2/Me", headers=headers, response_headers=["X-Databricks-Org-Id"]
+        )
+        resolved = int(response["X-Databricks-Org-Id"])
+        self._resolved_workspace_id = (cache_key, resolved)
+        return resolved
 
     def __repr__(self):
         return f"WorkspaceClient(host='{self._config.host}', auth_type='{self._config.auth_type}', ...)"
@@ -1261,6 +1380,7 @@ class AccountClient:
         token_audience: Optional[str] = None,
         config: Optional[client.Config] = None,
         custom_headers: Optional[dict] = None,
+        http_adapter: Optional[BaseAdapter] = None,
     ):
         if not config:
             config = client.Config(
@@ -1291,6 +1411,7 @@ class AccountClient:
                 product_version=product_version,
                 token_audience=token_audience,
                 custom_headers=custom_headers,
+                http_adapter=http_adapter,
             )
         self._config = config.copy()
         self._api_client = client.ApiClient(self._config)
@@ -1315,6 +1436,7 @@ class AccountClient:
         self._networks = pkg_provisioning.NetworksAPI(self._api_client)
         self._o_auth_published_apps = pkg_oauth2.OAuthPublishedAppsAPI(self._api_client)
         self._private_access = pkg_provisioning.PrivateAccessAPI(self._api_client)
+        self._private_network_gateways = pkg_networking.PrivateNetworkGatewaysAPI(self._api_client)
         self._published_app_integration = pkg_oauth2.PublishedAppIntegrationAPI(self._api_client)
         self._service_principal_federation_policy = pkg_oauth2.ServicePrincipalFederationPolicyAPI(self._api_client)
         self._service_principal_secrets = pkg_oauth2.ServicePrincipalSecretsAPI(self._api_client)
@@ -1445,6 +1567,11 @@ class AccountClient:
     def private_access(self) -> pkg_provisioning.PrivateAccessAPI:
         """These APIs manage private access settings for this account."""
         return self._private_access
+
+    @property
+    def private_network_gateways(self) -> pkg_networking.PrivateNetworkGatewaysAPI:
+        """These APIs manage private network gateways under network connectivity configurations."""
+        return self._private_network_gateways
 
     @property
     def published_app_integration(self) -> pkg_oauth2.PublishedAppIntegrationAPI:

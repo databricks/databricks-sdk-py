@@ -12,12 +12,12 @@
 
         Create Data Classification configuration for a catalog.
 
-        Creates a new config resource, which enables Data Classification for the specified catalog.
-
-        - The config must not already exist for the catalog.
+        Creates a new config resource, which enables Data Classification for the specified catalog. The
+        catalog must not already have a config. Creating the config starts a scan of the selected schemas and
+        schedules recurring scans.
 
         :param parent: str
-          Parent resource in the format: catalogs/{catalog_name}
+          Name of the catalog to enable, in the format catalogs/{catalog_name}.
         :param catalog_config: :class:`CatalogConfig`
           The configuration to create.
 
@@ -28,8 +28,12 @@
 
         Delete Data Classification configuration for a catalog.
 
+        Deleting the config disables Data Classification for the catalog and stops its scheduled scans. Tags
+        that auto-tagging already applied to columns are not removed. Deleting a config that does not exist
+        succeeds.
+
         :param name: str
-          Resource name in the format: catalogs/{catalog_name}/config
+          Resource name of the config, in the format catalogs/{catalog_name}/config.
 
 
         
@@ -39,18 +43,36 @@
         Get the Data Classification configuration for a catalog.
 
         :param name: str
-          Resource name in the format: catalogs/{catalog_name}/config
+          Resource name of the config, in the format catalogs/{catalog_name}/config.
 
         :returns: :class:`CatalogConfig`
+        
+
+    .. py:method:: rescan_catalog(name: str) -> RescanCatalogResponse
+
+        Rescan the tables in a catalog's Data Classification scope that changed since their last scan.
+
+        The rescan uses the catalog's current classifiers, follows its schema selection, and skips tables and
+        columns tagged to skip scanning. Tables with no commits since their last scan are skipped. Views and
+        tables without a Delta commit history keep their regular rescan schedule. The call returns once the
+        rescan is scheduled; scanning runs in the background. If a scan of the catalog is running, the call
+        cancels it and starts a new run.
+
+        - Data Classification must be enabled for the catalog.
+        - The call must come from the workspace where Data Classification was enabled.
+
+        :param name: str
+          Resource name of the catalog, in the format: catalogs/{catalog_name}.
+
+        :returns: :class:`RescanCatalogResponse`
         
 
     .. py:method:: update_catalog_config(name: str, catalog_config: CatalogConfig, update_mask: FieldMask) -> CatalogConfig
 
         Update the Data Classification configuration for a catalog.
 
-        - The config must already exist for the catalog.
-        - Updates fields specified in the update_mask. Use update_mask field to perform partial updates of the
-          configuration.
+        The config must already exist for the catalog. Only the fields named in ``update_mask`` change; the
+        other fields keep their current values.
 
         :param name: str
           Resource name in the format: catalogs/{catalog_name}/config.
@@ -58,7 +80,8 @@
           The configuration to apply to the catalog. The name field in catalog_config identifies which
           resource to update.
         :param update_mask: FieldMask
-          Field mask specifying which fields to update.
+          Comma-separated list of the fields of catalog_config to update, for example ``included_schemas``,
+          ``auto_tag_configs``, or ``mode``.
 
         :returns: :class:`CatalogConfig`
         

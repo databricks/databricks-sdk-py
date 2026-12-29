@@ -102,7 +102,8 @@
         :param full_name: str
           The three-level (fully qualified) name of the registered model
         :param alias: str
-          The name of the alias
+          The name of the alias, at most 255 characters. Names in the form v followed by a number are
+          reserved.
 
 
         
@@ -180,7 +181,8 @@
 
     .. py:method:: set_alias(full_name: str, alias: str, version_num: int) -> RegisteredModelAlias
 
-        Set an alias on the specified registered model.
+        Set an alias on the specified registered model. If the alias already exists, it is moved to the given
+        model version, which must have the READY status.
 
         The caller must be a metastore admin or an owner of the registered model. For the latter case, the
         caller must also be the owner or have the **USE_CATALOG** privilege on the parent catalog and the
@@ -189,9 +191,10 @@
         :param full_name: str
           The three-level (fully qualified) name of the registered model
         :param alias: str
-          The name of the alias
+          The name of the alias, at most 255 characters. Names in the form v followed by a number are
+          reserved.
         :param version_num: int
-          The version number of the model version to which the alias points
+          The version number of the model version that the alias points to. It must be at least 1.
 
         :returns: :class:`RegisteredModelAlias`
         

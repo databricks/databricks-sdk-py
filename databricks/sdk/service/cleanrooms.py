@@ -38,11 +38,19 @@ _LOG = logging.getLogger("databricks.sdk")
 
 @dataclass
 class CleanRoom:
+    """A clean room is a secure, Databricks-managed environment where collaborators from one or more
+    Unity Catalog metastores share tables, views, volumes and notebooks and run approved analyses
+    without seeing each other's data. Each collaborator sees the clean room as a securable in their
+    own metastore, while the analyses run in a central clean room in the cloud and region chosen at
+    creation."""
+
     access_restricted: Optional[CleanRoomAccessRestricted] = None
     """Whether clean room access is restricted due to `CSP
     <https://docs.databricks.com/en/security/privacy/security-profile.html>`__"""
 
     comment: Optional[str] = None
+    """Free-form description of the clean room. Comments are local to the caller's metastore and are
+    not shared with the other collaborators."""
 
     created_at: Optional[int] = None
     """When the clean room was created, in epoch milliseconds."""
@@ -65,7 +73,7 @@ class CleanRoom:
 
     owner: Optional[str] = None
     """This is the Databricks username of the owner of the local clean room securable for permission
-    management."""
+    management. When creating a clean room, leave it empty or set it to the caller."""
 
     remote_detailed_info: Optional[CleanRoomRemoteDetail] = None
     """Central clean room details. During creation, users need to specify cloud_vendor, region, and
@@ -184,7 +192,7 @@ class CleanRoomAsset:
     **asset_type** is **FOREIGN_TABLE**"""
 
     foreign_table_local_details: Optional[CleanRoomAssetForeignTableLocalDetails] = None
-    """Local details for a foreign that are only available to its owner. Present if and only if
+    """Local details for a foreign table that are only available to its owner. Present if and only if
     **asset_type** is **FOREIGN_TABLE**"""
 
     jar_analysis: Optional[CleanRoomAssetJarAnalysis] = None
@@ -199,7 +207,9 @@ class CleanRoomAsset:
     """The alias of the collaborator who owns this asset"""
 
     status: Optional[CleanRoomAssetStatusEnum] = None
-    """Status of the asset"""
+    """The sharing status of the asset. ``PERMISSION_DENIED`` means the clean room owner no longer has
+    the privileges needed on the underlying Unity Catalog object, so the asset is not shared into
+    the clean room."""
 
     table: Optional[CleanRoomAssetTable] = None
     """Table details available to all collaborators of the clean room. Present if and only if
@@ -211,11 +221,11 @@ class CleanRoomAsset:
 
     view: Optional[CleanRoomAssetView] = None
     """View details available to all collaborators of the clean room. Present if and only if
-    **asset_type** is **VIEW**"""
+    **asset_type** is **VIEW** or **METRIC_VIEW**"""
 
     view_local_details: Optional[CleanRoomAssetViewLocalDetails] = None
     """Local details for a view that are only available to its owner. Present if and only if
-    **asset_type** is **VIEW**"""
+    **asset_type** is **VIEW** or **METRIC_VIEW**"""
 
     volume_local_details: Optional[CleanRoomAssetVolumeLocalDetails] = None
     """Local details for a volume that are only available to its owner. Present if and only if
@@ -385,8 +395,8 @@ class CleanRoomAssetJarAnalysis:
     """Optional description of the jar analysis shown to all collaborators."""
 
     environment_version: Optional[str] = None
-    """The serverless environment version used to execute the JAR analysis (e.g. "4"). Defaults to
-    "4-scala-preview" if not specified."""
+    """The serverless environment version used to execute the JAR analysis (e.g. "4"). If not
+    specified, uses the service-configured JAR analysis default."""
 
     etag: Optional[str] = None
     """Server generated etag that represents the jar analysis version."""
@@ -464,11 +474,6 @@ class CleanRoomAssetJarAnalysis:
 
 @dataclass
 class CleanRoomAssetNotebook:
-    notebook_content: str
-    """Base 64 representation of the notebook contents. This is the same format as returned by
-    `workspace/export <https://docs.databricks.com/api/workspace/workspace/export>`__ with the
-    format of **HTML**."""
-
     description: Optional[str] = None
     """Optional description of the notebook shown to all collaborators."""
 
@@ -478,6 +483,11 @@ class CleanRoomAssetNotebook:
 
     etag: Optional[str] = None
     """Server generated etag that represents the notebook version."""
+
+    notebook_content: Optional[str] = None
+    """Base 64 representation of the notebook contents. This is the same format as returned by
+    `workspace/export <https://docs.databricks.com/api/workspace/workspace/export>`__ with the
+    format of **HTML**."""
 
     review_state: Optional[CleanRoomNotebookReviewNotebookReviewState] = None
     """Top-level status derived from all reviews"""
@@ -683,13 +693,16 @@ class CleanRoomAssetVolumeLocalDetails:
 
 @dataclass
 class CleanRoomAutoApprovalRule:
+    """An auto-approval rule approves matching notebooks on behalf of its owner without a manual
+    review. A notebook matches when its author and designated runner match the rule."""
+
     author_collaborator_alias: Optional[str] = None
-    """Collaborator alias of the author covered by the rule. Only one of ``author_collaborator_alias``
-    and ``author_scope`` can be set."""
+    """The alias identifies the notebook author covered by the rule. The author must be a different
+    collaborator from the rule owner. Set either author_collaborator_alias or author_scope."""
 
     author_scope: Optional[CleanRoomAutoApprovalRuleAuthorScope] = None
-    """Scope of authors covered by the rule. Only one of ``author_collaborator_alias`` and
-    ``author_scope`` can be set."""
+    """The scope determines which authors the rule covers. ANY_AUTHOR covers all other collaborators
+    and requires a clean room with at least three collaborators."""
 
     clean_room_name: Optional[str] = None
     """The name of the clean room this auto-approval rule belongs to."""
@@ -701,10 +714,10 @@ class CleanRoomAutoApprovalRule:
     """A generated UUID identifying the rule."""
 
     rule_owner_collaborator_alias: Optional[str] = None
-    """The owner of the rule to whom the rule applies."""
+    """The alias identifies the caller's collaborator, on whose behalf the rule creates approvals."""
 
     runner_collaborator_alias: Optional[str] = None
-    """Collaborator alias of the runner covered by the rule."""
+    """The alias identifies the single collaborator designated to run matching notebooks."""
 
     def as_dict(self) -> dict:
         """Serializes the CleanRoomAutoApprovalRule into a dictionary suitable for use as a JSON request body."""
@@ -1103,6 +1116,7 @@ class CleanRoomOutputCatalog:
     The field will always exist if status is CREATED."""
 
     status: Optional[CleanRoomOutputCatalogOutputCatalogStatus] = None
+    """Status of the output catalog for the calling collaborator."""
 
     def as_dict(self) -> dict:
         """Serializes the CleanRoomOutputCatalog into a dictionary suitable for use as a JSON request body."""
@@ -1148,19 +1162,25 @@ class CleanRoomRemoteDetail:
     """Cloud vendor (aws,azure,gcp) of the central clean room."""
 
     collaborators: Optional[List[CleanRoomCollaborator]] = None
-    """Collaborators in the central clean room. There should one and only one collaborator in the list
-    that satisfies the owner condition:
+    """Collaborators in the central clean room. There should be one and only one collaborator in the
+    list that satisfies the owner condition:
     
     1. It has the creator's global_metastore_id (determined by caller of CreateCleanRoom).
     2. Its invite_recipient_email is empty."""
 
     compliance_security_profile: Optional[ComplianceSecurityProfile] = None
+    """Compliance security profile of the central clean room. It is taken from the creator's workspace
+    when the clean room is created; a collaborator whose workspace profile differs sees
+    access_restricted set to CSP_MISMATCH."""
 
     creator: Optional[CleanRoomCollaborator] = None
     """Collaborator who creates the clean room."""
 
     egress_network_policy: Optional[settings.EgressNetworkPolicy] = None
-    """Egress network policy to apply to the central clean room workspace."""
+    """Egress network policy to apply to the central clean room workspace. Only
+    internet_access.restriction_mode (FULL_ACCESS or RESTRICTED_ACCESS) and
+    internet_access.allowed_internet_destinations can be set. When omitted, internet access is
+    restricted with no allowed destinations."""
 
     enable_shared_output: Optional[bool] = None
     """Whether to enable shared output for the central clean room. When enabled, clean room task runs
@@ -1510,16 +1530,18 @@ class ComplianceSecurityProfile:
 @dataclass
 class CreateCleanRoomAssetReviewResponse:
     jar_analysis_review_state: Optional[CleanRoomJarAnalysisReviewJarAnalysisReviewState] = None
-    """top-level status derived from all reviews"""
+    """The state combines all JAR analysis reviews. Any rejection makes the state REJECTED; otherwise,
+    the state is APPROVED if all collaborators have approved, or PENDING if approvals are missing."""
 
     jar_analysis_reviews: Optional[List[CleanRoomJarAnalysisReview]] = None
-    """All existing jar analysis approvals or rejections"""
+    """The list contains each collaborator's latest review for the JAR analysis version."""
 
     notebook_review_state: Optional[CleanRoomNotebookReviewNotebookReviewState] = None
-    """Top-level status derived from all reviews"""
+    """The state combines all notebook reviews. Any rejection makes the state REJECTED; otherwise, the
+    state is APPROVED if all collaborators have approved, or PENDING if approvals are missing."""
 
     notebook_reviews: Optional[List[CleanRoomNotebookReview]] = None
-    """All existing notebook approvals or rejections"""
+    """The list contains each collaborator's latest review for the notebook version."""
 
     def as_dict(self) -> dict:
         """Serializes the CreateCleanRoomAssetReviewResponse into a dictionary suitable for use as a JSON request body."""
@@ -1563,6 +1585,7 @@ class CreateCleanRoomAssetReviewResponse:
 @dataclass
 class CreateCleanRoomOutputCatalogResponse:
     output_catalog: CleanRoomOutputCatalog
+    """The output catalog that was created."""
 
     def as_dict(self) -> dict:
         """Serializes the CreateCleanRoomOutputCatalogResponse into a dictionary suitable for use as a JSON request body."""
@@ -1608,14 +1631,13 @@ class DeleteCleanRoomAssetResponse:
 @dataclass
 class JarAnalysisVersionReview:
     etag: str
-    """Etag identifying the jar analysis version, with its value being a hash of an
-    internally-generated UUID"""
+    """The etag identifies the latest JAR analysis version to review."""
 
     review_state: CleanRoomJarAnalysisReviewJarAnalysisReviewState
-    """Review outcome"""
+    """The decision is APPROVED to approve the JAR analysis or REJECTED to reject it."""
 
     comment: Optional[str] = None
-    """Review comment"""
+    """The comment explains the review decision."""
 
     def as_dict(self) -> dict:
         """Serializes the JarAnalysisVersionReview into a dictionary suitable for use as a JSON request body."""
@@ -1853,13 +1875,13 @@ class ListCleanRoomsResponse:
 @dataclass
 class NotebookVersionReview:
     etag: str
-    """Etag identifying the notebook version"""
+    """The etag identifies the latest notebook version to review."""
 
     review_state: CleanRoomNotebookReviewNotebookReviewState
-    """Review outcome"""
+    """The decision is APPROVED to approve the notebook or REJECTED to reject it."""
 
     comment: Optional[str] = None
-    """Review comment"""
+    """The comment explains the review decision."""
 
     def as_dict(self) -> dict:
         """Serializes the NotebookVersionReview into a dictionary suitable for use as a JSON request body."""
@@ -1900,16 +1922,19 @@ class CleanRoomAssetRevisionsAPI:
         self._api = api_client
 
     def get(self, clean_room_name: str, asset_type: CleanRoomAssetAssetType, name: str, etag: str) -> CleanRoomAsset:
-        """Get a specific revision of an asset
+        """Retrieve an asset as it was stored at the revision identified by the etag. The request returns
+        NOT_FOUND if the asset or etag does not exist.
 
         :param clean_room_name: str
-          Name of the clean room.
+          The name identifies the clean room containing the asset.
         :param asset_type: :class:`CleanRoomAssetAssetType`
-          Asset type. Only NOTEBOOK_FILE is supported.
+          The type identifies the asset whose revisions are being retrieved. NOTEBOOK_FILE identifies a
+          notebook.
         :param name: str
-          Name of the asset.
+          The name identifies the asset within the clean room. For notebooks, this is the notebook file name.
         :param etag: str
-          Revision etag to fetch. If not provided, the latest revision will be returned.
+          The opaque etag identifies the stored version to retrieve. Use an etag returned by the list asset
+          revisions method.
 
         :returns: :class:`CleanRoomAsset`
         """
@@ -1938,18 +1963,20 @@ class CleanRoomAssetRevisionsAPI:
         page_size: Optional[int] = None,
         page_token: Optional[str] = None,
     ) -> Iterator[CleanRoomAsset]:
-        """List revisions for an asset
+        """List the stored versions of an asset, ordered from newest to oldest. Each notebook version is
+        identified by its etag, which can be used to retrieve that revision.
 
         :param clean_room_name: str
-          Name of the clean room.
+          The name identifies the clean room containing the asset.
         :param asset_type: :class:`CleanRoomAssetAssetType`
-          Asset type. Only NOTEBOOK_FILE is supported.
+          The type identifies the asset whose revisions are being retrieved. NOTEBOOK_FILE identifies a
+          notebook.
         :param name: str
-          Name of the asset.
+          The name identifies the asset within the clean room. For notebooks, this is the notebook file name.
         :param page_size: int (optional)
-          Maximum number of asset revisions to return. Defaults to 10.
+          The value limits the number of asset revisions to return. The default is 10.
         :param page_token: str (optional)
-          Opaque pagination token to go to next page based on the previous query.
+          The token comes from next_page_token in the previous response. Omit it to retrieve the first page.
 
         :returns: Iterator over :class:`CleanRoomAsset`
         """
@@ -2026,16 +2053,21 @@ class CleanRoomAssetsAPI:
         jar_analysis_review: Optional[JarAnalysisVersionReview] = None,
         notebook_review: Optional[NotebookVersionReview] = None,
     ) -> CreateCleanRoomAssetReviewResponse:
-        """Submit an asset review
+        """Submit a review of the latest asset version on behalf of the caller's collaborator. The caller must
+        have the MODIFY CLEAN ROOM privilege. The review etag must match the latest version; reviews of
+        earlier versions are rejected.
 
         :param clean_room_name: str
-          Name of the clean room
+          The name identifies the clean room containing the asset.
         :param asset_type: :class:`CleanRoomAssetAssetType`
-          Asset type. Can either be NOTEBOOK_FILE or JAR_ANALYSIS.
+          Reviews support NOTEBOOK_FILE and JAR_ANALYSIS assets.
         :param name: str
-          Name of the asset
+          The name identifies the asset within the clean room. For notebooks, this is the notebook file name.
         :param jar_analysis_review: :class:`JarAnalysisVersionReview` (optional)
+          The review applies to a JAR_ANALYSIS asset.
         :param notebook_review: :class:`NotebookVersionReview` (optional)
+          The review applies to a NOTEBOOK_FILE asset. Exactly one of notebook_review and jar_analysis_review
+          must be set.
 
         :returns: :class:`CreateCleanRoomAssetReviewResponse`
         """
@@ -2114,7 +2146,8 @@ class CleanRoomAssetsAPI:
         return CleanRoomAsset.from_dict(res)
 
     def list(self, clean_room_name: str, *, page_token: Optional[str] = None) -> Iterator[CleanRoomAsset]:
-        """List assets.
+        """List the assets in a clean room. Listed assets do not include their asset-type specific details, such
+        as table columns or notebook content; use the get method to retrieve them.
 
         :param clean_room_name: str
           Name of the clean room.
@@ -2198,11 +2231,13 @@ class CleanRoomAutoApprovalRulesAPI:
         self._api = api_client
 
     def create(self, clean_room_name: str, auto_approval_rule: CleanRoomAutoApprovalRule) -> CleanRoomAutoApprovalRule:
-        """Create an auto-approval rule
+        """Create an auto-approval rule owned by the caller's collaborator. The caller must own the clean room or
+        have the MANAGE privilege. Auto-approval rules are not supported in packaged clean rooms.
 
         :param clean_room_name: str
           The name of the clean room this auto-approval rule belongs to.
         :param auto_approval_rule: :class:`CleanRoomAutoApprovalRule`
+          The rule specifies the author selector and designated runner alias for automatic approvals.
 
         :returns: :class:`CleanRoomAutoApprovalRule`
         """
@@ -2225,10 +2260,13 @@ class CleanRoomAutoApprovalRulesAPI:
         return CleanRoomAutoApprovalRule.from_dict(res)
 
     def delete(self, clean_room_name: str, rule_id: str):
-        """Delete a auto-approval rule by rule ID
+        """Delete an auto-approval rule owned by the caller's collaborator. The caller must own the clean room or
+        have the MANAGE privilege.
 
         :param clean_room_name: str
+          The name identifies the clean room containing the rule.
         :param rule_id: str
+          The UUID identifies the auto-approval rule owned by the caller's collaborator.
 
 
         """
@@ -2247,7 +2285,9 @@ class CleanRoomAutoApprovalRulesAPI:
         """Get a auto-approval rule by rule ID
 
         :param clean_room_name: str
+          The name identifies the clean room containing the rule.
         :param rule_id: str
+          The UUID identifies the auto-approval rule owned by the caller's collaborator.
 
         :returns: :class:`CleanRoomAutoApprovalRule`
         """
@@ -2268,13 +2308,16 @@ class CleanRoomAutoApprovalRulesAPI:
     def list(
         self, clean_room_name: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> Iterator[CleanRoomAutoApprovalRule]:
-        """List all auto-approval rules for the caller
+        """List the auto-approval rules owned by the caller's collaborator in the clean room, newest first. Rules
+        owned by other collaborators are not returned.
 
         :param clean_room_name: str
+          The name identifies the clean room containing the rule.
         :param page_size: int (optional)
-          Maximum number of auto-approval rules to return. Defaults to 100.
+          The value limits the number of rules to return. The default is 100, and the value must be greater
+          than zero.
         :param page_token: str (optional)
-          Opaque pagination token to go to next page based on previous query.
+          The token comes from next_page_token in the previous response. Omit it to retrieve the first page.
 
         :returns: Iterator over :class:`CleanRoomAutoApprovalRule`
         """
@@ -2306,7 +2349,8 @@ class CleanRoomAutoApprovalRulesAPI:
     def update(
         self, clean_room_name: str, rule_id: str, auto_approval_rule: CleanRoomAutoApprovalRule
     ) -> CleanRoomAutoApprovalRule:
-        """Update a auto-approval rule by rule ID
+        """Auto-approval rules are currently immutable. This method returns NOT_IMPLEMENTED. To change a rule,
+        delete it and create a new rule.
 
         :param clean_room_name: str
           The name of the clean room this auto-approval rule belongs to.
@@ -2475,11 +2519,11 @@ class CleanRoomsAPI:
         raise TimeoutError(f"timed out after {timeout}: {status_message}")
 
     def create(self, clean_room: CleanRoom) -> Wait[CleanRoom]:
-        """Create a new clean room with the specified collaborators. This method is asynchronous; the returned
-        name field inside the clean_room field can be used to poll the clean room status, using the
-        `cleanrooms/get <https://docs.databricks.com/api/workspace/cleanrooms/get>`__ method. When this method
-        returns, the clean room will be in a PROVISIONING state, with only name, owner, comment, created_at
-        and status populated. The clean room will be usable once it enters an ACTIVE state.
+        """Create a new clean room with the specified collaborators. This method is asynchronous; the name field
+        of the returned clean room can be used to poll the clean room status, using the `cleanrooms/get
+        <https://docs.databricks.com/api/workspace/cleanrooms/get>`__ method. When this method returns, the
+        clean room will be in a PROVISIONING state, with only name, owner, comment, created_at and status
+        populated. The clean room will be usable once it enters an ACTIVE state.
 
         The caller must be a metastore admin or have the **CREATE_CLEAN_ROOM** privilege on the metastore.
 
@@ -2512,7 +2556,9 @@ class CleanRoomsAPI:
     def create_output_catalog(
         self, clean_room_name: str, output_catalog: CleanRoomOutputCatalog
     ) -> CreateCleanRoomOutputCatalogResponse:
-        """Create the output catalog of the clean room.
+        """Create the output catalog of the clean room. The output catalog is a catalog in the caller's metastore
+        where the output tables of the clean room runs that the caller triggers are made available. Each
+        collaborator can create one output catalog per clean room, and the clean room must be ACTIVE.
 
         :param clean_room_name: str
           Name of the clean room.
@@ -2562,6 +2608,7 @@ class CleanRoomsAPI:
         """Get the details of a clean room given its name.
 
         :param name: str
+          Name of the clean room.
 
         :returns: :class:`CleanRoom`
         """
@@ -2620,6 +2667,8 @@ class CleanRoomsAPI:
         :param name: str
           Name of the clean room.
         :param clean_room: :class:`CleanRoom` (optional)
+          Clean room fields to update. Only mutable fields such as owner, comment and enable_shared_output can
+          be changed; remote_detailed_info, status, created_at and updated_at must be omitted.
 
         :returns: :class:`CleanRoom`
         """

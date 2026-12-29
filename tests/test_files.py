@@ -1,12 +1,14 @@
 import copy
+import gzip
 import hashlib
 import io
 import json
 import logging
+import math
 import os
 import platform
 import random
-import re
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -25,14 +27,18 @@ from databricks.sdk import WorkspaceClient
 from databricks.sdk.core import Config
 from databricks.sdk.environments import Cloud, DatabricksEnvironment
 from databricks.sdk.errors.platform import (
-    AlreadyExists,
     BadRequest,
     InternalError,
     NotImplemented,
     PermissionDenied,
-    TooManyRequests,
 )
-from databricks.sdk.mixins.files import FallbackToDownloadUsingFilesApi
+from databricks.sdk.mixins.files import (
+    FallbackToDownloadUsingFilesApi,
+    _Endpoint,
+    _PresignedUrlRequestBuilder,
+    _ResolvedEndpoint,
+    _StorageProxyRequestBuilder,
+)
 from databricks.sdk.mixins.files_utils import CreateDownloadUrlResponse
 from tests.clock import FakeClock
 
@@ -818,6 +824,33 @@ class PresignedUrlDownloadServerState:
         return resp
 
 
+def _storage_proxy_endpoints_response(request: requests.Request) -> requests.Response:
+    """GET /api/2.0/fs/endpoints as a data-plane workspace answers it: the storage proxy, then the workspace."""
+    endpoints = [
+        {
+            "api": "FILES_API",
+            "api_version": "2.0",
+            "scheme": "http",
+            "hostname": "storage-proxy.databricks.com",
+            "multipart_upload_supported": True,
+        },
+        {
+            "api": "FILES_API",
+            "api_version": "2.0",
+            "scheme": "http",
+            "hostname": "localhost",
+            "multipart_upload_supported": False,
+        },
+    ]
+    resp = requests.Response()
+    resp.status_code = 200
+    resp._content = json.dumps({"endpoints": endpoints}).encode()
+    resp.headers["Content-Type"] = "application/json"
+    resp.request = request
+    resp.url = request.url
+    return resp
+
+
 class PresignedUrlDownloadTestCase:
     _FILE_PATH = "/testfile/remote/path"  # A fake path for the remote location of the file to be downloaded
     presigned_url_disabled_response = """
@@ -880,6 +913,12 @@ class PresignedUrlDownloadTestCase:
         "<ServerTime>2025-01-01T17:48:01Z</ServerTime><RequestId>"
         "JY66KDXM4CXBZ7X2</RequestId><HostId>n8Qayqg60rbvut9P7pk0</HostId>"
         "</Error>"
+    )
+
+    expired_url_gcp_response: str = (
+        "<?xml version='1.0' encoding='UTF-8'?><Error><Code>ExpiredToken</Code>"
+        "<Message>The provided token has expired.</Message>"
+        "<Details>Request signature expired at: 2025-01-01T16:54:20+00:00</Details></Error>"
     )
 
     def __init__(
@@ -962,34 +1001,14 @@ class PresignedUrlDownloadTestCase:
         request_url = urlparse(request.url)
         request_query = parse_qs(request_url.query)
 
-        # Storage proxy: workspace ID resolution via SCIM Me.
+        # Storage proxy: the workspace lists it first.
         if (
             self.use_storage_proxy
             and request_url.hostname == "localhost"
-            and request_url.path == "/api/2.0/preview/scim/v2/Me"
+            and request_url.path == "/api/2.0/fs/endpoints"
             and request.method == "GET"
         ):
-            resp = requests.Response()
-            resp.status_code = 200
-            resp._content = b"{}"
-            resp.headers["X-Databricks-Org-Id"] = "12345"
-            resp.request = request
-            resp.url = request.url
-            return resp
-
-        # Storage proxy: probe.
-        elif (
-            self.use_storage_proxy
-            and request_url.hostname == self._expected_hostname
-            and request_url.path == "/api/2.0/fs/files/DatabricksInternal/Probe/fullstack/wis"
-            and request.method == "HEAD"
-        ):
-            resp = requests.Response()
-            resp.status_code = 200
-            resp._content = b""
-            resp.request = request
-            resp.url = request.url
-            return resp
+            return _storage_proxy_endpoints_response(request)
 
         # Storage proxy: direct download.
         elif (
@@ -1073,7 +1092,7 @@ class PresignedUrlDownloadTestCase:
         if self.parallel_upload_part_size is not None:
             config.files_ext_parallel_upload_part_size = self.parallel_upload_part_size
         if self.use_storage_proxy:
-            config.experimental_files_ext_enable_storage_proxy = True
+            config.experimental_files_ext_enable_endpoints_api = True
 
         w = WorkspaceClient(config=config)
         state = PresignedUrlDownloadServerState(self.file_size, self.last_modified)
@@ -1160,6 +1179,7 @@ class PresignedUrlDownloadTestCase:
             download_mode=DownloadMode.FILE,
             use_parallel=True,
             parallelism=2,
+            expected_download_api="presigned_url",
         ),
         # Sad cases
         PresignedUrlDownloadTestCase(
@@ -1181,21 +1201,44 @@ class PresignedUrlDownloadTestCase:
             custom_response_download_from_url=CustomResponse(code=500),
         ),
         PresignedUrlDownloadTestCase(
-            name="Intermittent error fails after retry: Presigned URL expires with 403 when downloading from URL",
+            # Nothing was received before the retries ran out, so the download moves to the next endpoint.
+            name="Presigned URL keeps expiring before any range is received, parallel download moves to Files API",
             file_size=100 * 1024 * 1024,
-            expected_exception_type=ValueError,
             custom_response_download_from_url=CustomResponse(
                 code=403, body=PresignedUrlDownloadTestCase.expired_url_aws_response
             ),
-            expected_download_api="presigned_url",
+            expected_download_api="files_api",
             use_parallel=True,
+            download_mode=DownloadMode.FILE,
+        ),
+        PresignedUrlDownloadTestCase(
+            # Once a range was received the download is committed to presigned URLs, so a later failure is raised.
+            name="Presigned URL range fails after another range was received, the error is raised",
+            file_size=100 * 1024 * 1024,
+            custom_response_download_from_url=CustomResponse(code=500, first_invocation=3),
+            expected_exception_type=InternalError,
+            use_parallel=True,
+            parallelism=2,
+            download_mode=DownloadMode.FILE,
+        ),
+        PresignedUrlDownloadTestCase(
+            name="Presigned URL answers ranges with 200 instead of 206, parallel download falls back to Files API",
+            file_size=100 * 1024 * 1024,
+            custom_response_download_from_url=CustomResponse(code=200),
+            expected_download_api="files_api",
+            use_parallel=True,
+            parallelism=2,
             download_mode=DownloadMode.FILE,
         ),
         # Recoverable errors
         PresignedUrlDownloadTestCase(
-            name="Intermittent error should succeed after retry: Presigned URL download fails with 502 when downloading from URL",
+            # Nothing was received yet and another endpoint is left, so the download moves on instead of retrying. One
+            # range at a time, so that no other range commits the download before the 502.
+            name="Presigned URL download fails with 502 before any bytes, the download moves to Files API",
             file_size=100 * 1024 * 1024,
             custom_response_download_from_url=CustomResponse(code=502, only_invocation=1),
+            parallelism=1,
+            expected_download_api="files_api",
         ),
         PresignedUrlDownloadTestCase(
             name="Intermittent error should succeed after retry: Presigned URL expires with 403 when downloading from URL",
@@ -1206,6 +1249,46 @@ class PresignedUrlDownloadTestCase:
                 last_invocation=3,
                 body=PresignedUrlDownloadTestCase.expired_url_aws_response,
             ),
+            expected_download_api="presigned_url",
+        ),
+        PresignedUrlDownloadTestCase(
+            # One thread, so the three expiries hit the same range: within files_ext_parallel_download_max_retries.
+            name="Presigned URL expires 3 times in a row in a parallel download, the URL is replaced each time",
+            file_size=100 * 1024 * 1024,
+            custom_response_download_from_url=CustomResponse(
+                code=403,
+                first_invocation=2,
+                last_invocation=4,
+                body=PresignedUrlDownloadTestCase.expired_url_aws_response,
+            ),
+            download_mode=DownloadMode.FILE,
+            use_parallel=True,
+            parallelism=1,
+            expected_download_api="presigned_url",
+        ),
+        PresignedUrlDownloadTestCase(
+            name="Presigned URL keeps expiring in a parallel download, files_ext_parallel_download_max_retries is exhausted",
+            file_size=100 * 1024 * 1024,
+            custom_response_download_from_url=CustomResponse(
+                code=403,
+                first_invocation=2,
+                body=PresignedUrlDownloadTestCase.expired_url_aws_response,
+            ),
+            download_mode=DownloadMode.FILE,
+            use_parallel=True,
+            parallelism=1,
+            expected_exception_type=ValueError,
+        ),
+        PresignedUrlDownloadTestCase(
+            name="Intermittent error should succeed after retry: GCP presigned URL expires with 400 when downloading from URL",
+            file_size=100 * 1024 * 1024,
+            custom_response_download_from_url=CustomResponse(
+                code=400,
+                first_invocation=2,
+                last_invocation=3,
+                body=PresignedUrlDownloadTestCase.expired_url_gcp_response,
+            ),
+            expected_download_api="presigned_url",
         ),
         # Test fallback to Files API
         PresignedUrlDownloadTestCase(
@@ -1243,7 +1326,7 @@ class PresignedUrlDownloadTestCase:
         ),
         PresignedUrlDownloadTestCase(
             "Storage proxy: parallel download",
-            file_size=1024 * 1024,
+            file_size=100 * 1024 * 1024,
             use_storage_proxy=True,
             download_mode=DownloadMode.FILE,
             use_parallel=True,
@@ -1255,6 +1338,253 @@ class PresignedUrlDownloadTestCase:
 )
 def test_presigned_url_download(config: Config, test_case: PresignedUrlDownloadTestCase, monkeypatch) -> None:
     test_case.run(config, monkeypatch)
+
+
+_RANGED_CONTENT = os.urandom(3 * 1024)
+
+
+def _parallel_download_from_files_api(
+    config: Config, requests_mock, tmp_path, file_path: str, file_url: str, part_size: int, ranges_answered_with: int
+) -> str:
+    """Runs a parallel download_to whose presigned URL can't be created, so the ranges come from the Files API.
+
+    The Files API answers a range with `ranges_answered_with`, 206 with the range or 200 with the whole file.
+    """
+    if platform.system() == "Windows":
+        pytest.skip("Skipping parallel download tests on Windows")
+    config = config.copy()
+    config.files_ext_parallel_download_min_file_size = 1024
+    config.files_ext_parallel_download_default_part_size = part_size
+
+    def get_file(request, context):
+        context.headers["Last-Modified"] = "Wed, 10 Sep 2025 12:00:00 GMT"
+        if "Range" in request.headers and ranges_answered_with == 206:
+            start, end = Utils.parse_range_header(request.headers["Range"], len(_RANGED_CONTENT))
+            context.status_code = 206
+            return _RANGED_CONTENT[start : end + 1]
+        context.status_code = 200
+        return _RANGED_CONTENT
+
+    requests_mock.post(
+        "http://localhost/api/2.0/fs/create-download-url",
+        status_code=403,
+        json={"error_code": "PERMISSION_DENIED", "message": "Presigned URLs are disabled"},
+    )
+    requests_mock.head(
+        file_url,
+        headers={"Content-Length": str(len(_RANGED_CONTENT)), "Last-Modified": "Wed, 10 Sep 2025 12:00:00 GMT"},
+    )
+    requests_mock.get(file_url, content=get_file)
+    destination = str(tmp_path / "downloaded.bin")
+    WorkspaceClient(config=config).files.download_to(file_path, destination, use_parallel=True, parallelism=2)
+    return destination
+
+
+def test_parallel_download_from_files_api_escapes_the_path(config: Config, requests_mock, tmp_path):
+    file_path = "/Volumes/main/default/volume/report ?#%.bin"
+    file_url = "http://localhost/api/2.0/fs/files/Volumes/main/default/volume/report%20%3F%23%25.bin"
+
+    destination = _parallel_download_from_files_api(
+        config, requests_mock, tmp_path, file_path, file_url, part_size=1024, ranges_answered_with=206
+    )
+
+    with open(destination, "rb") as f:
+        assert f.read() == _RANGED_CONTENT
+    ranged = [r for r in requests_mock.request_history if r.method == "GET" and "Range" in r.headers]
+    assert len(ranged) == 3
+    assert all(r.url == file_url for r in ranged)
+
+
+def test_parallel_download_from_files_api_rejects_a_range_answered_with_the_whole_file(
+    config: Config, requests_mock, tmp_path
+):
+    file_url = "http://localhost/api/2.0/fs/files/Volumes/main/default/volume/file.bin"
+
+    with pytest.raises(ValueError, match="Received 200 from the Files API"):
+        _parallel_download_from_files_api(
+            config,
+            requests_mock,
+            tmp_path,
+            "/Volumes/main/default/volume/file.bin",
+            file_url,
+            part_size=1024,
+            ranges_answered_with=200,
+        )
+
+    assert not (tmp_path / "downloaded.bin").exists()
+
+
+def test_parallel_download_of_a_file_that_fits_one_range_is_sequential(config: Config, requests_mock, tmp_path):
+    # The Files API answers a range that covers the whole file with 200, so such a file must not be fetched as a range.
+    file_url = "http://localhost/api/2.0/fs/files/Volumes/main/default/volume/file.bin"
+
+    destination = _parallel_download_from_files_api(
+        config,
+        requests_mock,
+        tmp_path,
+        "/Volumes/main/default/volume/file.bin",
+        file_url,
+        part_size=len(_RANGED_CONTENT),
+        ranges_answered_with=200,
+    )
+
+    with open(destination, "rb") as f:
+        assert f.read() == _RANGED_CONTENT
+    assert not any("Range" in r.headers for r in requests_mock.request_history)
+
+
+# A file stored gzip-encoded: the stored bytes, Content-Length and Range all count the compressed bytes.
+_GZIP_STORED = gzip.compress(b"compressible file contents " * 1024 + os.urandom(2 * 1024))
+_GZIP_FILE_PATH = "/Volumes/main/default/volume/file.gz"
+_GZIP_FILES_API_URL = "http://localhost/api/2.0/fs/files/Volumes/main/default/volume/file.gz"
+_GZIP_PRESIGNED_URL = "https://cloud-storage.example.com/file.gz"
+_GZIP_LAST_MODIFIED = "Wed, 10 Sep 2025 12:00:00 GMT"
+
+
+class _BreakingBody(io.RawIOBase):
+    """A response body whose connection drops after `limit` bytes."""
+
+    def __init__(self, data: bytes, limit: int):
+        self._data = data
+        self._offset = 0
+        self._limit = limit
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        if self._offset >= self._limit:
+            raise ConnectionResetError("connection reset by peer")
+        n = min(len(buffer), self._limit - self._offset)
+        buffer[:n] = self._data[self._offset : self._offset + n]
+        self._offset += n
+        return n
+
+
+def _serve_gzip_stored_file(requests_mock, route: str, break_first_get_after_opt: Optional[int] = None) -> None:
+    """Serves _GZIP_STORED the way cloud storage and Files API 3.0 do: with its stored Content-Encoding."""
+    gets = []
+
+    def get_file(request, context):
+        gets.append(request)
+        context.headers["Content-Type"] = "application/json"
+        context.headers["Content-Encoding"] = "gzip"
+        context.headers["Last-Modified"] = _GZIP_LAST_MODIFIED
+        start, end = 0, len(_GZIP_STORED) - 1
+        if "Range" in request.headers:
+            start, end_opt = Utils.parse_range_header(request.headers["Range"], len(_GZIP_STORED))
+            end = len(_GZIP_STORED) - 1 if end_opt is None else end_opt
+            context.status_code = 206
+            context.headers["Content-Range"] = f"bytes {start}-{end}/{len(_GZIP_STORED)}"
+        else:
+            context.status_code = 200
+        body = _GZIP_STORED[start : end + 1]
+        context.headers["Content-Length"] = str(len(body))
+        if break_first_get_after_opt is not None and len(gets) == 1:
+            return _BreakingBody(body, break_first_get_after_opt)
+        return io.BytesIO(body)
+
+    requests_mock.head(
+        _GZIP_FILES_API_URL,
+        headers={"Content-Length": str(len(_GZIP_STORED)), "Last-Modified": _GZIP_LAST_MODIFIED},
+    )
+    if route == "presigned":
+        requests_mock.post(
+            "http://localhost/api/2.0/fs/create-download-url", json={"url": _GZIP_PRESIGNED_URL, "headers": []}
+        )
+        requests_mock.get(_GZIP_PRESIGNED_URL, body=get_file)
+    else:
+        requests_mock.post(
+            "http://localhost/api/2.0/fs/create-download-url",
+            status_code=403,
+            json={"error_code": "PERMISSION_DENIED", "message": "Presigned URLs are disabled"},
+        )
+        requests_mock.get(_GZIP_FILES_API_URL, body=get_file)
+
+
+@pytest.fixture
+def gzip_client(config: Config, caplog) -> WorkspaceClient:
+    caplog.set_level(logging.DEBUG, logger="databricks.sdk")
+    config = config.copy()
+    config.experimental_files_ext_enable_endpoints_api = False
+    config.files_ext_parallel_download_min_file_size = 1024
+    config.files_ext_parallel_download_default_part_size = 1024
+    return WorkspaceClient(config=config)
+
+
+def _gzip_file_gets(requests_mock) -> list:
+    return [r for r in requests_mock.request_history if r.method == "GET"]
+
+
+@pytest.mark.parametrize("route", ["presigned", "files_api"])
+def test_download_of_a_gzip_encoded_file_returns_the_stored_bytes(gzip_client: WorkspaceClient, requests_mock, route):
+    _serve_gzip_stored_file(requests_mock, route)
+
+    response = gzip_client.files.download(_GZIP_FILE_PATH)
+
+    assert response.content_length == len(_GZIP_STORED)
+    assert response.contents.read() == _GZIP_STORED
+    gets = _gzip_file_gets(requests_mock)
+    assert [r.url for r in gets] == [_GZIP_PRESIGNED_URL if route == "presigned" else _GZIP_FILES_API_URL]
+    # Without it, cloud storage may decompress the object itself and ignore Range.
+    assert "gzip" in gets[0].headers["Accept-Encoding"]
+
+
+@pytest.mark.parametrize("use_parallel", [False, True])
+@pytest.mark.parametrize("route", ["presigned", "files_api"])
+def test_download_to_of_a_gzip_encoded_file_writes_the_stored_bytes(
+    gzip_client: WorkspaceClient, requests_mock, tmp_path, route, use_parallel
+):
+    if use_parallel and platform.system() == "Windows":
+        pytest.skip("Skipping parallel download tests on Windows")
+    _serve_gzip_stored_file(requests_mock, route)
+    destination = tmp_path / "file.gz"
+
+    gzip_client.files.download_to(_GZIP_FILE_PATH, str(destination), use_parallel=use_parallel, parallelism=2)
+
+    assert destination.read_bytes() == _GZIP_STORED
+    gets = _gzip_file_gets(requests_mock)
+    assert all("gzip" in r.headers["Accept-Encoding"] for r in gets)
+    if use_parallel:
+        assert len(gets) == math.ceil(len(_GZIP_STORED) / 1024)
+        assert all("Range" in r.headers for r in gets)
+
+
+@pytest.mark.parametrize("method", ["download", "download_to"])
+@pytest.mark.parametrize("route", ["presigned", "files_api"])
+def test_download_of_a_gzip_encoded_file_resumes_at_the_stored_offset(
+    gzip_client: WorkspaceClient, requests_mock, tmp_path, route, method
+):
+    broken_at = 1000
+    _serve_gzip_stored_file(requests_mock, route, break_first_get_after_opt=broken_at)
+    files = gzip_client.files
+
+    if method == "download":
+        got = files.download(_GZIP_FILE_PATH).contents.read()
+    else:
+        destination = tmp_path / "file.gz"
+        files.download_to(_GZIP_FILE_PATH, str(destination), use_parallel=False)
+        got = destination.read_bytes()
+
+    assert got == _GZIP_STORED
+    gets = _gzip_file_gets(requests_mock)
+    assert len(gets) == 2
+    assert gets[1].headers["Range"] == f"bytes={broken_at}-"
+    assert gets[1].headers["If-Unmodified-Since"] == _GZIP_LAST_MODIFIED
+
+
+@pytest.mark.parametrize("use_parallel", [False, True])
+def test_download_to_a_directory_fails_before_any_request(config: Config, requests_mock, tmp_path, use_parallel):
+    destination = tmp_path / "downloads"
+    destination.mkdir()
+
+    with pytest.raises(IsADirectoryError):
+        WorkspaceClient(config=config).files.download_to(
+            "/Volumes/main/default/volume/file.bin", str(destination), use_parallel=use_parallel
+        )
+
+    assert requests_mock.request_history == []
+    assert list(destination.iterdir()) == []
 
 
 class FileContent:
@@ -1281,14 +1611,12 @@ class MultipartUploadServerState:
     """This server state is updated on multipart upload (AWS, Azure)"""
 
     upload_part_url_prefix = "https://cloud_provider.com/upload-part/"
-    abort_upload_url_prefix = "https://cloud_provider.com/abort-upload/"
 
     def __init__(self, expected_part_size: Optional[int] = None):
         self.issued_multipart_urls = {}  # part_number -> expiration_time
         self.uploaded_parts = {}  # part_number -> [part file path, etag]
         self.session_token = "token-" + MultipartUploadServerState.randomstr()
         self.file_content = None
-        self.issued_abort_url_expire_time = None
         self.aborted = False
         self.expected_part_size = expected_part_size
         self.global_lock = Lock()
@@ -1298,11 +1626,6 @@ class MultipartUploadServerState:
         # client may have requested a URL for the same part if retrying on network error
         self.issued_multipart_urls[part_number] = expire_time
         return f"{self.upload_part_url_prefix}{path}/{part_number}"
-
-    def create_abort_url(self, path: str, expire_time: datetime) -> str:
-        assert not self.aborted
-        self.issued_abort_url_expire_time = expire_time
-        return f"{self.abort_upload_url_prefix}{path}"
 
     def save_part(self, part_number: int, part_content: bytes, etag: str) -> None:
         assert not self.aborted
@@ -1402,7 +1725,7 @@ class UploadTestCase:
         custom_response_on_single_shot_upload: CustomResponse,
         # exception which is expected to be thrown (so upload is expected to have failed)
         expected_exception_type: Optional[Type[BaseException]],
-        # Whether abort is expected to be called for multipart/resumable upload, set to None if we don't care.
+        # Whether abort is expected to be called for multipart upload, set to None if we don't care.
         expected_multipart_upload_aborted: Optional[bool],
         expected_single_shot_upload: bool,
         use_storage_proxy: bool = False,
@@ -1436,7 +1759,7 @@ class UploadTestCase:
     def customize_config(self, config: Config) -> None:
         pass
 
-    def create_multipart_upload_server_state(self) -> Union[MultipartUploadServerState, "ResumableUploadServerState"]:
+    def create_multipart_upload_server_state(self) -> MultipartUploadServerState:
         raise NotImplementedError
 
     def clear_state(self) -> None:
@@ -1465,7 +1788,7 @@ class UploadTestCase:
             raise ValueError(f"Unknown source type: {source_type}")
 
     def match_request_to_response(
-        self, request: requests.Request, server_state: Union[MultipartUploadServerState, "ResumableUploadServerState"]
+        self, request: requests.Request, server_state: MultipartUploadServerState
     ) -> Optional[requests.Response]:
         raise NotImplementedError
 
@@ -1497,7 +1820,7 @@ class UploadTestCase:
         self.customize_config(config)
 
         if self.use_storage_proxy:
-            config.experimental_files_ext_enable_storage_proxy = True
+            config.experimental_files_ext_enable_endpoints_api = True
 
         multipart_server_state = self.create_multipart_upload_server_state()
         single_shot_server_state = SingleShotUploadServerState()
@@ -1512,37 +1835,13 @@ class UploadTestCase:
                 def custom_matcher(request: requests.Request) -> Optional[requests.Response]:
                     parsed_url = urlparse(request.url)
 
-                    if self.use_storage_proxy:
-                        # Handle workspace ID resolution via SCIM Me.
-                        if (
-                            parsed_url.hostname == "localhost"
-                            and parsed_url.path == "/api/2.0/preview/scim/v2/Me"
-                            and request.method == "GET"
-                        ):
-                            resp = requests.Response()
-                            resp.status_code = 200
-                            resp._content = b"{}"
-                            resp.headers["X-Databricks-Org-Id"] = "12345"
-                            resp.request = request
-                            resp.url = request.url
-                            return resp
-
-                        # Handle storage proxy probe with workspace ID.
-                        if (
-                            parsed_url.hostname == self._expected_hostname
-                            and parsed_url.path == "/api/2.0/fs/files/DatabricksInternal/Probe/fullstack/wis"
-                            and request.method == "HEAD"
-                        ):
-                            probe_query = parse_qs(parsed_url.query)
-                            assert probe_query.get("ew") == [
-                                "12345"
-                            ], f"Expected ew=12345 in probe URL, got: {probe_query}"
-                            resp = requests.Response()
-                            resp.status_code = 200
-                            resp._content = b""
-                            resp.request = request
-                            resp.url = request.url
-                            return resp
+                    if (
+                        self.use_storage_proxy
+                        and parsed_url.hostname == "localhost"
+                        and parsed_url.path == "/api/2.0/fs/endpoints"
+                        and request.method == "GET"
+                    ):
+                        return _storage_proxy_endpoints_response(request)
 
                     # Try to match single-shot upload.
                     if (
@@ -1553,7 +1852,7 @@ class UploadTestCase:
                     ):
 
                         def processor() -> list:
-                            body = request.body.read()
+                            body = request.body.read() if hasattr(request.body, "read") else (request.body or b"")
                             single_shot_server_state.upload(body)
                             return [200, "", {}]
 
@@ -1638,8 +1937,7 @@ class MultipartUploadTestCase(UploadTestCase):
     - requesting upload part URLs (calls to Databricks Files API)
     - uploading data in parts (calls to cloud storage provider or Databricks storage proxy)
     - completing the upload (call to Databricks Files API)
-    - requesting abort upload URL (call to Databricks Files API)
-    - aborting the upload (call to cloud storage provider or Databricks storage proxy)
+    - aborting the upload (call to Databricks Files API or storage proxy)
 
     Test case uses requests-mock library to mock all these requests. Within a test, mocks use
     shared server state that tracks the upload. Mocks generate the "default" (successful) response.
@@ -1728,7 +2026,6 @@ class MultipartUploadTestCase(UploadTestCase):
         custom_response_on_create_multipart_url: CustomResponse = CustomResponse(enabled=False),
         custom_response_on_upload: CustomResponse = CustomResponse(enabled=False),
         custom_response_on_complete: CustomResponse = CustomResponse(enabled=False),
-        custom_response_on_create_abort_url: CustomResponse = CustomResponse(enabled=False),
         custom_response_on_abort: CustomResponse = CustomResponse(enabled=False),
         # exception which is expected to be thrown (so upload is expected to have failed)
         expected_exception_type: Optional[Type[BaseException]] = None,
@@ -1764,7 +2061,6 @@ class MultipartUploadTestCase(UploadTestCase):
         self.custom_response_on_create_multipart_url = copy.deepcopy(custom_response_on_create_multipart_url)
         self.custom_response_on_upload = copy.deepcopy(custom_response_on_upload)
         self.custom_response_on_complete = copy.deepcopy(custom_response_on_complete)
-        self.custom_response_on_create_abort_url = copy.deepcopy(custom_response_on_create_abort_url)
         self.custom_response_on_abort = copy.deepcopy(custom_response_on_abort)
         self.expected_exception_type = expected_exception_type
         self.expected_part_size = expected_part_size
@@ -1782,7 +2078,6 @@ class MultipartUploadTestCase(UploadTestCase):
         self.custom_response_on_create_multipart_url.clear_state()
         self.custom_response_on_upload.clear_state()
         self.custom_response_on_complete.clear_state()
-        self.custom_response_on_create_abort_url.clear_state()
         self.custom_response_on_abort.clear_state()
 
     def match_request_to_response(
@@ -1803,25 +2098,30 @@ class MultipartUploadTestCase(UploadTestCase):
             part_num = int(request_query["part_number"][0])
 
             def processor() -> list:
-                body = request.body.read()
+                body = request.body.read() if hasattr(request.body, "read") else (request.body or b"")
                 etag = "etag-" + MultipartUploadServerState.randomstr()
                 server_state.save_part(part_num, body, etag)
                 return [200, "", {"ETag": etag}]
 
             return self.custom_response_on_upload.generate_response(request, processor)
 
-        # Storage proxy direct abort.
+        # Abort upload, on the host that initiated it.
         elif (
-            self.use_storage_proxy
-            and request_url.hostname == self._expected_hostname
+            request_url.hostname == self._expected_hostname
             and request_url.path == f"/api/2.0/fs/files{self.path}"
             and request_query.get("action") == ["abort-upload"]
-            and request.method == "DELETE"
         ):
+            assert request.method == "POST"
+            assert UploadTestCase.is_auth_header_present(request)
+            assert request_query == {
+                "action": ["abort-upload"],
+                "upload_type": ["multipart"],
+                "session_token": [server_state.session_token],
+            }
 
             def processor() -> list:
                 server_state.abort_upload()
-                return [200, "", {}]
+                return [200, "{}", {}]
 
             return self.custom_response_on_abort.generate_response(request, processor)
 
@@ -1919,41 +2219,6 @@ class MultipartUploadTestCase(UploadTestCase):
 
             return self.custom_response_on_complete.generate_response(request, processor)
 
-        # Create abort URL (presigned URL path only).
-        elif (
-            request_url.hostname == self._expected_hostname
-            and request_url.path == "/api/2.0/fs/create-abort-upload-url"
-            and request.method == "POST"
-        ):
-            # This should never be called when using the storage proxy.
-            assert not self.use_storage_proxy, "create-abort-upload-url should not be called with storage proxy"
-            assert UploadTestCase.is_auth_header_present(request)
-            request_json = request.json()
-            assert request_json["path"] == self.path
-            expire_time = MultipartUploadTestCase.parse_and_validate_expire_time(request_json["expire_time"])
-
-            def processor() -> list:
-                response_json = {
-                    "abort_upload_url": {
-                        "url": server_state.create_abort_url(self.path, expire_time),
-                        "headers": [{"name": "header1", "value": "headervalue1"}],
-                    }
-                }
-                return [200, json.dumps(response_json), {}]
-
-            return self.custom_response_on_create_abort_url.generate_response(request, processor)
-
-        # Abort upload via presigned URL.
-        elif request.url.startswith(MultipartUploadServerState.abort_upload_url_prefix) and request.method == "DELETE":
-            assert not UploadTestCase.is_auth_header_present(request)
-            assert request.url[len(MultipartUploadServerState.abort_upload_url_prefix) :] == self.path
-
-            def processor() -> list:
-                server_state.abort_upload()
-                return [200, "", {}]
-
-            return self.custom_response_on_abort.generate_response(request, processor)
-
         # Direct upload (single-shot upload).
         elif (
             request_url.hostname == "localhost"
@@ -2045,78 +2310,79 @@ class MultipartUploadTestCase(UploadTestCase):
         ),
         # -------------------------- failures on "initiate upload" --------------------------
         MultipartUploadTestCase(
-            "Initiate: 400 response is not retried",
+            "Initiate: 400 response falls back to single-shot",
             content_size=1024 * 1024,
             multipart_upload_min_stream_size=1024 * 1024,  # still multipart upload is used
             custom_response_on_initiate=CustomResponse(code=400, only_invocation=1),
-            expected_exception_type=BadRequest,
             expected_multipart_upload_aborted=False,  # upload didn't start
+            expected_single_shot_upload=True,
         ),
         MultipartUploadTestCase(
-            "Initiate: 403 response is not retried",
+            "Initiate: 403 response falls back to single-shot",
             content_size=1024 * 1024,
             custom_response_on_initiate=CustomResponse(code=403, only_invocation=1),
-            expected_exception_type=PermissionDenied,
             expected_multipart_upload_aborted=False,  # upload didn't start
+            expected_single_shot_upload=True,
         ),
         MultipartUploadTestCase(
-            "Initiate: 500 response is not retried",
+            "Initiate: 500 response falls back to single-shot",
             content_size=1024 * 1024,
             custom_response_on_initiate=CustomResponse(code=500, only_invocation=1),
-            expected_exception_type=InternalError,
             expected_multipart_upload_aborted=False,  # upload didn't start
+            expected_single_shot_upload=True,
         ),
         MultipartUploadTestCase(
-            "Initiate: non-JSON response is not retried",
+            "Initiate: non-JSON response falls back to single-shot",
             content_size=1024 * 1024,
             custom_response_on_initiate=CustomResponse(body="this is not a JSON", only_invocation=1),
-            expected_exception_type=requests.exceptions.JSONDecodeError,
             expected_multipart_upload_aborted=False,  # upload didn't start
+            expected_single_shot_upload=True,
         ),
         MultipartUploadTestCase(
-            "Initiate: meaningless JSON response is not retried",
+            "Initiate: meaningless JSON response falls back to single-shot",
             content_size=1024 * 1024,
             custom_response_on_initiate=CustomResponse(body='{"foo": 123}', only_invocation=1),
-            expected_exception_type=ValueError,
             expected_multipart_upload_aborted=False,  # upload didn't start
+            expected_single_shot_upload=True,
         ),
         MultipartUploadTestCase(
-            "Initiate: no session token in response is not retried",
+            "Initiate: no session token in response falls back to single-shot",
             content_size=1024 * 1024,
             custom_response_on_initiate=CustomResponse(
                 body='{"multipart_upload":{"session_token1": "token123"}}', only_invocation=1
             ),
-            expected_exception_type=ValueError,
             expected_multipart_upload_aborted=False,  # upload didn't start
+            expected_single_shot_upload=True,
         ),
         MultipartUploadTestCase(
-            "Initiate: permanent retryable exception",
+            "Initiate: permanent retryable exception falls back to single-shot",
             content_size=1024 * 1024,
             custom_response_on_initiate=CustomResponse(exception=requests.ConnectionError),
-            expected_exception_type=TimeoutError,  # SDK throws this if retries are taking too long
             expected_multipart_upload_aborted=False,  # upload didn't start
+            expected_single_shot_upload=True,
         ),
         MultipartUploadTestCase(
-            "Initiate: intermittent retryable exception",
+            # Nothing was sent yet and another endpoint is left, so the upload moves on instead of retrying.
+            "Initiate: intermittent retryable exception falls back to single-shot",
             content_size=1024 * 1024,
             custom_response_on_initiate=CustomResponse(
                 exception=requests.ConnectionError,
-                # 3 calls fail, but request is successfully retried
                 first_invocation=1,
                 last_invocation=3,
             ),
             expected_multipart_upload_aborted=False,
+            expected_single_shot_upload=True,
         ),
         MultipartUploadTestCase(
-            "Initiate: intermittent retryable status code",
+            "Initiate: intermittent retryable status code falls back to single-shot",
             content_size=1024 * 1024,
             custom_response_on_initiate=CustomResponse(
                 code=429,
-                # 3 calls fail, then retry succeeds
                 first_invocation=1,
                 last_invocation=3,
             ),
             expected_multipart_upload_aborted=False,
+            expected_single_shot_upload=True,
         ),
         # -------------------------- failures on "create upload URL" --------------------------
         MultipartUploadTestCase(
@@ -2414,13 +2680,22 @@ class MultipartUploadTestCase(UploadTestCase):
             custom_response_on_upload=CustomResponse(code=502, first_invocation=2, last_invocation=3),
             expected_multipart_upload_aborted=False,
         ),
+        # -------------------------- failures on complete --------------------------
+        MultipartUploadTestCase(
+            # The parts landed, so the workspace retries a transient complete-upload failure.
+            "Complete: intermittent retryable status code 503",
+            content_size=100 * 1024 * 1024,  # 10 parts
+            multipart_upload_part_size=10 * 1024 * 1024,
+            custom_response_on_complete=CustomResponse(code=503, only_invocation=1),
+            expected_multipart_upload_aborted=False,
+        ),
         # -------------------------- failures on abort --------------------------
         MultipartUploadTestCase(
-            "Abort URL: intermittent retryable error",
+            "Abort: a failure is not retried",
             content_size=1024 * 1024,
             custom_response_on_create_multipart_url=CustomResponse(code=403, only_invocation=1),
-            custom_response_on_create_abort_url=CustomResponse(code=429, first_invocation=1, last_invocation=3),
-            expected_multipart_upload_aborted=True,  # abort successfully called after abort URL creation is retried
+            custom_response_on_abort=CustomResponse(code=429, only_invocation=1),
+            expected_multipart_upload_aborted=False,
             expected_single_shot_upload=True,
         ),
         MultipartUploadTestCase(
@@ -2472,591 +2747,23 @@ class MultipartUploadTestCase(UploadTestCase):
             expected_multipart_upload_aborted=False,
             expected_single_shot_upload=True,
         ),
+        MultipartUploadTestCase(
+            "Storage proxy: a failed upload is aborted on the proxy",
+            content_size=10 * 1024 * 1024,
+            multipart_upload_part_size=1024 * 1024,
+            custom_response_on_upload=CustomResponse(
+                code=400,
+                # fail once, but not on the first part
+                only_invocation=3,
+            ),
+            use_storage_proxy=True,
+            expected_exception_type=BadRequest,
+            expected_multipart_upload_aborted=True,
+        ),
     ],
     ids=MultipartUploadTestCase.to_string,
 )
 def test_multipart_upload(config: Config, test_case: MultipartUploadTestCase) -> None:
-    test_case.run(config)
-
-
-class ResumableUploadServerState:
-    """This server state is updated on resumable upload (GCP)"""
-
-    resumable_upload_url_prefix = "https://cloud_provider.com/resumable-upload/"
-    abort_upload_url_prefix = "https://cloud_provider.com/abort-upload/"
-
-    def __init__(self, unconfirmed_delta: Union[int, list], expected_part_size: Optional[int]):
-        self.unconfirmed_delta = unconfirmed_delta
-        self.confirmed_last_byte: Optional[int] = None  # inclusive
-        self.uploaded_parts = []
-        self.session_token = "token-" + MultipartUploadServerState.randomstr()
-        self.file_content: Optional[FileContent] = None
-        self.aborted = False
-        self.expected_part_size = expected_part_size
-
-    def save_part(self, start_offset: int, end_offset_incl: int, part_content: bytes, file_size_s: str) -> None:
-        assert not self.aborted
-
-        assert len(part_content) > 0
-        if self.expected_part_size is not None:
-            assert len(part_content) <= self.expected_part_size
-
-        if self.confirmed_last_byte:
-            assert start_offset == self.confirmed_last_byte + 1
-        else:
-            assert start_offset == 0
-
-        assert end_offset_incl == start_offset + len(part_content) - 1
-
-        is_last_part = file_size_s != "*"
-        if is_last_part:
-            assert int(file_size_s) == end_offset_incl + 1
-        else:
-            assert not self.file_content  # last part should not have been uploaded yet
-
-        if isinstance(self.unconfirmed_delta, int):
-            unconfirmed_delta = self.unconfirmed_delta
-        elif len(self.uploaded_parts) < len(self.unconfirmed_delta):
-            unconfirmed_delta = self.unconfirmed_delta[len(self.uploaded_parts)]
-        else:
-            unconfirmed_delta = self.unconfirmed_delta[-1]  # take the last delta
-
-        if unconfirmed_delta >= len(part_content):
-            unconfirmed_delta = 0  # otherwise we never finish
-
-        logger.info(
-            f"Saving part {len(self.uploaded_parts) + 1} of original size {len(part_content)} with unconfirmed delta {unconfirmed_delta}. is_last_part = {is_last_part}"
-        )
-
-        if unconfirmed_delta > 0:
-            part_content = part_content[:-unconfirmed_delta]
-
-        with NamedTemporaryFile(mode="wb", delete=False) as f:
-            part_file = f.name
-            f.write(part_content)
-
-        self.uploaded_parts.append(part_file)
-
-        if is_last_part and unconfirmed_delta == 0:
-            size = 0
-            sha256 = hashlib.sha256()
-            for part_path in self.uploaded_parts:
-                size += os.path.getsize(part_path)
-                with open(part_path, "rb") as f:
-                    part_content = f.read()
-                    sha256.update(part_content)
-
-            assert size == end_offset_incl + 1
-            self.file_content = FileContent(size, sha256.hexdigest())
-
-        self.confirmed_last_byte = end_offset_incl - unconfirmed_delta
-
-    def create_abort_url(self, path: str, expire_time: datetime) -> str:
-        assert not self.aborted
-        self.issued_abort_url_expire_time = expire_time
-        return f"{self.abort_upload_url_prefix}{path}"
-
-    def cleanup(self) -> None:
-        for file in self.uploaded_parts:
-            os.remove(file)
-
-    def get_file_content(self) -> Optional[FileContent]:
-        if self.aborted:
-            assert not self.file_content
-
-        # content may be None even for a non-aborted upload,
-        # in case single-shot upload was used due to small stream size.
-        return self.file_content
-
-    def abort_upload(self) -> None:
-        self.aborted = True
-
-
-class ResumableUploadTestCase(UploadTestCase):
-    """Test case for resumable upload of a file. Resumable uploads are used on GCP.
-
-    Resumable upload involves multiple HTTP requests:
-    - initiating upload (call to Databricks Files API)
-    - requesting resumable upload URL (call to Databricks Files API)
-    - uploading data in parts (calls to cloud storage provider or Databricks storage proxy)
-    - aborting the upload (call to cloud storage provider or Databricks storage proxy)
-
-    Test case uses requests-mock library to mock all these requests. Within a test, mocks use
-    shared server state that tracks the upload. Mocks generate the "default" (successful) response.
-
-    Response of each call can be modified by parameterising a respective `CustomResponse` object.
-    """
-
-    def __init__(
-        self,
-        name: str,
-        stream_size: int,
-        cloud: Cloud = None,
-        overwrite: bool = True,
-        source_type: Optional[List[UploadSourceType]] = None,
-        use_parallel: Optional[List[bool]] = None,
-        parallelism: Optional[int] = None,
-        multipart_upload_min_stream_size: int = 0,  # disable single-shot uploads by default
-        multipart_upload_part_size: Optional[int] = None,
-        sdk_retry_timeout_seconds: Optional[int] = None,
-        multipart_upload_max_retries: Optional[int] = None,
-        # In resumable upload, when replying to part upload request, server returns
-        # (confirms) last accepted byte offset for the client to resume upload after.
-        #
-        # `unconfirmed_delta` defines offset from the end of the part that remains
-        # "unconfirmed", i.e. the last accepted offset would be (range_end - unconfirmed_delta).
-        # Can be int (same for all parts) or list (individual for each part).
-        unconfirmed_delta: Union[int, list] = 0,
-        custom_response_on_single_shot_upload: CustomResponse = CustomResponse(enabled=False),
-        custom_response_on_create_resumable_url: CustomResponse = CustomResponse(enabled=False),
-        custom_response_on_upload: CustomResponse = CustomResponse(enabled=False),
-        custom_response_on_status_check: CustomResponse = CustomResponse(enabled=False),
-        custom_response_on_abort: CustomResponse = CustomResponse(enabled=False),
-        # exception which is expected to be thrown (so upload is expected to have failed)
-        expected_exception_type: Optional[Type[BaseException]] = None,
-        # if abort is expected to be called
-        expected_multipart_upload_aborted: bool = False,
-        expected_single_shot_upload: bool = False,
-        expected_part_size: Optional[int] = None,
-        use_storage_proxy: bool = False,
-    ):
-        super().__init__(
-            name,
-            stream_size,
-            cloud,
-            overwrite,
-            source_type
-            or [UploadSourceType.FILE, UploadSourceType.SEEKABLE_STREAM, UploadSourceType.NONSEEKABLE_STREAM],
-            use_parallel
-            or [True, False],  # Resumable Upload doesn't support parallel uploading of parts, but fallback should work
-            parallelism,
-            multipart_upload_min_stream_size,
-            multipart_upload_part_size,
-            sdk_retry_timeout_seconds,
-            multipart_upload_max_retries,
-            custom_response_on_single_shot_upload,
-            expected_exception_type,
-            expected_multipart_upload_aborted,
-            expected_single_shot_upload,
-            use_storage_proxy,
-        )
-
-        self.unconfirmed_delta = unconfirmed_delta
-        self.custom_response_on_create_resumable_url = copy.deepcopy(custom_response_on_create_resumable_url)
-        self.custom_response_on_upload = copy.deepcopy(custom_response_on_upload)
-        self.custom_response_on_status_check = copy.deepcopy(custom_response_on_status_check)
-        self.custom_response_on_abort = copy.deepcopy(custom_response_on_abort)
-        self.expected_exception_type = expected_exception_type
-        self.expected_part_size = expected_part_size
-
-    def create_multipart_upload_server_state(self) -> ResumableUploadServerState:
-        return ResumableUploadServerState(self.unconfirmed_delta, self.expected_part_size)
-
-    def clear_state(self) -> None:
-        super().clear_state()
-        self.custom_response_on_create_resumable_url.clear_state()
-        self.custom_response_on_upload.clear_state()
-        self.custom_response_on_status_check.clear_state()
-        self.custom_response_on_abort.clear_state()
-
-    def match_request_to_response(
-        self, request: requests.Request, server_state: ResumableUploadServerState
-    ) -> Optional[requests.Response]:
-        request_url = urlparse(request.url)
-        request_query = parse_qs(request_url.query)
-
-        # Storage proxy direct resumable upload.
-        if (
-            self.use_storage_proxy
-            and request_url.hostname == self._expected_hostname
-            and request_query.get("upload_type") == ["resumable"]
-            and request.method == "PUT"
-        ):
-            assert UploadTestCase.is_auth_header_present(request)
-
-            content_range_header = request.headers["Content-range"]
-            is_status_check_request = re.match("bytes \\*/\\*", content_range_header)
-            if is_status_check_request:
-                response_customizer = self.custom_response_on_status_check
-            else:
-                response_customizer = self.custom_response_on_upload
-
-            def processor() -> list:
-                if not is_status_check_request:
-                    body = request.body.read()
-                    match = re.match("bytes (\\d+)-(\\d+)/(.+)", content_range_header)
-                    [range_start_s, range_end_s, file_size_s] = match.groups()
-                    server_state.save_part(int(range_start_s), int(range_end_s), body, file_size_s)
-
-                if server_state.file_content:
-                    return [200, "", {}]
-                else:
-                    if server_state.confirmed_last_byte:
-                        headers = {"Range": f"bytes=0-{server_state.confirmed_last_byte}"}
-                    else:
-                        headers = {}
-                    return [308, "", headers]
-
-            return response_customizer.generate_response(request, processor)
-
-        # Initial request.
-        elif (
-            request_url.hostname == self._expected_hostname
-            and request_url.path == f"/api/2.0/fs/files{self.path}"
-            and request_query.get("action") == ["initiate-upload"]
-            and request.method == "POST"
-        ):
-            assert UploadTestCase.is_auth_header_present(request)
-            assert request.text is None
-
-            def processor() -> list:
-                response_json = {"resumable_upload": {"session_token": server_state.session_token}}
-                return [200, json.dumps(response_json), {}]
-
-            # Different initiate error responses have been verified by test_multipart_upload(),
-            # so we're always generating a "success" response.
-            return CustomResponse(enabled=False).generate_response(request, processor)
-
-        # Create resumable upload URL (presigned URL path only).
-        elif (
-            request_url.hostname == self._expected_hostname
-            and request_url.path == "/api/2.0/fs/create-resumable-upload-url"
-            and request.method == "POST"
-        ):
-            # This should never be called when using the storage proxy.
-            assert not self.use_storage_proxy, "create-resumable-upload-url should not be called with storage proxy"
-            assert UploadTestCase.is_auth_header_present(request)
-
-            request_json = request.json()
-            assert request_json.keys() == {"path", "session_token"}
-            assert request_json["path"] == self.path
-            assert request_json["session_token"] == server_state.session_token
-
-            def processor() -> list:
-                resumable_upload_url = f"{ResumableUploadServerState.resumable_upload_url_prefix}{self.path}"
-
-                response_json = {
-                    "resumable_upload_url": {
-                        "url": resumable_upload_url,
-                        "headers": [self.cloud_provider_header],
-                    }
-                }
-                return [200, json.dumps(response_json), {}]
-
-            return self.custom_response_on_create_resumable_url.generate_response(request, processor)
-
-        # Resumable upload, uploading part via presigned URL.
-        elif request.url.startswith(ResumableUploadServerState.resumable_upload_url_prefix) and request.method == "PUT":
-            assert not UploadTestCase.is_auth_header_present(request)
-            url_path = request.url[len(ResumableUploadServerState.resumable_upload_url_prefix) :]
-            assert url_path == self.path
-
-            content_range_header = request.headers["Content-range"]
-            is_status_check_request = re.match("bytes \\*/\\*", content_range_header)
-            if not is_status_check_request:
-                h = self.cloud_provider_header
-                assert request.headers.get(h["name"]) == h["value"]
-            if is_status_check_request:
-                assert not request.body
-                response_customizer = self.custom_response_on_status_check
-            else:
-                response_customizer = self.custom_response_on_upload
-
-            def processor() -> list:
-                if not is_status_check_request:
-                    body = request.body.read()
-
-                    match = re.match("bytes (\\d+)-(\\d+)/(.+)", content_range_header)
-                    [range_start_s, range_end_s, file_size_s] = match.groups()
-
-                    server_state.save_part(int(range_start_s), int(range_end_s), body, file_size_s)
-
-                if server_state.file_content:
-                    # Upload complete.
-                    return [200, "", {}]
-                else:
-                    # More data expected.
-                    if server_state.confirmed_last_byte:
-                        headers = {"Range": f"bytes=0-{server_state.confirmed_last_byte}"}
-                    else:
-                        headers = {}
-                    return [308, "", headers]
-
-            return response_customizer.generate_response(request, processor)
-
-        # Abort upload via presigned URL.
-        elif (
-            request.url.startswith(ResumableUploadServerState.resumable_upload_url_prefix)
-            and request.method == "DELETE"
-        ):
-            assert not UploadTestCase.is_auth_header_present(request)
-            h = self.cloud_provider_header
-            assert request.headers.get(h["name"]) == h["value"]
-            url_path = request.url[len(ResumableUploadServerState.resumable_upload_url_prefix) :]
-            assert url_path == self.path
-
-            def processor() -> list:
-                server_state.abort_upload()
-                return [200, "", {}]
-
-            return self.custom_response_on_abort.generate_response(request, processor)
-
-        return None
-
-    def __str__(self) -> str:
-        return self.name
-
-    @staticmethod
-    def to_string(test_case: "ResumableUploadTestCase") -> str:
-        return str(test_case)
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        # ------------------ failures on creating resumable upload URL ------------------
-        ResumableUploadTestCase(
-            "Create resumable URL: 400 response is not retried and should fallback",
-            stream_size=1024 * 1024,
-            custom_response_on_create_resumable_url=CustomResponse(
-                code=400,
-                # 1 failure is enough
-                only_invocation=1,
-            ),
-            expected_multipart_upload_aborted=False,  # upload didn't start
-            expected_single_shot_upload=True,
-        ),
-        ResumableUploadTestCase(
-            "Create resumable URL: 403 response is not retried and should fallback",
-            stream_size=1024 * 1024,
-            custom_response_on_create_resumable_url=CustomResponse(code=403, only_invocation=1),
-            expected_multipart_upload_aborted=False,  # upload didn't start
-            expected_single_shot_upload=True,
-        ),
-        ResumableUploadTestCase(
-            "Create resumable URL: fallback to single-shot upload when presigned URLs are disabled",
-            stream_size=1024 * 1024,
-            custom_response_on_create_resumable_url=CustomResponse(
-                code=403, body=MultipartUploadTestCase.presigned_url_disabled_response, only_invocation=1
-            ),
-            expected_multipart_upload_aborted=False,  # upload didn't start
-            expected_single_shot_upload=True,
-        ),
-        ResumableUploadTestCase(
-            "Create resumable URL: fallback to single-shot upload when presigned URLs are not issued because of the NetworkZone is not populated to Filesystem service",
-            stream_size=1024 * 1024,
-            custom_response_on_create_resumable_url=CustomResponse(
-                code=500,
-                body=MultipartUploadTestCase.model_serving_presigned_url_internal_error_response,
-                only_invocation=1,
-            ),
-            expected_multipart_upload_aborted=False,  # upload didn't start
-            expected_single_shot_upload=True,
-        ),
-        ResumableUploadTestCase(
-            "Create resumable URL: 500 response is not retried and should fallback",
-            stream_size=1024 * 1024,
-            custom_response_on_create_resumable_url=CustomResponse(code=500, only_invocation=1),
-            expected_multipart_upload_aborted=False,  # upload didn't start
-            expected_single_shot_upload=True,
-        ),
-        ResumableUploadTestCase(
-            "Create resumable URL: non-JSON response is not retried",
-            stream_size=1024 * 1024,
-            custom_response_on_create_resumable_url=CustomResponse(body="Foo bar", only_invocation=1),
-            expected_multipart_upload_aborted=False,  # upload didn't start
-            expected_single_shot_upload=True,
-        ),
-        ResumableUploadTestCase(
-            "Create resumable URL: meaningless JSON response falls back to single-shot",
-            stream_size=1024 * 1024,
-            custom_response_on_create_resumable_url=CustomResponse(
-                body='{"upload_part_urls":[{"url":""}]}', only_invocation=1
-            ),
-            expected_multipart_upload_aborted=False,  # upload didn't start
-            expected_single_shot_upload=True,
-        ),
-        ResumableUploadTestCase(
-            "Create resumable URL: node exists but URL is empty falls back to single-shot",
-            stream_size=1024 * 1024,
-            custom_response_on_create_resumable_url=CustomResponse(
-                body='{"resumable_upload_url":{"headers":[]}}', only_invocation=1
-            ),
-            expected_multipart_upload_aborted=False,  # upload didn't start
-            expected_single_shot_upload=True,
-        ),
-        ResumableUploadTestCase(
-            "Create resumable URL: permanent retryable status code",
-            stream_size=1024 * 1024,
-            custom_response_on_create_resumable_url=CustomResponse(code=429),
-            expected_multipart_upload_aborted=False,  # upload didn't start
-            expected_single_shot_upload=True,
-        ),
-        ResumableUploadTestCase(
-            "Create resumable URL: intermittent retryable exception is retried",
-            stream_size=1024 * 1024,
-            custom_response_on_create_resumable_url=CustomResponse(
-                exception=requests.Timeout,
-                # 3 failures total
-                first_invocation=1,
-                last_invocation=3,
-            ),
-            expected_multipart_upload_aborted=False,  # upload succeeds
-        ),
-        # ------------------ failures during upload ------------------
-        ResumableUploadTestCase(
-            "Upload: retryable exception after file is uploaded",
-            stream_size=1024 * 1024,
-            custom_response_on_upload=CustomResponse(
-                exception=requests.ConnectionError,
-                # this makes server state change before exception is thrown
-                exception_happened_before_processing=False,
-            ),
-            # Despite the returned error, file has been uploaded. We'll discover that
-            # on the next status check and consider upload completed.
-            expected_multipart_upload_aborted=False,
-        ),
-        ResumableUploadTestCase(
-            "Upload: retryable exception before file is uploaded, not enough retries",
-            stream_size=1024 * 1024,
-            multipart_upload_max_retries=3,
-            custom_response_on_upload=CustomResponse(
-                exception=requests.ConnectionError,
-                # prevent server from saving this part
-                exception_happened_before_processing=True,
-                # fail 4 times, exceeding max_retries
-                first_invocation=1,
-                last_invocation=4,
-            ),
-            # File was never uploaded and we gave up retrying
-            expected_exception_type=requests.ConnectionError,
-            expected_multipart_upload_aborted=True,
-        ),
-        ResumableUploadTestCase(
-            "Upload: retryable exception before file is uploaded, enough retries",
-            stream_size=1024 * 1024,
-            multipart_upload_max_retries=4,
-            custom_response_on_upload=CustomResponse(
-                exception=requests.ConnectionError,
-                # prevent server from saving this part
-                exception_happened_before_processing=True,
-                # fail 4 times, not exceeding max_retries
-                first_invocation=1,
-                last_invocation=4,
-            ),
-            # File was uploaded after retries
-            expected_multipart_upload_aborted=False,
-        ),
-        ResumableUploadTestCase(
-            "Upload: intermittent 429 response: retried",
-            stream_size=100 * 1024 * 1024,
-            multipart_upload_part_size=7 * 1024 * 1024,
-            multipart_upload_max_retries=3,
-            custom_response_on_upload=CustomResponse(
-                code=429,
-                # 3 failures not exceeding max_retries
-                first_invocation=2,
-                last_invocation=4,
-            ),
-            expected_multipart_upload_aborted=False,  # upload succeeded
-        ),
-        ResumableUploadTestCase(
-            "Upload: intermittent 429 response: retry exhausted",
-            stream_size=100 * 1024 * 1024,
-            multipart_upload_part_size=1 * 1024 * 1024,
-            multipart_upload_max_retries=3,
-            custom_response_on_upload=CustomResponse(
-                code=429,
-                # 4 failures exceeding max_retries
-                first_invocation=2,
-                last_invocation=5,
-            ),
-            expected_exception_type=TooManyRequests,
-            expected_multipart_upload_aborted=True,
-        ),
-        # -------------- abort failures --------------
-        ResumableUploadTestCase(
-            "Abort: client error",
-            stream_size=1024 * 1024,
-            # prevent part from being uploaded
-            custom_response_on_upload=CustomResponse(code=403),
-            # internal server error does not prevent server state change
-            custom_response_on_abort=CustomResponse(code=501),
-            expected_exception_type=PermissionDenied,
-            # abort returned error but was actually processed
-            expected_multipart_upload_aborted=True,
-        ),
-        # -------------- file already exists --------------
-        ResumableUploadTestCase(
-            "File already exists",
-            stream_size=1024 * 1024,
-            overwrite=False,
-            custom_response_on_upload=CustomResponse(code=412, only_invocation=1),
-            expected_exception_type=AlreadyExists,
-            expected_multipart_upload_aborted=True,
-        ),
-        # -------------- success cases --------------
-        ResumableUploadTestCase(
-            "Multiple parts, zero unconfirmed delta",
-            stream_size=100 * 1024 * 1024,
-            multipart_upload_part_size=7 * 1024 * 1024 + 566,
-            # server accepts all the parts in full
-            unconfirmed_delta=0,
-            expected_multipart_upload_aborted=False,
-            expected_part_size=7 * 1024 * 1024 + 566,  # chunk size is used
-        ),
-        ResumableUploadTestCase(
-            "Multiple small parts, zero unconfirmed delta",
-            stream_size=100 * 1024 * 1024,
-            multipart_upload_part_size=100 * 1024,
-            # server accepts all the parts in full
-            unconfirmed_delta=0,
-            expected_multipart_upload_aborted=False,
-            expected_part_size=100 * 1024,  # chunk size is used
-        ),
-        ResumableUploadTestCase(
-            "Multiple parts, non-zero unconfirmed delta",
-            stream_size=100 * 1024 * 1024,
-            multipart_upload_part_size=7 * 1024 * 1024 + 566,
-            # for every part, server accepts all except last 239 bytes
-            unconfirmed_delta=239,
-            expected_multipart_upload_aborted=False,
-            expected_part_size=7 * 1024 * 1024 + 566,  # chunk size is used
-        ),
-        ResumableUploadTestCase(
-            "Multiple parts, variable unconfirmed delta",
-            stream_size=100 * 1024 * 1024,
-            multipart_upload_part_size=7 * 1024 * 1024 + 566,
-            # for the first part, server accepts all except last 15Kib
-            # for the second part, server accepts it all
-            # for the 3rd part, server accepts all except last 25000 bytes
-            # for the 4th part, server accepts all except last 7 Mb
-            # for the 5th part onwards server accepts all except last 5 bytes
-            unconfirmed_delta=[15 * 1024, 0, 25000, 7 * 1024 * 1024, 5],
-            expected_multipart_upload_aborted=False,
-            expected_part_size=7 * 1024 * 1024 + 566,  # chunk size is used
-        ),
-        ResumableUploadTestCase(
-            "Small stream, single-shot upload used",
-            stream_size=1024 * 1024,
-            multipart_upload_min_stream_size=1024 * 1024 + 1,
-            expected_multipart_upload_aborted=False,
-            expected_single_shot_upload=True,
-        ),
-        # -------------- storage proxy tests --------------
-        ResumableUploadTestCase(
-            "Storage proxy: successful resumable upload",
-            stream_size=100 * 1024 * 1024,
-            multipart_upload_part_size=7 * 1024 * 1024 + 566,
-            unconfirmed_delta=0,
-            use_storage_proxy=True,
-            expected_multipart_upload_aborted=False,
-            expected_part_size=7 * 1024 * 1024 + 566,
-        ),
-    ],
-    ids=ResumableUploadTestCase.to_string,
-)
-def test_resumable_upload(config: Config, test_case: ResumableUploadTestCase) -> None:
     test_case.run(config)
 
 
@@ -3124,3 +2831,540 @@ def fast_random_bytes(n: int, chunk_size: int = 1024) -> bytes:
     chunk = os.urandom(chunk_size)
     # Repeat it until we reach n bytes.
     return (chunk * (n // chunk_size + 1))[:n]
+
+
+_ENDPOINTS_URL = "http://localhost/api/2.0/fs/endpoints"
+
+# The built-in order used whenever the endpoints API is disabled or unusable: Presigned URL, then
+# Files API 2.0 single-shot on the workspace host.
+_DEFAULT_ENDPOINTS = [
+    _Endpoint(_ResolvedEndpoint.IO_OFFLOAD, "http://localhost", multipart_upload_supported=True),
+    _Endpoint(_ResolvedEndpoint.FILES_API_V2, "http://localhost", multipart_upload_supported=False),
+]
+
+
+def _endpoints_client(config: Config, enabled: bool = True) -> WorkspaceClient:
+    config = config.copy()
+    config.experimental_files_ext_enable_endpoints_api = enabled
+    return WorkspaceClient(config=config)
+
+
+def _endpoints_calls(requests_mock) -> int:
+    return sum(1 for r in requests_mock.request_history if r.url == _ENDPOINTS_URL)
+
+
+def test_resolve_endpoints_disabled_uses_default_without_calling_server(config: Config, requests_mock):
+    requests_mock.get(_ENDPOINTS_URL, json={"endpoints": []})
+    w = _endpoints_client(config, enabled=False)
+
+    assert w.files._resolve_endpoints() == _DEFAULT_ENDPOINTS
+    assert _endpoints_calls(requests_mock) == 0
+
+
+@dataclass
+class ResolveEndpointsTestCase:
+    name: str
+    response: Dict[str, Any]
+    expected: List[_Endpoint]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+_IO_OFFLOAD_WS = {
+    "api": "IO_OFFLOAD",
+    "scheme": "https",
+    "hostname": "ws.example.com",
+    "multipart_upload_supported": True,
+}
+_FILES_V2_GIG = {
+    "api": "FILES_API",
+    "api_version": "2.0",
+    "scheme": "https",
+    "hostname": "ws.example.com",
+    "multipart_upload_supported": False,
+}
+_FILES_V2_DP = {
+    "api": "FILES_API",
+    "api_version": "2.0",
+    "scheme": "http",
+    "hostname": "storage-proxy.example.com",
+    "multipart_upload_supported": True,
+}
+_FILES_V3_RIG = {
+    "api": "FILES_API",
+    "api_version": "3.0",
+    "scheme": "https",
+    "hostname": "123.storage.us-west-2.example.com",
+    "multipart_upload_supported": True,
+}
+
+_PARSED_IO_OFFLOAD_WS = _Endpoint(
+    _ResolvedEndpoint.IO_OFFLOAD, "https://ws.example.com", multipart_upload_supported=True
+)
+_PARSED_FILES_V2_GIG = _Endpoint(
+    _ResolvedEndpoint.FILES_API_V2, "https://ws.example.com", multipart_upload_supported=False
+)
+_PARSED_FILES_V2_DP = _Endpoint(
+    _ResolvedEndpoint.FILES_API_V2, "http://storage-proxy.example.com", multipart_upload_supported=True
+)
+_PARSED_FILES_V3_RIG = _Endpoint(
+    _ResolvedEndpoint.FILES_API_V3, "https://123.storage.us-west-2.example.com", multipart_upload_supported=True
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ResolveEndpointsTestCase(
+            name="DP order is preserved",
+            response={"endpoints": [_FILES_V2_DP, _IO_OFFLOAD_WS, _FILES_V2_GIG]},
+            expected=[_PARSED_FILES_V2_DP, _PARSED_IO_OFFLOAD_WS, _PARSED_FILES_V2_GIG],
+        ),
+        ResolveEndpointsTestCase(
+            name="Files API 3.0 is recognized",
+            response={"endpoints": [_IO_OFFLOAD_WS, _FILES_V3_RIG, _FILES_V2_GIG]},
+            expected=[_PARSED_IO_OFFLOAD_WS, _PARSED_FILES_V3_RIG, _PARSED_FILES_V2_GIG],
+        ),
+        ResolveEndpointsTestCase(
+            name="IO_OFFLOAD over plain HTTP to another host is accepted",
+            response={"endpoints": [{**_IO_OFFLOAD_WS, "scheme": "http"}, _FILES_V2_GIG]},
+            expected=[_Endpoint(_ResolvedEndpoint.IO_OFFLOAD, "http://ws.example.com", True), _PARSED_FILES_V2_GIG],
+        ),
+        ResolveEndpointsTestCase(
+            name="Files API 3.0 over plain HTTP to another host is accepted",
+            response={"endpoints": [{**_FILES_V3_RIG, "scheme": "http"}, _FILES_V2_GIG]},
+            expected=[
+                _Endpoint(_ResolvedEndpoint.FILES_API_V3, "http://123.storage.us-west-2.example.com", True),
+                _PARSED_FILES_V2_GIG,
+            ],
+        ),
+        ResolveEndpointsTestCase(
+            # The test workspace is configured as http://localhost.
+            name="Files API 3.0 over plain HTTP to a plain HTTP workspace is accepted",
+            response={"endpoints": [{**_FILES_V3_RIG, "scheme": "http", "hostname": "localhost"}]},
+            expected=[_Endpoint(_ResolvedEndpoint.FILES_API_V3, "http://localhost", True)],
+        ),
+        ResolveEndpointsTestCase(
+            name="unknown and unspecified api values are skipped",
+            response={
+                "endpoints": [
+                    {**_IO_OFFLOAD_WS, "api": "SOMETHING_NEW"},
+                    {**_IO_OFFLOAD_WS, "api": "API_UNSPECIFIED"},
+                    {k: v for k, v in _IO_OFFLOAD_WS.items() if k != "api"},
+                    _FILES_V2_GIG,
+                ]
+            },
+            expected=[_PARSED_FILES_V2_GIG],
+        ),
+        ResolveEndpointsTestCase(
+            name="Files API without a known version is skipped",
+            response={
+                "endpoints": [
+                    {k: v for k, v in _FILES_V2_DP.items() if k != "api_version"},
+                    {**_FILES_V2_DP, "api_version": "2.1"},
+                    _FILES_V2_GIG,
+                ]
+            },
+            expected=[_PARSED_FILES_V2_GIG],
+        ),
+        ResolveEndpointsTestCase(
+            # The SDK only speaks the unversioned offload protocol; a versioned one is newer than this client.
+            name="versioned IO_OFFLOAD is skipped",
+            response={"endpoints": [{**_IO_OFFLOAD_WS, "api_version": "3.0"}, _FILES_V2_GIG]},
+            expected=[_PARSED_FILES_V2_GIG],
+        ),
+        ResolveEndpointsTestCase(
+            name="entries without a usable scheme or hostname are skipped",
+            response={
+                "endpoints": [
+                    {**_FILES_V2_DP, "scheme": "ftp"},
+                    {k: v for k, v in _FILES_V2_DP.items() if k != "scheme"},
+                    {**_FILES_V2_DP, "hostname": ""},
+                    {k: v for k, v in _FILES_V2_DP.items() if k != "hostname"},
+                    _FILES_V2_GIG,
+                ]
+            },
+            expected=[_PARSED_FILES_V2_GIG],
+        ),
+        ResolveEndpointsTestCase(
+            # Mirrors the proto getter: an unset optional bool reads as false.
+            name="missing multipart_upload_supported reads as false",
+            response={"endpoints": [{k: v for k, v in _FILES_V2_DP.items() if k != "multipart_upload_supported"}]},
+            expected=[_Endpoint(_ResolvedEndpoint.FILES_API_V2, "http://storage-proxy.example.com", False)],
+        ),
+        ResolveEndpointsTestCase(
+            name="unknown fields are ignored",
+            response={"endpoints": [{**_FILES_V2_GIG, "future_field": 1}], "next_page_token": "x"},
+            expected=[_PARSED_FILES_V2_GIG],
+        ),
+        ResolveEndpointsTestCase(
+            name="empty list falls back to the default",
+            response={"endpoints": []},
+            expected=_DEFAULT_ENDPOINTS,
+        ),
+        ResolveEndpointsTestCase(
+            name="missing endpoints field falls back to the default",
+            response={},
+            expected=_DEFAULT_ENDPOINTS,
+        ),
+        ResolveEndpointsTestCase(
+            name="only unrecognized entries falls back to the default",
+            response={
+                "endpoints": [{**_FILES_V2_GIG, "api_version": "9.9"}, {**_IO_OFFLOAD_WS, "api": "SOMETHING_NEW"}]
+            },
+            expected=_DEFAULT_ENDPOINTS,
+        ),
+        ResolveEndpointsTestCase(
+            name="malformed endpoints field falls back to the default",
+            response={"endpoints": "not-a-list"},
+            expected=_DEFAULT_ENDPOINTS,
+        ),
+        ResolveEndpointsTestCase(
+            name="malformed entry is skipped",
+            response={"endpoints": ["not-an-object", _FILES_V2_GIG]},
+            expected=[_PARSED_FILES_V2_GIG],
+        ),
+    ],
+    ids=str,
+)
+def test_resolve_endpoints_parses_server_response(config: Config, requests_mock, test_case: ResolveEndpointsTestCase):
+    requests_mock.get(_ENDPOINTS_URL, json=test_case.response)
+    w = _endpoints_client(config)
+
+    assert w.files._resolve_endpoints() == test_case.expected
+    assert _endpoints_calls(requests_mock) == 1
+
+
+@pytest.mark.parametrize(
+    "mock_kwargs",
+    [
+        pytest.param({"status_code": 404, "json": {"error_code": "NOT_FOUND", "message": "no"}}, id="404"),
+        pytest.param({"status_code": 403, "json": {"error_code": "PERMISSION_DENIED", "message": "no"}}, id="403"),
+        pytest.param({"status_code": 500, "json": {"error_code": "INTERNAL_ERROR", "message": "no"}}, id="500"),
+        # A single attempt, no retries: a 503 falls back immediately rather than stalling a transfer.
+        pytest.param(
+            {"status_code": 503, "json": {"error_code": "TEMPORARILY_UNAVAILABLE", "message": "no"}}, id="503"
+        ),
+        pytest.param({"exc": requests.exceptions.ConnectionError}, id="connection-error"),
+        pytest.param({"status_code": 200, "text": "not json"}, id="non-json-body"),
+    ],
+)
+def test_resolve_endpoints_failure_falls_back_to_default(config: Config, requests_mock, mock_kwargs):
+    requests_mock.get(_ENDPOINTS_URL, **mock_kwargs)
+    w = _endpoints_client(config)
+
+    assert w.files._resolve_endpoints() == _DEFAULT_ENDPOINTS
+
+
+@pytest.mark.parametrize(
+    "mock_kwargs",
+    [
+        pytest.param({"status_code": 500, "json": {"error_code": "INTERNAL_ERROR", "message": "no"}}, id="500"),
+        pytest.param({"status_code": 200, "text": "not json"}, id="non-json-body"),
+        pytest.param({"status_code": 200, "json": {"endpoints": "not-a-list"}}, id="unexpected-body"),
+        pytest.param({"status_code": 200, "text": "[" * 100_000}, id="deeply-nested-body"),
+    ],
+)
+def test_resolve_endpoints_failure_logs_request_id(config: Config, requests_mock, caplog, mock_kwargs):
+    requests_mock.get(_ENDPOINTS_URL, headers={"X-Request-Id": "req-123"}, **mock_kwargs)
+    w = _endpoints_client(config)
+
+    with caplog.at_level(logging.WARNING, logger="databricks.sdk.mixins.files"):
+        assert w.files._resolve_endpoints() == _DEFAULT_ENDPOINTS
+
+    assert any(rec.levelname == "WARNING" and "req-123" in rec.message for rec in caplog.records)
+
+
+def test_resolve_endpoints_not_served_logs_info(config: Config, requests_mock, caplog):
+    requests_mock.get(
+        _ENDPOINTS_URL,
+        status_code=404,
+        headers={"X-Request-Id": "req-123"},
+        json={"error_code": "NOT_FOUND", "message": "no"},
+    )
+    w = _endpoints_client(config)
+
+    with caplog.at_level(logging.INFO, logger="databricks.sdk.mixins.files"):
+        assert w.files._resolve_endpoints() == _DEFAULT_ENDPOINTS
+
+    records = [rec for rec in caplog.records if rec.name == "databricks.sdk.mixins.files"]
+    assert [(rec.levelname, "req-123" in rec.message) for rec in records] == [("INFO", True)]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param({"endpoints": []}, id="empty-list"),
+        pytest.param({}, id="omitted-list"),
+        pytest.param({"endpoints": [{**_FILES_V2_GIG, "scheme": "ftp"}]}, id="no-usable-entry"),
+    ],
+)
+def test_resolve_endpoints_without_usable_entries_warns(config: Config, requests_mock, caplog, body):
+    requests_mock.get(_ENDPOINTS_URL, headers={"X-Request-Id": "req-123"}, json=body)
+    w = _endpoints_client(config)
+
+    with caplog.at_level(logging.WARNING, logger="databricks.sdk.mixins.files"):
+        assert w.files._resolve_endpoints() == _DEFAULT_ENDPOINTS
+
+    assert [rec.levelname for rec in caplog.records if "No usable endpoints" in rec.message] == ["WARNING"]
+    assert not any("Unexpected endpoints response" in rec.message for rec in caplog.records)
+
+
+@pytest.mark.parametrize(
+    "entry,level",
+    [
+        pytest.param(
+            {"api": "FILES_API", "api_version": "9.9", "scheme": "https", "hostname": "ws.example.com"},
+            "INFO",
+            id="unknown-api-version",
+        ),
+        pytest.param({"api": "NEW_API", "scheme": "https", "hostname": "ws.example.com"}, "INFO", id="unknown-api"),
+        pytest.param(
+            {"api": "FILES_API", "api_version": "2.0", "scheme": "ftp", "hostname": "ws.example.com"},
+            "WARNING",
+            id="known-api-unusable-scheme",
+        ),
+        pytest.param(
+            {"api": "IO_OFFLOAD", "scheme": "https", "hostname": ""}, "WARNING", id="known-api-empty-hostname"
+        ),
+    ],
+)
+def test_resolve_endpoints_skipped_entry_log_level(config: Config, requests_mock, caplog, entry, level):
+    # Skipping an API this SDK predates is expected; a known API with an unusable address is a server problem.
+    requests_mock.get(_ENDPOINTS_URL, headers={"X-Request-Id": "req-123"}, json={"endpoints": [entry, _FILES_V2_GIG]})
+    w = _endpoints_client(config)
+
+    with caplog.at_level(logging.INFO, logger="databricks.sdk.mixins.files"):
+        assert w.files._resolve_endpoints() == [_PARSED_FILES_V2_GIG]
+
+    skipped = [rec for rec in caplog.records if "Skipping" in rec.message]
+    assert [rec.levelname for rec in skipped] == [level]
+    assert "req-123" in skipped[0].message
+    assert not any("No usable endpoints" in rec.message for rec in caplog.records)
+
+
+def test_resolve_endpoints_result_is_cached(config: Config, requests_mock):
+    requests_mock.get(_ENDPOINTS_URL, json={"endpoints": [_FILES_V2_GIG]})
+    w = _endpoints_client(config)
+
+    assert w.files._resolve_endpoints() == [_PARSED_FILES_V2_GIG]
+    assert w.files._resolve_endpoints() == [_PARSED_FILES_V2_GIG]
+    assert _endpoints_calls(requests_mock) == 1
+
+
+def test_resolve_endpoints_failure_is_cached(config: Config, requests_mock):
+    # A failed resolution is not retried on every transfer; the client keeps the default order.
+    requests_mock.get(_ENDPOINTS_URL, status_code=500, json={"error_code": "INTERNAL_ERROR", "message": "no"})
+    w = _endpoints_client(config)
+
+    assert w.files._resolve_endpoints() == _DEFAULT_ENDPOINTS
+    assert w.files._resolve_endpoints() == _DEFAULT_ENDPOINTS
+    assert _endpoints_calls(requests_mock) == 1
+
+
+def test_resolve_endpoints_concurrent_callers_share_one_request(config: Config, requests_mock):
+    # Parallel upload/download workers resolve endpoints concurrently; only one request must reach the server.
+    release = threading.Event()
+
+    def slow_response(_request, _context):
+        release.wait(timeout=5)
+        return {"endpoints": [_FILES_V2_GIG]}
+
+    requests_mock.get(_ENDPOINTS_URL, json=slow_response)
+    w = _endpoints_client(config)
+    results = []
+    results_lock = Lock()
+
+    def resolve():
+        endpoints = w.files._resolve_endpoints()
+        with results_lock:
+            results.append(endpoints)
+
+    threads = [threading.Thread(target=resolve) for _ in range(8)]
+    for t in threads:
+        t.start()
+    release.set()
+    for t in threads:
+        t.join(timeout=10)
+
+    assert results == [[_PARSED_FILES_V2_GIG]] * 8
+    assert _endpoints_calls(requests_mock) == 1
+
+
+def test_resolve_endpoints_returns_copy_callers_cannot_corrupt_cache(config: Config, requests_mock):
+    requests_mock.get(_ENDPOINTS_URL, json={"endpoints": [_FILES_V2_DP, _FILES_V2_GIG]})
+    w = _endpoints_client(config)
+
+    w.files._resolve_endpoints().pop(0)
+
+    assert w.files._resolve_endpoints() == [_PARSED_FILES_V2_DP, _PARSED_FILES_V2_GIG]
+
+
+def test_resolve_endpoints_request_sends_sdk_user_agent(config: Config, requests_mock):
+    requests_mock.get(_ENDPOINTS_URL, json={"endpoints": []})
+    w = _endpoints_client(config)
+
+    w.files._resolve_endpoints()
+
+    [request] = [r for r in requests_mock.request_history if r.url == _ENDPOINTS_URL]
+    assert request.headers["User-Agent"] == w.config.user_agent
+    assert "databricks-sdk-py/" in request.headers["User-Agent"]
+
+
+def test_authenticated_session_sends_sdk_user_agent(config: Config, requests_mock):
+    requests_mock.get("http://localhost/api/2.0/fs/files/dir/file", content=b"x")
+    w = WorkspaceClient(config=config)
+
+    w.files._authenticated_session().get("http://localhost/api/2.0/fs/files/dir/file")
+
+    [request] = requests_mock.request_history
+    assert request.headers["User-Agent"] == w.config.user_agent
+    assert "databricks-sdk-py/" in request.headers["User-Agent"]
+
+
+def test_default_endpoints_are_offload_then_the_workspace(config: Config):
+    w = WorkspaceClient(config=config)
+
+    assert w.files._default_endpoints() == [
+        _Endpoint(_ResolvedEndpoint.IO_OFFLOAD, config.host, multipart_upload_supported=True),
+        _Endpoint(_ResolvedEndpoint.FILES_API_V2, config.host, multipart_upload_supported=False),
+    ]
+
+
+def test_storage_proxy_flag_does_not_change_the_built_in_order(config: Config, requests_mock):
+    config = config.copy()
+    config.experimental_files_ext_enable_storage_proxy = True
+    config.experimental_files_ext_enable_endpoints_api = False
+    w = WorkspaceClient(config=config)
+
+    assert w.files._resolve_endpoints() == [
+        _Endpoint(_ResolvedEndpoint.IO_OFFLOAD, config.host, multipart_upload_supported=True),
+        _Endpoint(_ResolvedEndpoint.FILES_API_V2, config.host, multipart_upload_supported=False),
+    ]
+    assert requests_mock.call_count == 0
+
+
+def test_request_builder_for_offload_is_presigned(config: Config):
+    w = WorkspaceClient(config=config)
+    endpoint = _Endpoint(_ResolvedEndpoint.IO_OFFLOAD, "https://ws.example.com", multipart_upload_supported=True)
+
+    builder = w.files._request_builder_for(endpoint)
+
+    assert isinstance(builder, _PresignedUrlRequestBuilder)
+    assert builder._hostname == "https://ws.example.com"
+
+
+def test_request_builder_for_files_api_is_storage_proxy(config: Config):
+    w = WorkspaceClient(config=config)
+    endpoint = _Endpoint(
+        _ResolvedEndpoint.FILES_API_V2, "http://storage-proxy.example.com", multipart_upload_supported=True
+    )
+
+    builder = w.files._request_builder_for(endpoint)
+
+    assert isinstance(builder, _StorageProxyRequestBuilder)
+    assert builder._hostname == "http://storage-proxy.example.com"
+
+
+def _storage_proxy_client(config: Config, endpoints_api: bool = False) -> WorkspaceClient:
+    config = config.copy()
+    config.experimental_files_ext_enable_storage_proxy = True
+    config.experimental_files_ext_enable_endpoints_api = endpoints_api
+    return WorkspaceClient(config=config)
+
+
+def test_resolve_endpoints_uses_plain_http_to_a_tls_workspace(config: Config, requests_mock, caplog):
+    # The endpoint list is the trust root: its scheme is used even when the SDK reaches the workspace over TLS.
+    config = config.copy()
+    config.host = "https://ws.example.com"
+    requests_mock.get(
+        "https://ws.example.com/api/2.0/fs/endpoints",
+        json={
+            "endpoints": [
+                {**_FILES_V2_GIG, "scheme": "http"},
+                {**_FILES_V3_RIG, "scheme": "http", "hostname": "ws.example.com"},
+                {**_IO_OFFLOAD_WS, "scheme": "http"},
+                _FILES_V2_GIG,
+            ]
+        },
+    )
+    w = _endpoints_client(config)
+
+    with caplog.at_level(logging.INFO, logger="databricks.sdk.mixins.files"):
+        assert w.files._resolve_endpoints() == [
+            _Endpoint(_ResolvedEndpoint.FILES_API_V2, "http://ws.example.com", False),
+            _Endpoint(_ResolvedEndpoint.FILES_API_V3, "http://ws.example.com", True),
+            _Endpoint(_ResolvedEndpoint.IO_OFFLOAD, "http://ws.example.com", True),
+            _PARSED_FILES_V2_GIG,
+        ]
+
+    assert not [rec for rec in caplog.records if "Skipping" in rec.message]
+
+
+@pytest.mark.parametrize(
+    "hostname",
+    [
+        "storage-proxy.example.com:abc",
+        "storage-proxy.example.com:70000",
+        "[::1",
+        "*.example.com",
+        ".example.com",
+        "localhost?x",
+        "localhost#x",
+        "localhost/x",
+        "storage-proxy.example.com@localhost",
+        "%6cocalhost",
+        "localhost\\",
+        "bücher.example.com",
+    ],
+)
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_resolve_endpoints_skips_malformed_address(config: Config, requests_mock, caplog, scheme, hostname):
+    # Transfers route by each endpoint's parsed host, so an address that does not parse, or that names more than a
+    # host and port, must not reach them.
+    requests_mock.get(
+        _ENDPOINTS_URL,
+        json={"endpoints": [{**_FILES_V2_DP, "scheme": scheme, "hostname": hostname}, _FILES_V2_GIG]},
+    )
+    w = _endpoints_client(config)
+
+    with caplog.at_level(logging.WARNING, logger="databricks.sdk.mixins.files"):
+        assert w.files._resolve_endpoints() == [_PARSED_FILES_V2_GIG]
+
+    assert any(rec.levelname == "WARNING" and repr(hostname) in rec.message for rec in caplog.records)
+
+
+@pytest.mark.parametrize("hostname", ["storage-proxy.example.com:8443", "[::1]", "[::1]:8443"])
+def test_resolve_endpoints_accepts_host_with_port(config: Config, requests_mock, hostname):
+    requests_mock.get(_ENDPOINTS_URL, json={"endpoints": [{**_FILES_V2_DP, "scheme": "https", "hostname": hostname}]})
+    w = _endpoints_client(config)
+
+    assert w.files._resolve_endpoints() == [_Endpoint(_ResolvedEndpoint.FILES_API_V2, f"https://{hostname}", True)]
+
+
+def test_resolve_endpoints_ignores_the_storage_proxy_flag(config: Config, requests_mock):
+    requests_mock.get(_ENDPOINTS_URL, json={"endpoints": [_FILES_V2_GIG]})
+    w = _storage_proxy_client(config, endpoints_api=True)
+
+    assert w.files._resolve_endpoints() == [_PARSED_FILES_V2_GIG]
+    assert requests_mock.call_count == 1
+
+
+def test_resolve_endpoints_failure_falls_back_to_the_built_in_order_with_the_storage_proxy_flag(
+    config: Config, requests_mock
+):
+    requests_mock.get(_ENDPOINTS_URL, status_code=404, json={"error_code": "NOT_FOUND", "message": "no"})
+    w = _storage_proxy_client(config, endpoints_api=True)
+
+    assert w.files._resolve_endpoints() == _DEFAULT_ENDPOINTS
+    assert requests_mock.call_count == 1
+
+
+def test_uses_api_client_for_the_workspace_host_however_it_is_spelled(config: Config):
+    w = WorkspaceClient(config=config)
+
+    assert w.files._uses_api_client(_Endpoint(_ResolvedEndpoint.FILES_API_V2, "HTTP://LocalHost:80", False))
+    assert not w.files._uses_api_client(_Endpoint(_ResolvedEndpoint.FILES_API_V2, "http://localhost:8080", False))
+    assert not w.files._uses_api_client(_Endpoint(_ResolvedEndpoint.FILES_API_V2, "http://other", False))
+    assert not w.files._uses_api_client(_Endpoint(_ResolvedEndpoint.IO_OFFLOAD, "http://localhost", True))

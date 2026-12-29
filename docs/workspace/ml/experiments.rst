@@ -11,6 +11,21 @@
     Experiments are located in the workspace file tree. You manage experiments using the same tools you use to
     manage other workspace objects such as folders, notebooks, and libraries.
 
+    .. py:method:: cancel_issue_detection_run(name: str) -> CancelIssueDetectionRunResponse
+
+        Cancels an issue detection run that is running, whoever started it, and returns the run. The caller
+        needs CAN_EDIT on the experiment. The run stops once its agent's session ends, which can take a
+        moment; Issues it filed before then are kept. Cancelling a run that has already ended returns it
+        unchanged.
+
+        :param name: str
+          The run to cancel, as ``experiments/{experiment}/issue-detection-runs/{job_run_id}``, where
+          ``{experiment}`` is the experiment ID and ``{job_run_id}`` is the run's Jobs run ID. For example,
+          ``experiments/1234567890/issue-detection-runs/987654321``.
+
+        :returns: :class:`CancelIssueDetectionRunResponse`
+        
+
     .. py:method:: create_experiment(name: str [, artifact_location: Optional[str], tags: Optional[List[ExperimentTag]], trace_location: Optional[ExperimentTraceLocation]]) -> CreateExperimentResponse
 
 
@@ -38,21 +53,38 @@
         error codes.
 
         :param name: str
-          Experiment name.
+          Name of the experiment, as an absolute path in the workspace. Experiments cannot be created under
+          ``/Repos``.
         :param artifact_location: str (optional)
-          Location where all artifacts for the experiment are stored. If not provided, the remote server will
-          select an appropriate default.
+          URI of the location where the artifacts of the experiment's runs are stored, such as a Unity Catalog
+          volume path of the form ``dbfs:/Volumes/<catalog>/<schema>/<volume>/<path>``. The URI must have a
+          scheme other than ``file`` and must not point under the MLflow-managed prefix
+          ``dbfs:/databricks/mlflow-tracking``. If omitted, artifacts are stored in MLflow-managed storage.
+          See https://docs.databricks.com/aws/en/mlflow/experiments for the supported locations.
         :param tags: List[:class:`ExperimentTag`] (optional)
-          A collection of tags to set on the experiment. Maximum tag size and number of tags per request
-          depends on the storage backend. All storage backends are guaranteed to support tag keys up to 250
-          bytes in size and tag values up to 5000 bytes in size. All storage backends are also guaranteed to
-          support up to 20 tags per request.
+          Tags to set on the new experiment, as key-value pairs. A request can include at most 100 tags.
         :param trace_location: :class:`ExperimentTraceLocation` (optional)
           The location where the experiment's traces are stored. When set, the underlying storage is
           provisioned and the experiment's traces are routed to it. When unset, traces are stored in the
           default MLflow backend. This field cannot be updated after the experiment is created.
 
         :returns: :class:`CreateExperimentResponse`
+        
+
+    .. py:method:: create_issue(parent: str, issue: Issue [, issue_id: Optional[str]]) -> Issue
+
+        Creates an issue in an experiment.
+
+        :param parent: str
+          The experiment to create the Issue in, as ``experiments/{experiment}``, where ``{experiment}`` is
+          the experiment ID. For example, ``experiments/1234567890``.
+        :param issue: :class:`Issue`
+          Output-only fields are ignored.
+        :param issue_id: str (optional)
+          Optional client-chosen ID: iss- followed by 32 lowercase hex digits. A retry with the same ID fails
+          with ALREADY_EXISTS rather than making a duplicate. The server generates one if unset.
+
+        :returns: :class:`Issue`
         
 
     .. py:method:: create_logged_model(experiment_id: str [, model_type: Optional[str], name: Optional[str], params: Optional[List[LoggedModelParameter]], source_run_id: Optional[str], tags: Optional[List[LoggedModelTag]]]) -> CreateLoggedModelResponse
@@ -101,8 +133,8 @@
             w.experiments.delete_run(run_id=created.run.info.run_id)
 
         Creates a new run within an experiment. A run is usually a single execution of a machine learning or
-        data ETL pipeline. MLflow uses runs to track the ``mlflowParam``, ``mlflowMetric``, and
-        ``mlflowRunTag`` associated with a single execution.
+        data ETL pipeline. MLflow uses runs to track the params, metrics, and tags associated with a single
+        execution.
 
         :param experiment_id: str (optional)
           ID of the associated experiment.
@@ -122,10 +154,31 @@
     .. py:method:: delete_experiment(experiment_id: str)
 
         Marks an experiment and associated metadata, runs, metrics, params, and tags for deletion. If the
-        experiment uses FileStore, artifacts associated with the experiment are also deleted.
+        experiment uses FileStore, artifacts associated with the experiment are also deleted. Only workspace
+        experiments can be deleted through this method.
 
         :param experiment_id: str
           ID of the associated experiment.
+
+
+        
+
+    .. py:method:: delete_issue(name: str [, force: Optional[bool], sql_warehouse_id: Optional[str]])
+
+        Deletes an issue. Fails if assessments on the experiment's Unity Catalog traces reference it, unless
+        ``force`` is set to delete them too. An assessment written shortly before the request might not be
+        found yet, so it is neither checked nor deleted.
+
+        :param name: str
+          The Issue to delete, as ``experiments/{experiment}/issues/{issue}``, where ``{experiment}`` is the
+          experiment ID and ``{issue}`` is the Issue ID: ``iss-`` followed by 32 lowercase hex digits. For
+          example, ``experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef``.
+        :param force: bool (optional)
+          Whether to also delete the assessments that reference the Issue on the experiment's Unity Catalog
+          traces. Defaults to false.
+        :param sql_warehouse_id: str (optional)
+          The SQL warehouse that searches and deletes the Issue's assessments. Required when the experiment's
+          traces are stored in Unity Catalog.
 
 
         
@@ -191,6 +244,54 @@
           Name of the tag. Maximum size is 255 bytes. Must be provided.
 
 
+        
+
+    .. py:method:: detect_issues(parent: str [, filter_string: Optional[str], idempotency_token: Optional[str], sql_warehouse_id: Optional[str], trace_ids: Optional[List[str]]]) -> DetectIssuesResponse
+
+        Starts an issue detection run over the experiment's traces, and returns the run as soon as it starts,
+        before its analysis finishes. A Genie Code agent analyzes the traces as the caller, which might take a
+        long time. The run is a Jobs run, and files its findings as Issues. The caller needs CAN_EDIT on the
+        experiment, which must store its traces in Unity Catalog; otherwise this fails with BAD_REQUEST. The
+        caller also needs SELECT on the trace tables and MODIFY on the table that stores the traces'
+        assessments, plus USE CATALOG and USE SCHEMA on their catalogs and schemas; otherwise this fails with
+        PERMISSION_DENIED before any run starts. An experiment can have several runs at once. Retrying a
+        request with the same ``idempotency_token`` returns the run the first request started.
+
+        :param parent: str
+          The experiment whose traces the run analyzes, as ``experiments/{experiment}``, where
+          ``{experiment}`` is the experiment ID. For example, ``experiments/1234567890``.
+        :param filter_string: str (optional)
+          Restricts the run to traces that match this filter, written in MLflow's trace search syntax:
+          conditions joined with AND, on fields such as trace.status, trace.name, trace.timestamp_ms,
+          trace.execution_time_ms, tags.<key> and metadata.<key>. For example: ``trace.timestamp_ms >
+          1711089570679 AND tags.env = 'prod'``. DetectIssues doesn't parse the filter, so a filter that
+          MLflow rejects fails the run. The filter can be at most 2048 UTF-8 bytes, with no control
+          characters.
+
+          The run has no default time window. When the filter has no bounds on trace.timestamp_ms, or is
+          unset, the run's agent chooses which matching traces to analyze. It starts with a broad search of
+          the most recent traces, and adds targeted searches, such as for traces with errors, slow traces and
+          particular trace names. Each search returns at most 100 traces. That limit applies to each search
+          rather than to the run, and the run doesn't promise to cover every matching trace: it analyzes the
+          traces its searches return, without sampling them at random.
+        :param idempotency_token: str (optional)
+          A token the caller generates to make the request safe to retry. Generate a new token, such as a
+          random UUID, for each run to start, and send the same token when retrying that request. A request
+          with the same token as the caller's earlier request in the experiment returns the run that request
+          started, instead of starting another. Requests with different tokens, or without one, each start a
+          run. The token can be any string of at most 64 characters, with no control characters. For example,
+          ``6b2d1c7e-4f3a-4e8b-9a1d-2c5e7f9b0a13``.
+        :param sql_warehouse_id: str (optional)
+          The SQL warehouse the run reads the experiment's traces through. If set, every trace read uses this
+          warehouse; when unset, the run uses the compute the experiment's traces page would choose for the
+          caller.
+        :param trace_ids: List[str] (optional)
+          Restricts the run to exactly these traces, such as the traces a user selected. When set, the run's
+          agent reads only these traces, and the request can't also set ``filter_string``. Each ID is a Unity
+          Catalog trace ID: 32 lowercase hex digits, with no ``tr-`` prefix. The list can hold at most 100
+          distinct IDs. For example, ``5b8aedc3e2a4f1b09c7d6e5f4a3b2c1d``.
+
+        :returns: :class:`DetectIssuesResponse`
         
 
     .. py:method:: finalize_logged_model(model_id: str, status: LoggedModelStatus) -> FinalizeLoggedModelResponse
@@ -268,6 +369,30 @@
           will be removed in a future MLflow version.
 
         :returns: Iterator over :class:`Metric`
+        
+
+    .. py:method:: get_issue(name: str) -> Issue
+
+        Gets an issue.
+
+        :param name: str
+          The Issue to get, as ``experiments/{experiment}/issues/{issue}``, where ``{experiment}`` is the
+          experiment ID and ``{issue}`` is the Issue ID: ``iss-`` followed by 32 lowercase hex digits. For
+          example, ``experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef``.
+
+        :returns: :class:`Issue`
+        
+
+    .. py:method:: get_issue_detection_run(name: str) -> IssueDetectionRun
+
+        Gets an issue detection run, which anyone who can read the experiment can see, whoever started it.
+
+        :param name: str
+          The run to get, as ``experiments/{experiment}/issue-detection-runs/{job_run_id}``, where
+          ``{experiment}`` is the experiment ID and ``{job_run_id}`` is the run's Jobs run ID. For example,
+          ``experiments/1234567890/issue-detection-runs/987654321``.
+
+        :returns: :class:`IssueDetectionRun`
         
 
     .. py:method:: get_logged_model(model_id: str) -> GetLoggedModelResponse
@@ -355,14 +480,14 @@
             
             all = w.experiments.list_experiments(ml.ListExperimentsRequest())
 
-        Gets a list of all experiments.
+        Gets a list of all experiments, ordered by creation time with the newest first.
 
         :param max_results: int (optional)
           Maximum number of experiments desired. If ``max_results`` is unspecified, return all experiments. If
           ``max_results`` is too large, it'll be automatically capped at 1000. Callers of this endpoint are
           encouraged to pass max_results explicitly and leverage page_token to iterate through experiments.
         :param page_token: str (optional)
-          Token indicating the page of experiments to fetch
+          Page token returned as ``next_page_token`` by a previous call. Omit it to fetch the first page.
         :param view_type: :class:`ViewType` (optional)
           Qualifier for type of experiments to be returned. If unspecified, return only active experiments.
 
@@ -440,7 +565,7 @@
 
         Logs params for a logged model. A param is a key-value pair (string key, string value). Examples
         include hyperparameters used for ML model training. A param can be logged only once for a logged
-        model, and attempting to overwrite an existing param with a different value will result in an error
+        model, and attempting to overwrite an existing param with a different value will result in an error.
 
         :param model_id: str
           The ID of the logged model to log params for.
@@ -533,6 +658,8 @@
         params, and tags. If experiment uses FileStore, underlying artifacts associated with experiment are
         also restored.
 
+        Only workspace experiments can be restored through this method.
+
         Throws ``RESOURCE_DOES_NOT_EXIST`` if experiment was never created or was permanently deleted.
 
         :param experiment_id: str
@@ -576,19 +703,57 @@
         Searches for experiments that satisfy specified search criteria.
 
         :param filter: str (optional)
-          String representing a SQL filter condition (e.g. "name ILIKE 'my-experiment%'")
+          Filter condition on the experiment name and tags. The ``name`` attribute and ``tags.<key>`` support
+          the operators ``=``, ``!=``, ``LIKE`` and ``ILIKE`` (case-insensitive ``LIKE``), string values are
+          wrapped in single quotes, and several conditions can be combined with ``AND``. No wildcard is added
+          automatically, so include ``%`` in a ``LIKE`` pattern where you need one.
         :param max_results: int (optional)
-          Maximum number of experiments desired. Max threshold is 3000.
+          Maximum number of experiments to return per page. Larger values are capped by the server, so use
+          ``page_token`` to retrieve further pages.
         :param order_by: List[str] (optional)
-          List of columns for ordering search results, which can include experiment name and last updated
-          timestamp with an optional "DESC" or "ASC" annotation, where "ASC" is the default. Tiebreaks are
-          done by experiment id DESC.
+          Columns to order the results by, each given as ``name``, ``basename`` (the last segment of the
+          name), ``experiment_id``, ``creation_time`` or ``last_update_time`` with an optional ``ASC`` or
+          ``DESC`` suffix, where ``ASC`` is the default. If omitted, results are ordered by last update time
+          with the most recently updated experiment first. Tiebreaks are done by experiment id DESC.
         :param page_token: str (optional)
-          Token indicating the page of experiments to fetch
+          Page token returned as ``next_page_token`` by a previous call. Omit it to fetch the first page.
         :param view_type: :class:`ViewType` (optional)
           Qualifier for type of experiments to be returned. If unspecified, return only active experiments.
 
         :returns: Iterator over :class:`Experiment`
+        
+
+    .. py:method:: search_issues(parent: str [, categories: Optional[List[str]], page_size: Optional[int], page_token: Optional[str], query: Optional[str], severities: Optional[List[IssueSeverity]], sort_key: Optional[IssueSortKey], sort_order: Optional[SortOrder], statuses: Optional[List[IssueStatus]], tag_filters: Optional[List[IssueTagFilter]], view: Optional[IssueView]]) -> Iterator[Issue]
+
+        Searches the issues in an experiment, filtered and sorted.
+
+        :param parent: str
+          The experiment to search, as ``experiments/{experiment}``, where ``{experiment}`` is the experiment
+          ID. For example, ``experiments/1234567890``.
+        :param categories: List[str] (optional)
+          Matches Issues with any of these categories, case-insensitively.
+        :param page_size: int (optional)
+          Defaults to 20; values above 100 are clamped.
+        :param page_token: str (optional)
+          Expires after 15 minutes. Every other argument except ``view`` must match the request that returned
+          the token.
+        :param query: str (optional)
+          Case-insensitive substring match on title.
+        :param severities: List[:class:`IssueSeverity`] (optional)
+          Matches Issues with any of these severities.
+        :param sort_key: :class:`IssueSortKey` (optional)
+          Defaults to SEVERITY.
+        :param sort_order: :class:`SortOrder` (optional)
+          Defaults to DESCENDING.
+        :param statuses: List[:class:`IssueStatus`] (optional)
+          Matches Issues with any of these statuses. Different filters AND together, and an empty filter
+          matches every Issue.
+        :param tag_filters: List[:class:`IssueTagFilter`] (optional)
+          Matches Issues that satisfy every filter. At most 10 filters of 20 values each.
+        :param view: :class:`IssueView` (optional)
+          Defaults to BASIC.
+
+        :returns: Iterator over :class:`Issue`
         
 
     .. py:method:: search_logged_models( [, datasets: Optional[List[SearchLoggedModelsDataset]], experiment_ids: Optional[List[str]], filter: Optional[str], max_results: Optional[int], order_by: Optional[List[SearchLoggedModelsOrderBy]], page_token: Optional[str]]) -> SearchLoggedModelsResponse
@@ -622,7 +787,7 @@
 
         Searches for runs that satisfy expressions.
 
-        Search expressions can use ``mlflowMetric`` and ``mlflowParam`` keys.
+        Search expressions can use metric, param, and tag keys.
 
         :param experiment_ids: List[str] (optional)
           List of experiment IDs to search over.
@@ -660,9 +825,11 @@
         :param experiment_id: str
           ID of the experiment under which to log the tag. Must be provided.
         :param key: str
-          Name of the tag. Keys up to 250 bytes in size are supported.
+          Key of the tag. Keys are at most 255 characters long. Setting a key that already exists replaces its
+          value. System tags such as ``mlflow.ownerId``, ``mlflow.ownerEmail`` and ``mlflow.experimentType``
+          cannot be set.
         :param value: str
-          String value of the tag being logged. Values up to 64KB in size are supported.
+          Value of the tag. Values are at most 65535 characters long.
 
 
         
@@ -728,14 +895,36 @@
             # cleanup
             w.experiments.delete_experiment(experiment_id=experiment.experiment_id)
 
-        Updates experiment metadata.
+        Updates experiment metadata. Only workspace experiments can be updated; a notebook experiment takes
+        its name from its notebook.
 
         :param experiment_id: str
           ID of the associated experiment.
         :param new_name: str (optional)
-          If provided, the experiment's name is changed to the new name. The new name must be unique.
+          New name for the experiment, as an absolute path in the workspace. The new name must be unique.
 
 
+        
+
+    .. py:method:: update_issue(name: str, issue: Issue, update_mask: FieldMask) -> Issue
+
+        Updates the fields of an issue named in ``update_mask``.
+
+        :param name: str
+          The Issue's resource name, as ``experiments/{experiment}/issues/{issue}``, where ``{experiment}`` is
+          the experiment ID and ``{issue}`` is the Issue ID: ``iss-`` followed by 32 lowercase hex digits. For
+          example, ``experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef``.
+        :param issue: :class:`Issue`
+          ``issue.name`` identifies the target.
+        :param update_mask: FieldMask
+          Accepts title, description, status, severity, categories, tags, last_seen_time, and metadata.<key>.
+          A path with an empty value clears the field, except that title, status, and severity can't be
+          cleared, and last_seen_time can be cleared only when source_type is MANUAL. categories and tags are
+          replaced whole. metadata is updated per key: a metadata.<key> path sets that key from
+          issue.metadata, or removes it when issue.metadata lacks it, and leaves the other keys alone. A bare
+          metadata path is rejected.
+
+        :returns: :class:`Issue`
         
 
     .. py:method:: update_permissions(experiment_id: str [, access_control_list: Optional[List[ExperimentAccessControlRequest]]]) -> ExperimentPermissions

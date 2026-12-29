@@ -12,6 +12,13 @@
     We suggest beginning with the `Databricks SQL Statement Execution API tutorial
     <https://docs.databricks.com/sql/api/sql-execution-tutorial.html>`__.
 
+    **Lakehouse//RT warehouses**
+
+    You can run statements on `Lakehouse//RT
+    <https://docs.databricks.com/compute/sql-warehouse/real-time.html>`__ warehouses with this API. For lower
+    latency and higher concurrency, use version 2 of this API, Statement Execution (Lakehouse//RT), instead.
+    It works the same way, except that ``warehouse_id`` is a path parameter.
+
     **Overview of statement execution and result fetching**
 
     Statement execution begins by issuing a :method:statementexecution/executeStatement request with a valid
@@ -251,9 +258,16 @@
 
           The parameters can be passed in the request body as follows:
 
-          ``{ ..., "statement": "SELECT * FROM my_table WHERE name = :my_name AND date = :my_date",
-          "parameters": [ { "name": "my_name", "value": "the name" }, { "name": "my_date", "value":
-          "2020-01-01", "type": "DATE" } ] }``
+          .. code-block::
+
+             {
+             ...,
+             "statement": "SELECT * FROM my_table WHERE name = :my_name AND date = :my_date",
+             "parameters": [
+             { "name": "my_name", "value": "the name" },
+             { "name": "my_date", "value": "2020-01-01", "type": "DATE" }
+             ]
+             }
 
           Currently, positional parameters denoted by a ``?`` marker are not supported by the Databricks SQL
           Statement Execution API.
@@ -325,6 +339,7 @@
           The statement ID is returned upon successfully submitting a SQL statement, and is a required
           reference for all subsequent calls.
         :param chunk_index: int
+          The zero-based index of the result chunk to fetch.
 
         :returns: :class:`ResultData`
         

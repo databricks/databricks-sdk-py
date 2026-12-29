@@ -6,6 +6,7 @@ Dataclasses
    :maxdepth: 1
    
    agentbricks
+   agentkit
    aifunctions
    aisearch
    apps
@@ -14,6 +15,7 @@ Dataclasses
    catalog
    cleanrooms
    compute
+   computemigrations
    dashboards
    database
    dataclassification
@@ -22,10 +24,14 @@ Dataclasses
    domains
    environments
    files
+   genieagents
+   geniemigrate
    iam
    iamv2
    jobs
+   knowledge
    knowledgeassistants
+   lakewatch
    marketplace
    ml
    networking
@@ -39,8 +45,12 @@ Dataclasses
    settings
    settingsv2
    sharing
+   softwareartifacts
    sql
+   statementexecutionv2
    supervisoragents
    tags
    vectorsearch
    workspace
+   workspacefilesv2
+   zeroops

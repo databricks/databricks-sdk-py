@@ -112,7 +112,8 @@ class DirectoryEntry:
     """True if the path is a directory."""
 
     last_modified: Optional[int] = None
-    """Last modification time of given file in milliseconds since unix epoch."""
+    """Last modification time of the file in milliseconds since the Unix epoch. This field is omitted
+    for directories."""
 
     name: Optional[str] = None
     """The name of the file or directory. This is the last component of the path."""
@@ -802,7 +803,8 @@ class FilesAPI:
     def create_directory(self, directory_path: str):
         """Creates an empty directory. If necessary, also creates any parent directories of the new, empty
         directory (like the shell command ``mkdir -p``). If called on an existing directory, returns a success
-        response; this method is idempotent (it will succeed if the directory already exists).
+        response; this method is idempotent (it will succeed if the directory already exists). If the path
+        itself is an existing file, returns 409 RESOURCE_CONFLICT.
 
         :param directory_path: str
           The absolute path of a directory.

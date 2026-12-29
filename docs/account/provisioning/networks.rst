@@ -27,10 +27,11 @@
                 security_group_ids=[hex(time.time_ns())[2:]],
             )
 
-        Creates a Databricks network configuration that represents an VPC and its resources. The VPC will be
+        Creates a Databricks network configuration that represents a VPC and its resources. The VPC will be
         used for new Databricks clusters. This requires a pre-existing VPC and subnets.
 
         :param gcp_network_info: :class:`GcpNetworkInfo` (optional)
+          The Google Cloud VPC and subnet that the network configuration registers.
         :param network_name: str (optional)
           The human-readable name of the network configuration.
         :param security_group_ids: List[str] (optional)

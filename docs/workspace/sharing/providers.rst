@@ -133,7 +133,24 @@
         :returns: Iterator over :class:`ProviderInfo`
         
 
-    .. py:method:: list_provider_share_assets(provider_name: str, share_name: str [, function_max_results: Optional[int], notebook_max_results: Optional[int], table_max_results: Optional[int], volume_max_results: Optional[int]]) -> ListProviderShareAssetsResponse
+    .. py:method:: list_provider_share_asset_global_distribution_statuses(provider_name: str, share_name: str [, page_size: Optional[int], page_token: Optional[str]]) -> ListProviderShareAssetGlobalDistributionStatusesResponse
+
+        Lists the global distribution status of every table and view in a share the caller receives, as copied
+        to the caller's metastore region. Requires the same privileges as GetProvider.
+
+        :param provider_name: str
+          Name of the provider that shares the share.
+        :param share_name: str
+          Name of the share.
+        :param page_size: int (optional)
+          Maximum number of statuses to return, at most 100. If unset or 0, the server uses 100.
+        :param page_token: str (optional)
+          Token from a previous response's next_page_token, used to fetch the next page.
+
+        :returns: :class:`ListProviderShareAssetGlobalDistributionStatusesResponse`
+        
+
+    .. py:method:: list_provider_share_assets(provider_name: str, share_name: str [, function_max_results: Optional[int], notebook_max_results: Optional[int], skill_max_results: Optional[int], table_max_results: Optional[int], volume_max_results: Optional[int]]) -> ListProviderShareAssetsResponse
 
         Get arrays of assets associated with a specified provider's share. The caller is the recipient of the
         share.
@@ -146,6 +163,8 @@
           Maximum number of functions to return.
         :param notebook_max_results: int (optional)
           Maximum number of notebooks to return.
+        :param skill_max_results: int (optional)
+          Maximum number of skills to return.
         :param table_max_results: int (optional)
           Maximum number of tables to return.
         :param volume_max_results: int (optional)

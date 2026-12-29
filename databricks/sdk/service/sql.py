@@ -90,49 +90,62 @@ class Aggregation(Enum):
 
 @dataclass
 class Alert:
+    """A legacy Databricks SQL alert. An alert runs a saved query, compares a column of the result
+    against a threshold, and notifies its subscribers when the condition is met. See
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy for details."""
+
     condition: Optional[AlertCondition] = None
-    """Trigger conditions of the alert."""
+    """Condition that triggers the alert: a column of the query result, a comparison operator, and a
+    threshold value. The value in the first row of the column is evaluated; aggregations are not
+    supported through this API."""
 
     create_time: Optional[str] = None
     """The timestamp indicating when the alert was created."""
 
     custom_body: Optional[str] = None
-    """Custom body of alert notification, if it exists. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom body of the alert notification. It can use the template variables and HTML described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default notification
+    body is used."""
 
     custom_subject: Optional[str] = None
-    """Custom subject of alert notification, if it exists. This can include email subject entries and
-    Slack notification headers, for example. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom subject of the alert notification, used as the email subject or the Slack message header.
+    It can use the template variables described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default subject is
+    used."""
 
     display_name: Optional[str] = None
-    """The display name of the alert."""
+    """Display name of the alert, shown in list views and notifications. It must not be empty."""
 
     id: Optional[str] = None
     """UUID identifying the alert."""
 
     lifecycle_state: Optional[LifecycleState] = None
-    """The workspace state of the alert. Used for tracking trashed status."""
+    """Lifecycle state of the alert: ``ACTIVE``, or ``TRASHED`` after it has been moved to the trash."""
 
     notify_on_ok: Optional[bool] = None
-    """Whether to notify alert subscribers when alert returns back to normal."""
+    """Whether to notify subscribers when the alert state changes from ``TRIGGERED`` back to ``OK``.
+    Defaults to true."""
 
     owner_user_name: Optional[str] = None
     """The owner's username. This field is set to "Unavailable" if the user has been deleted."""
 
     parent_path: Optional[str] = None
-    """The workspace path of the folder containing the alert."""
+    """Workspace path of the folder containing the alert. Defaults to the creator's home folder when
+    omitted on create. It cannot be changed after creation."""
 
     query_id: Optional[str] = None
-    """UUID of the query attached to the alert."""
+    """UUID of the saved query whose result the alert evaluates. The caller must have permission to
+    view the query."""
 
     seconds_to_retrigger: Optional[int] = None
-    """Number of seconds an alert must wait after being triggered to rearm itself. After rearming, it
-    can be triggered again. If 0 or not specified, the alert will not be triggered again."""
+    """Number of seconds the alert waits after a notification before it can notify again while its
+    state stays ``TRIGGERED``. If 0 or not specified, the alert notifies once when its state changes
+    to ``TRIGGERED`` and does not notify again until its state has changed."""
 
     state: Optional[AlertState] = None
-    """Current state of the alert's trigger status. This field is set to UNKNOWN if the alert has not
-    yet been evaluated or ran into an error during the last evaluation."""
+    """Current state of the alert's trigger status: ``TRIGGERED`` if the condition was met on the last
+    evaluation, ``OK`` if it was not, and ``UNKNOWN`` if the alert has not yet been evaluated or ran
+    into an error during the last evaluation."""
 
     trigger_time: Optional[str] = None
     """Timestamp when the alert was last triggered, if the alert has been triggered before."""
@@ -235,16 +248,20 @@ class Alert:
 @dataclass
 class AlertCondition:
     empty_result_state: Optional[AlertState] = None
-    """Alert state if result is empty."""
+    """State the alert takes when the query returns no rows. Defaults to ``UNKNOWN`` when not set."""
 
     op: Optional[AlertOperator] = None
-    """Operator used for comparison in alert evaluation."""
+    """Comparison operator applied between the operand column value and the threshold. The alert is
+    triggered when the comparison is true. ``IS_NULL`` triggers when the column value is null; a
+    threshold must still be supplied but its value is ignored."""
 
     operand: Optional[AlertConditionOperand] = None
-    """Name of the column from the query result to use for comparison in alert evaluation."""
+    """Left-hand side of the comparison. Through this API it must be a ``column`` naming a column of
+    the query result; the value in the first row of that column is compared against the threshold."""
 
     threshold: Optional[AlertConditionThreshold] = None
-    """Threshold value used for comparison in alert evaluation."""
+    """Right-hand side of the comparison. Through this API it must be a fixed ``value`` whose type
+    matches the operand column."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertCondition into a dictionary suitable for use as a JSON request body."""
@@ -286,6 +303,7 @@ class AlertCondition:
 @dataclass
 class AlertConditionOperand:
     column: Optional[AlertOperandColumn] = None
+    """A column of the query result. Used for the ``operand`` of a condition."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertConditionOperand into a dictionary suitable for use as a JSON request body."""
@@ -310,6 +328,7 @@ class AlertConditionOperand:
 @dataclass
 class AlertConditionThreshold:
     value: Optional[AlertOperandValue] = None
+    """A fixed value. Used for the ``threshold`` of a condition."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertConditionThreshold into a dictionary suitable for use as a JSON request body."""
@@ -350,6 +369,7 @@ class AlertLifecycleState(Enum):
 @dataclass
 class AlertOperandColumn:
     name: Optional[str] = None
+    """Name of the column in the query result."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertOperandColumn into a dictionary suitable for use as a JSON request body."""
@@ -374,10 +394,13 @@ class AlertOperandColumn:
 @dataclass
 class AlertOperandValue:
     bool_value: Optional[bool] = None
+    """Boolean threshold, for boolean columns."""
 
     double_value: Optional[float] = None
+    """Numeric threshold, for numeric columns."""
 
     string_value: Optional[str] = None
+    """String threshold, for string or timestamp columns."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertOperandValue into a dictionary suitable for use as a JSON request body."""
@@ -692,6 +715,9 @@ class AlertStatementParameter:
 
 @dataclass
 class AlertV2:
+    """A SQL alert. An alert runs a query on a schedule, evaluates the result against a condition, and
+    notifies users or notification destinations when the condition is met."""
+
     display_name: str
     """The display name of the alert."""
 
@@ -702,17 +728,33 @@ class AlertV2:
     """ID of the SQL warehouse attached to the alert."""
 
     evaluation: AlertV2Evaluation
+    """Condition evaluated against the query result, and who is notified when it is met."""
 
     schedule: CronSchedule
+    """Schedule on which the alert runs its query and evaluates the condition."""
 
     create_time: Optional[str] = None
     """The timestamp indicating when the alert was created."""
 
     custom_description: Optional[str] = None
-    """Custom description for the alert. support mustache template."""
+    """Custom description for the alert, used as the notification body. Interpreted according to
+    ``custom_template_format``. The available template variables are listed at
+    https://docs.databricks.com/aws/en/sql/user/alerts/create#notification-templates."""
 
     custom_summary: Optional[str] = None
-    """Custom summary for the alert. support mustache template."""
+    """Custom summary for the alert, used as the notification subject. Interpreted according to
+    ``custom_template_format``."""
+
+    custom_template_format: Optional[CustomTemplateFormat] = None
+    """The format used to interpret the ``custom_summary`` and ``custom_description`` templates.
+    
+    ``HTML`` treats both templates as HTML with Mustache ``{{VARIABLE_NAME}}`` placeholders.
+    ``MARKDOWN`` treats them as Markdown with allowlisted ``@VARIABLE_NAME`` placeholders and
+    converts them to the format each notification destination expects, so a single template renders
+    correctly in email, Slack, and Microsoft Teams.
+    
+    When unset, the API applies no default. Responses omit the field unless a format is stored, and
+    a template with no format is rendered as HTML."""
 
     effective_run_as: Optional[AlertV2RunAs] = None
     """The actual identity that will be used to execute the alert. This is an output-only field that
@@ -722,7 +764,7 @@ class AlertV2:
     """The canonical identifier of the alert to retrieve information about."""
 
     lifecycle_state: Optional[AlertLifecycleState] = None
-    """Indicates whether the query is trashed."""
+    """Indicates whether the alert is active (``ACTIVE``) or has been moved to the trash (``DELETED``)."""
 
     owner_user_name: Optional[str] = None
     """The owner's username. This field is set to "Unavailable" if the user has been deleted."""
@@ -756,10 +798,10 @@ class AlertV2:
       ``servicePrincipal/user`` role. If not specified, the alert will run as the request user."""
 
     run_as_user_name: Optional[str] = None
-    """The run as username or application ID of service principal. On Create and Update, this field can
-    be set to application ID of an active service principal. Setting this field requires the
-    servicePrincipal/user role. Deprecated: Use ``run_as`` field instead. This field will be removed
-    in a future release."""
+    """Deprecated: Use ``run_as`` field instead. This field will be removed in a future release. The
+    run as username or application ID of service principal. On Create and Update, this field can be
+    set to application ID of an active service principal. Setting this field requires the
+    servicePrincipal/user role."""
 
     update_time: Optional[str] = None
     """The timestamp indicating when the alert was updated."""
@@ -773,6 +815,8 @@ class AlertV2:
             body["custom_description"] = self.custom_description
         if self.custom_summary is not None:
             body["custom_summary"] = self.custom_summary
+        if self.custom_template_format is not None:
+            body["custom_template_format"] = self.custom_template_format.value
         if self.display_name is not None:
             body["display_name"] = self.display_name
         if self.effective_run_as:
@@ -812,6 +856,8 @@ class AlertV2:
             body["custom_description"] = self.custom_description
         if self.custom_summary is not None:
             body["custom_summary"] = self.custom_summary
+        if self.custom_template_format is not None:
+            body["custom_template_format"] = self.custom_template_format
         if self.display_name is not None:
             body["display_name"] = self.display_name
         if self.effective_run_as:
@@ -849,6 +895,7 @@ class AlertV2:
             create_time=d.get("create_time", None),
             custom_description=d.get("custom_description", None),
             custom_summary=d.get("custom_summary", None),
+            custom_template_format=_enum(d, "custom_template_format", CustomTemplateFormat),
             display_name=d.get("display_name", None),
             effective_run_as=_from_dict(d, "effective_run_as", AlertV2RunAs),
             evaluation=_from_dict(d, "evaluation", AlertV2Evaluation),
@@ -872,11 +919,13 @@ class AlertV2Evaluation:
     """Source column from result to use to evaluate alert"""
 
     comparison_operator: ComparisonOperator
-    """Operator used for comparison in alert evaluation."""
+    """Operator used for comparison in alert evaluation. The alert is triggered when the comparison of
+    the source value with the threshold is true. ``IS_NULL`` and ``IS_NOT_NULL`` take no threshold."""
 
     empty_result_state: Optional[AlertEvaluationState] = None
-    """Alert state if result is empty. Please avoid setting this field to be ``UNKNOWN`` because
-    ``UNKNOWN`` state is planned to be deprecated."""
+    """Alert state if result is empty. If not set, an empty result sets the state to ``ERROR``. Please
+    avoid setting this field to be ``UNKNOWN`` because ``UNKNOWN`` state is planned to be
+    deprecated."""
 
     last_evaluated_at: Optional[str] = None
     """Timestamp of the last evaluation."""
@@ -885,10 +934,12 @@ class AlertV2Evaluation:
     """User or Notification Destination to notify when alert is triggered."""
 
     state: Optional[AlertEvaluationState] = None
-    """Latest state of alert evaluation."""
+    """Latest state of alert evaluation: ``TRIGGERED`` when the condition was met, ``OK`` when it was
+    not, and ``ERROR`` when the evaluation failed."""
 
     threshold: Optional[AlertV2Operand] = None
-    """Threshold to user for alert evaluation, can be a column or a value."""
+    """Threshold to compare the source column against, either another column or a fixed value. Not
+    needed when ``comparison_operator`` is ``IS_NULL`` or ``IS_NOT_NULL``."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertV2Evaluation into a dictionary suitable for use as a JSON request body."""
@@ -955,6 +1006,7 @@ class AlertV2Notification:
     purposes."""
 
     subscriptions: Optional[List[AlertV2Subscription]] = None
+    """Users and notification destinations that receive notifications."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertV2Notification into a dictionary suitable for use as a JSON request body."""
@@ -991,8 +1043,10 @@ class AlertV2Notification:
 @dataclass
 class AlertV2Operand:
     column: Optional[AlertV2OperandColumn] = None
+    """Compare the source against another column of the query result."""
 
     value: Optional[AlertV2OperandValue] = None
+    """Compare the source against a fixed value."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertV2Operand into a dictionary suitable for use as a JSON request body."""
@@ -1023,11 +1077,15 @@ class AlertV2Operand:
 @dataclass
 class AlertV2OperandColumn:
     name: str
+    """Name of the column in the query result."""
 
     aggregation: Optional[Aggregation] = None
-    """If not set, the behavior is equivalent to using ``First row`` in the UI."""
+    """Aggregation applied to the column across all rows of the query result: ``SUM``, ``COUNT``,
+    ``COUNT_DISTINCT``, ``AVG``, ``MEDIAN``, ``MIN``, ``MAX`` or ``STDDEV``. If not set, the value
+    in the first row is used, which is equivalent to using ``First row`` in the UI."""
 
     display: Optional[str] = None
+    """Label for the column in notifications. Defaults to ``name``."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertV2OperandColumn into a dictionary suitable for use as a JSON request body."""
@@ -1062,10 +1120,13 @@ class AlertV2OperandColumn:
 @dataclass
 class AlertV2OperandValue:
     bool_value: Optional[bool] = None
+    """Boolean threshold, for boolean columns."""
 
     double_value: Optional[float] = None
+    """Numeric threshold, for numeric columns."""
 
     string_value: Optional[str] = None
+    """String threshold, for string or timestamp columns."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertV2OperandValue into a dictionary suitable for use as a JSON request body."""
@@ -1135,8 +1196,10 @@ class AlertV2RunAs:
 @dataclass
 class AlertV2Subscription:
     destination_id: Optional[str] = None
+    """ID of the notification destination to notify, as returned by the Notification Destinations API."""
 
     user_email: Optional[str] = None
+    """Email address of the workspace user to notify."""
 
     def as_dict(self) -> dict:
         """Serializes the AlertV2Subscription into a dictionary suitable for use as a JSON request body."""
@@ -1220,8 +1283,11 @@ class Channel:
     chosen only when ``dbsql_version`` is specified."""
 
     dbsql_version: Optional[str] = None
+    """Databricks SQL version to pin to. Set it if and only if name is CHANNEL_NAME_CUSTOM."""
 
     name: Optional[ChannelName] = None
+    """Channel to follow. CHANNEL_NAME_CURRENT is the default, and CHANNEL_NAME_PREVIEW carries the
+    upcoming Databricks SQL release for testing."""
 
     def as_dict(self) -> dict:
         """Serializes the Channel into a dictionary suitable for use as a JSON request body."""
@@ -1493,33 +1559,45 @@ class ComparisonOperator(Enum):
 
 @dataclass
 class CreateAlertRequestAlert:
+    """A legacy Databricks SQL alert. An alert runs a saved query, compares a column of the result
+    against a threshold, and notifies its subscribers when the condition is met. See
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy for details."""
+
     condition: Optional[AlertCondition] = None
-    """Trigger conditions of the alert."""
+    """Condition that triggers the alert: a column of the query result, a comparison operator, and a
+    threshold value. The value in the first row of the column is evaluated; aggregations are not
+    supported through this API."""
 
     custom_body: Optional[str] = None
-    """Custom body of alert notification, if it exists. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom body of the alert notification. It can use the template variables and HTML described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default notification
+    body is used."""
 
     custom_subject: Optional[str] = None
-    """Custom subject of alert notification, if it exists. This can include email subject entries and
-    Slack notification headers, for example. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom subject of the alert notification, used as the email subject or the Slack message header.
+    It can use the template variables described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default subject is
+    used."""
 
     display_name: Optional[str] = None
-    """The display name of the alert."""
+    """Display name of the alert, shown in list views and notifications. It must not be empty."""
 
     notify_on_ok: Optional[bool] = None
-    """Whether to notify alert subscribers when alert returns back to normal."""
+    """Whether to notify subscribers when the alert state changes from ``TRIGGERED`` back to ``OK``.
+    Defaults to true."""
 
     parent_path: Optional[str] = None
-    """The workspace path of the folder containing the alert."""
+    """Workspace path of the folder containing the alert. Defaults to the creator's home folder when
+    omitted on create. It cannot be changed after creation."""
 
     query_id: Optional[str] = None
-    """UUID of the query attached to the alert."""
+    """UUID of the saved query whose result the alert evaluates. The caller must have permission to
+    view the query."""
 
     seconds_to_retrigger: Optional[int] = None
-    """Number of seconds an alert must wait after being triggered to rearm itself. After rearming, it
-    can be triggered again. If 0 or not specified, the alert will not be triggered again."""
+    """Number of seconds the alert waits after a notification before it can notify again while its
+    state stays ``TRIGGERED``. If 0 or not specified, the alert notifies once when its state changes
+    to ``TRIGGERED`` and does not notify again until its state has changed."""
 
     def as_dict(self) -> dict:
         """Serializes the CreateAlertRequestAlert into a dictionary suitable for use as a JSON request body."""
@@ -1580,6 +1658,9 @@ class CreateAlertRequestAlert:
 
 @dataclass
 class CreateQueryRequestQuery:
+    """A saved Databricks SQL query. A query stores the SQL text, the SQL warehouse it runs on, its
+    parameters, and metadata such as the display name, description, owner, and tags."""
+
     apply_auto_limit: Optional[bool] = None
     """Whether to apply a 1000 row limit to the query result."""
 
@@ -1602,12 +1683,16 @@ class CreateQueryRequestQuery:
     """Text of the query to be run."""
 
     run_as_mode: Optional[RunAsMode] = None
-    """Sets the "Run as" role for the object."""
+    """Whose credentials the query runs with when it is shared. ``VIEWER`` uses the credentials of the
+    user running the query. ``OWNER`` uses the owner's credentials where the product supports that,
+    such as for legacy alerts and jobs. When omitted on create, the workspace default applies. A
+    workspace admin can disallow ``OWNER``."""
 
     schema: Optional[str] = None
     """Name of the schema where this query will be executed."""
 
     tags: Optional[List[str]] = None
+    """Tags attached to the query. Tags appear in the query list and can be used to filter it."""
 
     warehouse_id: Optional[str] = None
     """ID of the SQL warehouse attached to the query."""
@@ -1748,6 +1833,7 @@ class CreateVisualizationRequestVisualization:
 class CreateWarehouseRequestWarehouseType(Enum):
     CLASSIC = "CLASSIC"
     PRO = "PRO"
+    REALTIME = "REALTIME"
     TYPE_UNSPECIFIED = "TYPE_UNSPECIFIED"
 
 
@@ -1779,8 +1865,8 @@ class CreateWarehouseResponse:
 @dataclass
 class CronSchedule:
     quartz_cron_schedule: str
-    """A cron expression using quartz syntax that specifies the schedule for this pipeline. Should use
-    the quartz format described here:
+    """A cron expression using quartz syntax that specifies the schedule for this alert. Should use the
+    quartz format described here:
     http://www.quartz-scheduler.org/documentation/quartz-2.1.7/tutorials/tutorial-lesson-06.html"""
 
     timezone_id: str
@@ -1790,7 +1876,7 @@ class CronSchedule:
     for details."""
 
     pause_status: Optional[SchedulePauseStatus] = None
-    """Indicate whether this schedule is paused or not."""
+    """Indicates whether this schedule is paused. While paused, the alert is not evaluated."""
 
     def as_dict(self) -> dict:
         """Serializes the CronSchedule into a dictionary suitable for use as a JSON request body."""
@@ -1822,6 +1908,13 @@ class CronSchedule:
             quartz_cron_schedule=d.get("quartz_cron_schedule", None),
             timezone_id=d.get("timezone_id", None),
         )
+
+
+class CustomTemplateFormat(Enum):
+    """Rendering format for the ``custom_summary`` and ``custom_description`` templates."""
+
+    HTML = "HTML"
+    MARKDOWN = "MARKDOWN"
 
 
 @dataclass
@@ -2115,8 +2208,11 @@ class DatePrecision(Enum):
 @dataclass
 class DateRange:
     start: str
+    """Start of the range in the format ``yyyy-MM-dd``, optionally followed by a time as `` HH:mm`` or
+    `` HH:mm:ss``."""
 
     end: str
+    """End of the range, in the same format as ``start``."""
 
     def as_dict(self) -> dict:
         """Serializes the DateRange into a dictionary suitable for use as a JSON request body."""
@@ -2155,6 +2251,8 @@ class DateRangeValue:
     (YYYY-MM-DD)."""
 
     start_day_of_week: Optional[int] = None
+    """Day the week starts on for week-based dynamic ranges such as ``THIS_WEEK`` and ``LAST_WEEK``,
+    from 0 (Sunday) to 6 (Saturday). Defaults to 0."""
 
     def as_dict(self) -> dict:
         """Serializes the DateRangeValue into a dictionary suitable for use as a JSON request body."""
@@ -2216,7 +2314,8 @@ class DateRangeValueDynamicDateRange(Enum):
 @dataclass
 class DateValue:
     date_value: Optional[str] = None
-    """Manually specified date-time value."""
+    """Manually specified date-time value in the format ``yyyy-MM-dd``, optionally followed by a time
+    as `` HH:mm`` or `` HH:mm:ss``."""
 
     dynamic_date_value: Optional[DateValueDynamicDate] = None
     """Dynamic date-time value based on current date-time."""
@@ -2272,14 +2371,17 @@ class DefaultWarehouseOverride:
     """The type of override behavior."""
 
     default_warehouse_override_id: Optional[str] = None
-    """The ID component of the resource name (user ID)."""
+    """The numeric ID of the user that the override applies to. It is the last component of ``name``."""
 
     name: Optional[str] = None
     """The resource name of the default warehouse override. Format:
-    default-warehouse-overrides/{default_warehouse_override_id}"""
+    default-warehouse-overrides/{default_warehouse_override_id} Responses always contain the numeric
+    user ID, even when the request used ``me``."""
 
     warehouse_id: Optional[str] = None
-    """The specific warehouse ID when type is CUSTOM. Not set for LAST_SELECTED type."""
+    """The ID of the SQL warehouse to preselect when ``type`` is ``CUSTOM``. It is required for
+    ``CUSTOM`` and must be a valid warehouse ID. It is ignored for ``LAST_SELECTED`` and is not
+    returned for that type."""
 
     def as_dict(self) -> dict:
         """Serializes the DefaultWarehouseOverride into a dictionary suitable for use as a JSON request body."""
@@ -2369,6 +2471,7 @@ class Disposition(Enum):
 class EditWarehouseRequestWarehouseType(Enum):
     CLASSIC = "CLASSIC"
     PRO = "PRO"
+    REALTIME = "REALTIME"
     TYPE_UNSPECIFIED = "TYPE_UNSPECIFIED"
 
 
@@ -2414,8 +2517,10 @@ class Empty:
 @dataclass
 class EndpointConfPair:
     key: Optional[str] = None
+    """Name of the configuration parameter."""
 
     value: Optional[str] = None
+    """Value of the configuration parameter."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointConfPair into a dictionary suitable for use as a JSON request body."""
@@ -2509,13 +2614,14 @@ class EndpointInfo:
     
     Supported values:
     
-    - Must be == 0 or >= 10 mins
+    - Must be == 0 or >= 1 min for serverless warehouses.
+    - Must be == 0 or >= 10 mins for classic and pro warehouses.
     - 0 indicates no autostop.
     
     Defaults to 120 mins"""
 
     channel: Optional[Channel] = None
-    """Channel Details"""
+    """Channel that determines which Databricks SQL version the warehouse runs."""
 
     cluster_size: Optional[str] = None
     """Size of the clusters allocated for this warehouse. Increasing the size of a spark cluster allows
@@ -2536,7 +2642,10 @@ class EndpointInfo:
     - 5X-Large"""
 
     creator_name: Optional[str] = None
-    """warehouse creator name"""
+    """Name of the user who created the warehouse. Set by the server and ignored in requests."""
+
+    customer_version_label: Optional[str] = None
+    """Compute version label for a Real-Time warehouse. This field is output only."""
 
     enable_photon: Optional[bool] = None
     """Configures whether the warehouse should use Photon optimized clusters.
@@ -2550,13 +2659,18 @@ class EndpointInfo:
     """Optional health status. Assume the warehouse is healthy if this field is not set."""
 
     id: Optional[str] = None
-    """unique identifier for warehouse"""
+    """Unique identifier of the warehouse."""
 
     instance_profile_arn: Optional[str] = None
     """Deprecated. Instance profile used to pass IAM role to the cluster"""
 
     jdbc_url: Optional[str] = None
-    """the jdbc connection string for this warehouse"""
+    """JDBC connection string for the warehouse."""
+
+    max_dbu: Optional[int] = None
+    """Maximum autoscaling capacity of a Real-Time SQL warehouse, in DBU per hour. Must be at least the
+    minimum DBU for the selected warehouse size and no greater than the configured DBU limit. Actual
+    capacity may be below this ceiling."""
 
     max_num_clusters: Optional[int] = None
     """Maximum number of clusters that the autoscaler will create to handle concurrent queries.
@@ -2582,27 +2696,45 @@ class EndpointInfo:
     Defaults to 1"""
 
     name: Optional[str] = None
-    """Logical name for the cluster.
+    """Logical name for the warehouse.
     
     Supported values:
     
     - Must be unique within an org.
-    - Must be less than 100 characters."""
+    - Must be 1 to 100 characters."""
 
     num_active_sessions: Optional[int] = None
     """Deprecated. current number of active sessions for the warehouse"""
 
     num_clusters: Optional[int] = None
-    """current number of clusters running for the service"""
+    """Number of clusters currently allocated to the warehouse, including clusters that are still
+    starting."""
 
     odbc_params: Optional[OdbcParams] = None
     """ODBC parameters for the SQL warehouse"""
 
+    reyden_cluster_size_multiplier: Optional[float] = None
+    """Cluster size multiplier for Reyden warehouses. Scales the effective compute capacity relative to
+    the nominal virtual cluster size. Only meaningful when the warehouse is of Reyden type.
+    
+    Accepted range: 1.0 to the workspace-configured maximum (decimals allowed). The default maximum
+    is 100.0.
+    
+    - Values below 1.0 are normalized to 1.0.
+    - Values above the configured maximum are capped at that maximum.
+    - When absent, the warehouse is treated as having a multiplier of 1.0."""
+
     spot_instance_policy: Optional[SpotInstancePolicy] = None
-    """Configurations whether the endpoint should use spot instances."""
+    """Configures whether the warehouse should use spot instances. COST_OPTIMIZED uses spot instances
+    where the cloud provider supports them, and RELIABILITY_OPTIMIZED uses on-demand instances only."""
 
     state: Optional[State] = None
-    """state of the endpoint"""
+    """Current state of the warehouse."""
+
+    statement_timeout: Optional[int] = None
+    """Maximum time in seconds that a statement can run on this warehouse before it is cancelled. Set
+    to 0 to remove the warehouse-level timeout. Changing the value of a running warehouse restarts
+    it. See https://docs.databricks.com/aws/en/sql/language-manual/parameters/statement_timeout."""
 
     tags: Optional[EndpointTags] = None
     """A set of key-value pairs that will be tagged on all resources (e.g., AWS instances and EBS
@@ -2613,8 +2745,9 @@ class EndpointInfo:
     - Number of tags < 45."""
 
     warehouse_type: Optional[EndpointInfoWarehouseType] = None
-    """Warehouse type: ``PRO`` or ``CLASSIC``. If you want to use serverless compute, you must set to
-    ``PRO`` and also set the field ``enable_serverless_compute`` to ``true``."""
+    """Warehouse type: ``PRO``, ``CLASSIC``, or ``REALTIME``. For serverless compute, use ``PRO`` or
+    ``REALTIME`` with ``enable_serverless_compute=true``. ``REALTIME`` requires serverless compute
+    and Photon; ``enable_photon`` defaults to ``true``."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointInfo into a dictionary suitable for use as a JSON request body."""
@@ -2627,6 +2760,8 @@ class EndpointInfo:
             body["cluster_size"] = self.cluster_size
         if self.creator_name is not None:
             body["creator_name"] = self.creator_name
+        if self.customer_version_label is not None:
+            body["customer_version_label"] = self.customer_version_label
         if self.enable_photon is not None:
             body["enable_photon"] = self.enable_photon
         if self.enable_serverless_compute is not None:
@@ -2639,6 +2774,8 @@ class EndpointInfo:
             body["instance_profile_arn"] = self.instance_profile_arn
         if self.jdbc_url is not None:
             body["jdbc_url"] = self.jdbc_url
+        if self.max_dbu is not None:
+            body["max_dbu"] = self.max_dbu
         if self.max_num_clusters is not None:
             body["max_num_clusters"] = self.max_num_clusters
         if self.min_num_clusters is not None:
@@ -2651,10 +2788,14 @@ class EndpointInfo:
             body["num_clusters"] = self.num_clusters
         if self.odbc_params:
             body["odbc_params"] = self.odbc_params.as_dict()
+        if self.reyden_cluster_size_multiplier is not None:
+            body["reyden_cluster_size_multiplier"] = self.reyden_cluster_size_multiplier
         if self.spot_instance_policy is not None:
             body["spot_instance_policy"] = self.spot_instance_policy.value
         if self.state is not None:
             body["state"] = self.state.value
+        if self.statement_timeout is not None:
+            body["statement_timeout"] = self.statement_timeout
         if self.tags:
             body["tags"] = self.tags.as_dict()
         if self.warehouse_type is not None:
@@ -2672,6 +2813,8 @@ class EndpointInfo:
             body["cluster_size"] = self.cluster_size
         if self.creator_name is not None:
             body["creator_name"] = self.creator_name
+        if self.customer_version_label is not None:
+            body["customer_version_label"] = self.customer_version_label
         if self.enable_photon is not None:
             body["enable_photon"] = self.enable_photon
         if self.enable_serverless_compute is not None:
@@ -2684,6 +2827,8 @@ class EndpointInfo:
             body["instance_profile_arn"] = self.instance_profile_arn
         if self.jdbc_url is not None:
             body["jdbc_url"] = self.jdbc_url
+        if self.max_dbu is not None:
+            body["max_dbu"] = self.max_dbu
         if self.max_num_clusters is not None:
             body["max_num_clusters"] = self.max_num_clusters
         if self.min_num_clusters is not None:
@@ -2696,10 +2841,14 @@ class EndpointInfo:
             body["num_clusters"] = self.num_clusters
         if self.odbc_params:
             body["odbc_params"] = self.odbc_params
+        if self.reyden_cluster_size_multiplier is not None:
+            body["reyden_cluster_size_multiplier"] = self.reyden_cluster_size_multiplier
         if self.spot_instance_policy is not None:
             body["spot_instance_policy"] = self.spot_instance_policy
         if self.state is not None:
             body["state"] = self.state
+        if self.statement_timeout is not None:
+            body["statement_timeout"] = self.statement_timeout
         if self.tags:
             body["tags"] = self.tags
         if self.warehouse_type is not None:
@@ -2714,20 +2863,24 @@ class EndpointInfo:
             channel=_from_dict(d, "channel", Channel),
             cluster_size=d.get("cluster_size", None),
             creator_name=d.get("creator_name", None),
+            customer_version_label=d.get("customer_version_label", None),
             enable_photon=d.get("enable_photon", None),
             enable_serverless_compute=d.get("enable_serverless_compute", None),
             health=_from_dict(d, "health", EndpointHealth),
             id=d.get("id", None),
             instance_profile_arn=d.get("instance_profile_arn", None),
             jdbc_url=d.get("jdbc_url", None),
+            max_dbu=d.get("max_dbu", None),
             max_num_clusters=d.get("max_num_clusters", None),
             min_num_clusters=d.get("min_num_clusters", None),
             name=d.get("name", None),
             num_active_sessions=_int64(d, "num_active_sessions"),
             num_clusters=d.get("num_clusters", None),
             odbc_params=_from_dict(d, "odbc_params", OdbcParams),
+            reyden_cluster_size_multiplier=d.get("reyden_cluster_size_multiplier", None),
             spot_instance_policy=_enum(d, "spot_instance_policy", SpotInstancePolicy),
             state=_enum(d, "state", State),
+            statement_timeout=d.get("statement_timeout", None),
             tags=_from_dict(d, "tags", EndpointTags),
             warehouse_type=_enum(d, "warehouse_type", EndpointInfoWarehouseType),
         )
@@ -2736,14 +2889,18 @@ class EndpointInfo:
 class EndpointInfoWarehouseType(Enum):
     CLASSIC = "CLASSIC"
     PRO = "PRO"
+    REALTIME = "REALTIME"
     TYPE_UNSPECIFIED = "TYPE_UNSPECIFIED"
 
 
 @dataclass
 class EndpointTagPair:
     key: Optional[str] = None
+    """Tag key. Keys must be unique within the warehouse and cannot use the keys that Databricks
+    reserves for the tags it sets automatically."""
 
     value: Optional[str] = None
+    """Tag value. Keys and values must follow the tagging rules of the cloud provider."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointTagPair into a dictionary suitable for use as a JSON request body."""
@@ -2772,6 +2929,7 @@ class EndpointTagPair:
 @dataclass
 class EndpointTags:
     custom_tags: Optional[List[EndpointTagPair]] = None
+    """User-defined tags, applied in addition to the tags Databricks sets automatically."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointTags into a dictionary suitable for use as a JSON request body."""
@@ -2876,7 +3034,7 @@ class ExternalLink:
     next_chunk_index: Optional[int] = None
     """When fetching, provides the ``chunk_index`` for the *next* chunk. If absent, indicates there are
     no more chunks. The next chunk can be fetched with a
-    :method:statementexecution/getstatementresultchunkn request."""
+    :method:statementexecution/getStatementResultChunkN request."""
 
     next_chunk_internal_link: Optional[str] = None
     """When fetching, provides a link to fetch the *next* chunk. If absent, indicates there are no more
@@ -2963,6 +3121,8 @@ class ExternalQuerySource:
     """The canonical identifier for this Genie space"""
 
     job_info: Optional[ExternalQuerySourceJobInfo] = None
+    """Identifiers of the job, job run, and task run that executed this statement, when it ran as part
+    of a job."""
 
     legacy_dashboard_id: Optional[str] = None
     """The canonical identifier for this legacy dashboard"""
@@ -3149,13 +3309,14 @@ class GetWarehouseResponse:
     
     Supported values:
     
-    - Must be == 0 or >= 10 mins
+    - Must be == 0 or >= 1 min for serverless warehouses.
+    - Must be == 0 or >= 10 mins for classic and pro warehouses.
     - 0 indicates no autostop.
     
     Defaults to 120 mins"""
 
     channel: Optional[Channel] = None
-    """Channel Details"""
+    """Channel that determines which Databricks SQL version the warehouse runs."""
 
     cluster_size: Optional[str] = None
     """Size of the clusters allocated for this warehouse. Increasing the size of a spark cluster allows
@@ -3176,7 +3337,10 @@ class GetWarehouseResponse:
     - 5X-Large"""
 
     creator_name: Optional[str] = None
-    """warehouse creator name"""
+    """Name of the user who created the warehouse. Set by the server and ignored in requests."""
+
+    customer_version_label: Optional[str] = None
+    """Compute version label for a Real-Time warehouse. This field is output only."""
 
     enable_photon: Optional[bool] = None
     """Configures whether the warehouse should use Photon optimized clusters.
@@ -3190,13 +3354,18 @@ class GetWarehouseResponse:
     """Optional health status. Assume the warehouse is healthy if this field is not set."""
 
     id: Optional[str] = None
-    """unique identifier for warehouse"""
+    """Unique identifier of the warehouse."""
 
     instance_profile_arn: Optional[str] = None
     """Deprecated. Instance profile used to pass IAM role to the cluster"""
 
     jdbc_url: Optional[str] = None
-    """the jdbc connection string for this warehouse"""
+    """JDBC connection string for the warehouse."""
+
+    max_dbu: Optional[int] = None
+    """Maximum autoscaling capacity of a Real-Time SQL warehouse, in DBU per hour. Must be at least the
+    minimum DBU for the selected warehouse size and no greater than the configured DBU limit. Actual
+    capacity may be below this ceiling."""
 
     max_num_clusters: Optional[int] = None
     """Maximum number of clusters that the autoscaler will create to handle concurrent queries.
@@ -3222,27 +3391,45 @@ class GetWarehouseResponse:
     Defaults to 1"""
 
     name: Optional[str] = None
-    """Logical name for the cluster.
+    """Logical name for the warehouse.
     
     Supported values:
     
     - Must be unique within an org.
-    - Must be less than 100 characters."""
+    - Must be 1 to 100 characters."""
 
     num_active_sessions: Optional[int] = None
     """Deprecated. current number of active sessions for the warehouse"""
 
     num_clusters: Optional[int] = None
-    """current number of clusters running for the service"""
+    """Number of clusters currently allocated to the warehouse, including clusters that are still
+    starting."""
 
     odbc_params: Optional[OdbcParams] = None
     """ODBC parameters for the SQL warehouse"""
 
+    reyden_cluster_size_multiplier: Optional[float] = None
+    """Cluster size multiplier for Reyden warehouses. Scales the effective compute capacity relative to
+    the nominal virtual cluster size. Only meaningful when the warehouse is of Reyden type.
+    
+    Accepted range: 1.0 to the workspace-configured maximum (decimals allowed). The default maximum
+    is 100.0.
+    
+    - Values below 1.0 are normalized to 1.0.
+    - Values above the configured maximum are capped at that maximum.
+    - When absent, the warehouse is treated as having a multiplier of 1.0."""
+
     spot_instance_policy: Optional[SpotInstancePolicy] = None
-    """Configurations whether the endpoint should use spot instances."""
+    """Configures whether the warehouse should use spot instances. COST_OPTIMIZED uses spot instances
+    where the cloud provider supports them, and RELIABILITY_OPTIMIZED uses on-demand instances only."""
 
     state: Optional[State] = None
-    """state of the endpoint"""
+    """Current state of the warehouse."""
+
+    statement_timeout: Optional[int] = None
+    """Maximum time in seconds that a statement can run on this warehouse before it is cancelled. Set
+    to 0 to remove the warehouse-level timeout. Changing the value of a running warehouse restarts
+    it. See https://docs.databricks.com/aws/en/sql/language-manual/parameters/statement_timeout."""
 
     tags: Optional[EndpointTags] = None
     """A set of key-value pairs that will be tagged on all resources (e.g., AWS instances and EBS
@@ -3253,8 +3440,9 @@ class GetWarehouseResponse:
     - Number of tags < 45."""
 
     warehouse_type: Optional[GetWarehouseResponseWarehouseType] = None
-    """Warehouse type: ``PRO`` or ``CLASSIC``. If you want to use serverless compute, you must set to
-    ``PRO`` and also set the field ``enable_serverless_compute`` to ``true``."""
+    """Warehouse type: ``PRO``, ``CLASSIC``, or ``REALTIME``. For serverless compute, use ``PRO`` or
+    ``REALTIME`` with ``enable_serverless_compute=true``. ``REALTIME`` requires serverless compute
+    and Photon; ``enable_photon`` defaults to ``true``."""
 
     def as_dict(self) -> dict:
         """Serializes the GetWarehouseResponse into a dictionary suitable for use as a JSON request body."""
@@ -3267,6 +3455,8 @@ class GetWarehouseResponse:
             body["cluster_size"] = self.cluster_size
         if self.creator_name is not None:
             body["creator_name"] = self.creator_name
+        if self.customer_version_label is not None:
+            body["customer_version_label"] = self.customer_version_label
         if self.enable_photon is not None:
             body["enable_photon"] = self.enable_photon
         if self.enable_serverless_compute is not None:
@@ -3279,6 +3469,8 @@ class GetWarehouseResponse:
             body["instance_profile_arn"] = self.instance_profile_arn
         if self.jdbc_url is not None:
             body["jdbc_url"] = self.jdbc_url
+        if self.max_dbu is not None:
+            body["max_dbu"] = self.max_dbu
         if self.max_num_clusters is not None:
             body["max_num_clusters"] = self.max_num_clusters
         if self.min_num_clusters is not None:
@@ -3291,10 +3483,14 @@ class GetWarehouseResponse:
             body["num_clusters"] = self.num_clusters
         if self.odbc_params:
             body["odbc_params"] = self.odbc_params.as_dict()
+        if self.reyden_cluster_size_multiplier is not None:
+            body["reyden_cluster_size_multiplier"] = self.reyden_cluster_size_multiplier
         if self.spot_instance_policy is not None:
             body["spot_instance_policy"] = self.spot_instance_policy.value
         if self.state is not None:
             body["state"] = self.state.value
+        if self.statement_timeout is not None:
+            body["statement_timeout"] = self.statement_timeout
         if self.tags:
             body["tags"] = self.tags.as_dict()
         if self.warehouse_type is not None:
@@ -3312,6 +3508,8 @@ class GetWarehouseResponse:
             body["cluster_size"] = self.cluster_size
         if self.creator_name is not None:
             body["creator_name"] = self.creator_name
+        if self.customer_version_label is not None:
+            body["customer_version_label"] = self.customer_version_label
         if self.enable_photon is not None:
             body["enable_photon"] = self.enable_photon
         if self.enable_serverless_compute is not None:
@@ -3324,6 +3522,8 @@ class GetWarehouseResponse:
             body["instance_profile_arn"] = self.instance_profile_arn
         if self.jdbc_url is not None:
             body["jdbc_url"] = self.jdbc_url
+        if self.max_dbu is not None:
+            body["max_dbu"] = self.max_dbu
         if self.max_num_clusters is not None:
             body["max_num_clusters"] = self.max_num_clusters
         if self.min_num_clusters is not None:
@@ -3336,10 +3536,14 @@ class GetWarehouseResponse:
             body["num_clusters"] = self.num_clusters
         if self.odbc_params:
             body["odbc_params"] = self.odbc_params
+        if self.reyden_cluster_size_multiplier is not None:
+            body["reyden_cluster_size_multiplier"] = self.reyden_cluster_size_multiplier
         if self.spot_instance_policy is not None:
             body["spot_instance_policy"] = self.spot_instance_policy
         if self.state is not None:
             body["state"] = self.state
+        if self.statement_timeout is not None:
+            body["statement_timeout"] = self.statement_timeout
         if self.tags:
             body["tags"] = self.tags
         if self.warehouse_type is not None:
@@ -3354,20 +3558,24 @@ class GetWarehouseResponse:
             channel=_from_dict(d, "channel", Channel),
             cluster_size=d.get("cluster_size", None),
             creator_name=d.get("creator_name", None),
+            customer_version_label=d.get("customer_version_label", None),
             enable_photon=d.get("enable_photon", None),
             enable_serverless_compute=d.get("enable_serverless_compute", None),
             health=_from_dict(d, "health", EndpointHealth),
             id=d.get("id", None),
             instance_profile_arn=d.get("instance_profile_arn", None),
             jdbc_url=d.get("jdbc_url", None),
+            max_dbu=d.get("max_dbu", None),
             max_num_clusters=d.get("max_num_clusters", None),
             min_num_clusters=d.get("min_num_clusters", None),
             name=d.get("name", None),
             num_active_sessions=_int64(d, "num_active_sessions"),
             num_clusters=d.get("num_clusters", None),
             odbc_params=_from_dict(d, "odbc_params", OdbcParams),
+            reyden_cluster_size_multiplier=d.get("reyden_cluster_size_multiplier", None),
             spot_instance_policy=_enum(d, "spot_instance_policy", SpotInstancePolicy),
             state=_enum(d, "state", State),
+            statement_timeout=d.get("statement_timeout", None),
             tags=_from_dict(d, "tags", EndpointTags),
             warehouse_type=_enum(d, "warehouse_type", GetWarehouseResponseWarehouseType),
         )
@@ -3376,6 +3584,7 @@ class GetWarehouseResponse:
 class GetWarehouseResponseWarehouseType(Enum):
     CLASSIC = "CLASSIC"
     PRO = "PRO"
+    REALTIME = "REALTIME"
     TYPE_UNSPECIFIED = "TYPE_UNSPECIFIED"
 
 
@@ -3388,8 +3597,10 @@ class GetWorkspaceWarehouseConfigResponse:
     """Deprecated: Use sql_configuration_parameters"""
 
     data_access_config: Optional[List[EndpointConfPair]] = None
-    """Spark confs for external hive metastore configuration JSON serialized size must be less than <=
-    512K"""
+    """Spark configuration applied to every warehouse in the workspace, for example to connect to an
+    external Hive metastore or to configure access to cloud storage. Only allowlisted keys are
+    accepted, and the JSON-serialized size must be at most 512 KB. See
+    https://docs.databricks.com/aws/en/admin/sql/data-access-configuration."""
 
     enable_serverless_compute: Optional[bool] = None
     """Deprecated: only setting this to true is allowed."""
@@ -3398,14 +3609,13 @@ class GetWorkspaceWarehouseConfigResponse:
     """List of Warehouse Types allowed in this workspace (limits allowed value of the type field in
     CreateWarehouse and EditWarehouse). Note: Some types cannot be disabled, they don't need to be
     specified in SetWorkspaceWarehouseConfig. Note: Disabling a type may cause existing warehouses
-    to be converted to another type. Used by frontend to save specific type availability in the
-    warehouse create and edit form UI."""
+    to be converted to another type."""
 
     global_param: Optional[RepeatedEndpointConfPairs] = None
     """Deprecated: Use sql_configuration_parameters"""
 
     google_service_account: Optional[str] = None
-    """GCP only: Google Service Account used to pass to cluster to access Google Cloud Storage"""
+    """GCP only: Google service account that the warehouse clusters use to access Google Cloud Storage."""
 
     instance_profile_arn: Optional[str] = None
     """AWS Only: The instance profile used to pass an IAM role to the SQL warehouses. This
@@ -3415,7 +3625,9 @@ class GetWorkspaceWarehouseConfigResponse:
     """Security policy for warehouses"""
 
     sql_configuration_parameters: Optional[RepeatedEndpointConfPairs] = None
-    """SQL configuration parameters"""
+    """SQL configuration parameters applied to every warehouse in the workspace. Only parameters that
+    can be set at the workspace scope are accepted. See
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-parameters."""
 
     def as_dict(self) -> dict:
         """Serializes the GetWorkspaceWarehouseConfigResponse into a dictionary suitable for use as a JSON request body."""
@@ -3918,8 +4130,10 @@ class LifecycleState(Enum):
 @dataclass
 class ListAlertsResponse:
     next_page_token: Optional[str] = None
+    """Token to pass as ``page_token`` to fetch the next page. Omitted when there are no more pages."""
 
     results: Optional[List[ListAlertsResponseAlert]] = None
+    """Alerts on this page."""
 
     def as_dict(self) -> dict:
         """Serializes the ListAlertsResponse into a dictionary suitable for use as a JSON request body."""
@@ -3950,46 +4164,58 @@ class ListAlertsResponse:
 
 @dataclass
 class ListAlertsResponseAlert:
+    """A legacy Databricks SQL alert. An alert runs a saved query, compares a column of the result
+    against a threshold, and notifies its subscribers when the condition is met. See
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy for details."""
+
     condition: Optional[AlertCondition] = None
-    """Trigger conditions of the alert."""
+    """Condition that triggers the alert: a column of the query result, a comparison operator, and a
+    threshold value. The value in the first row of the column is evaluated; aggregations are not
+    supported through this API."""
 
     create_time: Optional[str] = None
     """The timestamp indicating when the alert was created."""
 
     custom_body: Optional[str] = None
-    """Custom body of alert notification, if it exists. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom body of the alert notification. It can use the template variables and HTML described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default notification
+    body is used."""
 
     custom_subject: Optional[str] = None
-    """Custom subject of alert notification, if it exists. This can include email subject entries and
-    Slack notification headers, for example. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom subject of the alert notification, used as the email subject or the Slack message header.
+    It can use the template variables described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default subject is
+    used."""
 
     display_name: Optional[str] = None
-    """The display name of the alert."""
+    """Display name of the alert, shown in list views and notifications. It must not be empty."""
 
     id: Optional[str] = None
     """UUID identifying the alert."""
 
     lifecycle_state: Optional[LifecycleState] = None
-    """The workspace state of the alert. Used for tracking trashed status."""
+    """Lifecycle state of the alert: ``ACTIVE``, or ``TRASHED`` after it has been moved to the trash."""
 
     notify_on_ok: Optional[bool] = None
-    """Whether to notify alert subscribers when alert returns back to normal."""
+    """Whether to notify subscribers when the alert state changes from ``TRIGGERED`` back to ``OK``.
+    Defaults to true."""
 
     owner_user_name: Optional[str] = None
     """The owner's username. This field is set to "Unavailable" if the user has been deleted."""
 
     query_id: Optional[str] = None
-    """UUID of the query attached to the alert."""
+    """UUID of the saved query whose result the alert evaluates. The caller must have permission to
+    view the query."""
 
     seconds_to_retrigger: Optional[int] = None
-    """Number of seconds an alert must wait after being triggered to rearm itself. After rearming, it
-    can be triggered again. If 0 or not specified, the alert will not be triggered again."""
+    """Number of seconds the alert waits after a notification before it can notify again while its
+    state stays ``TRIGGERED``. If 0 or not specified, the alert notifies once when its state changes
+    to ``TRIGGERED`` and does not notify again until its state has changed."""
 
     state: Optional[AlertState] = None
-    """Current state of the alert's trigger status. This field is set to UNKNOWN if the alert has not
-    yet been evaluated or ran into an error during the last evaluation."""
+    """Current state of the alert's trigger status: ``TRIGGERED`` if the condition was met on the last
+    evaluation, ``OK`` if it was not, and ``UNKNOWN`` if the alert has not yet been evaluated or ran
+    into an error during the last evaluation."""
 
     trigger_time: Optional[str] = None
     """Timestamp when the alert was last triggered, if the alert has been triggered before."""
@@ -4202,8 +4428,10 @@ class ListQueriesResponse:
 @dataclass
 class ListQueryObjectsResponse:
     next_page_token: Optional[str] = None
+    """Token to pass as ``page_token`` to fetch the next page. Omitted when there are no more pages."""
 
     results: Optional[List[ListQueryObjectsResponseQuery]] = None
+    """Queries on this page."""
 
     def as_dict(self) -> dict:
         """Serializes the ListQueryObjectsResponse into a dictionary suitable for use as a JSON request body."""
@@ -4234,6 +4462,9 @@ class ListQueryObjectsResponse:
 
 @dataclass
 class ListQueryObjectsResponseQuery:
+    """A saved Databricks SQL query. A query stores the SQL text, the SQL warehouse it runs on, its
+    parameters, and metadata such as the display name, description, owner, and tags."""
+
     apply_auto_limit: Optional[bool] = None
     """Whether to apply a 1000 row limit to the query result."""
 
@@ -4268,12 +4499,16 @@ class ListQueryObjectsResponseQuery:
     """Text of the query to be run."""
 
     run_as_mode: Optional[RunAsMode] = None
-    """Sets the "Run as" role for the object."""
+    """Whose credentials the query runs with when it is shared. ``VIEWER`` uses the credentials of the
+    user running the query. ``OWNER`` uses the owner's credentials where the product supports that,
+    such as for legacy alerts and jobs. When omitted on create, the workspace default applies. A
+    workspace admin can disallow ``OWNER``."""
 
     schema: Optional[str] = None
     """Name of the schema where this query will be executed."""
 
     tags: Optional[List[str]] = None
+    """Tags attached to the query. Tags appear in the query list and can be used to filter it."""
 
     update_time: Optional[str] = None
     """Timestamp when this query was last updated."""
@@ -4536,6 +4771,7 @@ class MultiValuesOptions:
 @dataclass
 class NumericValue:
     value: Optional[float] = None
+    """Number substituted for the parameter marker when the query runs."""
 
     def as_dict(self) -> dict:
         """Serializes the NumericValue into a dictionary suitable for use as a JSON request body."""
@@ -4578,12 +4814,16 @@ class ObjectTypePlural(Enum):
 @dataclass
 class OdbcParams:
     hostname: Optional[str] = None
+    """Hostname of the workspace to connect to."""
 
     path: Optional[str] = None
+    """HTTP path of the warehouse."""
 
     port: Optional[int] = None
+    """The connection port is always 443."""
 
     protocol: Optional[str] = None
+    """The transport protocol is always https."""
 
     def as_dict(self) -> dict:
         """Serializes the OdbcParams into a dictionary suitable for use as a JSON request body."""
@@ -4738,6 +4978,9 @@ class PlansState(Enum):
 
 @dataclass
 class Query:
+    """A saved Databricks SQL query. A query stores the SQL text, the SQL warehouse it runs on, its
+    parameters, and metadata such as the display name, description, owner, and tags."""
+
     apply_auto_limit: Optional[bool] = None
     """Whether to apply a 1000 row limit to the query result."""
 
@@ -4775,12 +5018,16 @@ class Query:
     """Text of the query to be run."""
 
     run_as_mode: Optional[RunAsMode] = None
-    """Sets the "Run as" role for the object."""
+    """Whose credentials the query runs with when it is shared. ``VIEWER`` uses the credentials of the
+    user running the query. ``OWNER`` uses the owner's credentials where the product supports that,
+    such as for legacy alerts and jobs. When omitted on create, the workspace default applies. A
+    workspace admin can disallow ``OWNER``."""
 
     schema: Optional[str] = None
     """Name of the schema where this query will be executed."""
 
     tags: Optional[List[str]] = None
+    """Tags attached to the query. Tags appear in the query list and can be used to filter it."""
 
     update_time: Optional[str] = None
     """Timestamp when this query was last updated."""
@@ -4998,7 +5245,8 @@ class QueryFilter:
 @dataclass
 class QueryInfo:
     cache_query_id: Optional[str] = None
-    """The ID of the cached query if this result retrieved from cache"""
+    """The ID of the query whose cached result was returned, if this result was retrieved from the
+    cache."""
 
     channel_used: Optional[ChannelInfo] = None
     """SQL Warehouse channel information at the time of query execution"""
@@ -5009,9 +5257,9 @@ class QueryInfo:
     are expected to remain static over time, this cannot be guaranteed."""
 
     duration: Optional[int] = None
-    """Total time of the statement execution. This value does not include the time taken to retrieve
-    the results, which can result in a discrepancy between this value and the start-to-finish
-    wall-clock time."""
+    """Total time of the statement execution, in milliseconds. This value does not include the time
+    taken to retrieve the results, which can result in a discrepancy between this value and the
+    start-to-finish wall-clock time."""
 
     endpoint_id: Optional[str] = None
     """Alias for ``warehouse_id``."""
@@ -5026,25 +5274,26 @@ class QueryInfo:
     """The email address or username of the user whose credentials were used to run the query."""
 
     execution_end_time_ms: Optional[int] = None
-    """The time execution of the query ended."""
+    """The time execution of the query ended, in milliseconds since the Unix epoch."""
 
     is_final: Optional[bool] = None
-    """Whether more updates for the query are expected."""
+    """Whether the query has reached a final state, so no further updates to this record are expected."""
 
     lookup_key: Optional[str] = None
     """A key that can be used to look up query details."""
 
     metrics: Optional[QueryMetrics] = None
-    """Metrics about query execution."""
+    """Metrics about query execution. Only returned when ``include_metrics`` is true in the request."""
 
     plans_state: Optional[PlansState] = None
     """Whether plans exist for the execution, or the reason why they are missing"""
 
     query_end_time_ms: Optional[int] = None
-    """The time the query ended."""
+    """The time the query ended, in milliseconds since the Unix epoch."""
 
     query_id: Optional[str] = None
-    """The query ID."""
+    """The UUID that uniquely identifies the query execution. It matches the statement ID shown in the
+    Query History UI and the values accepted by the ``statement_ids`` filter."""
 
     query_source: Optional[ExternalQuerySource] = None
     """A struct that contains key-value pairs representing Databricks entities that were involved in
@@ -5052,10 +5301,12 @@ class QueryInfo:
     Databricks entities."""
 
     query_start_time_ms: Optional[int] = None
-    """The time the query started."""
+    """The time the query started, in milliseconds since the Unix epoch."""
 
     query_tags: Optional[List[QueryTag]] = None
-    """A query execution can be optionally annotated with query tags"""
+    """Key-value tags attached to the query execution, for example with the ``SET QUERY_TAGS``
+    statement, for grouping and filtering. See
+    https://docs.databricks.com/aws/en/sql/user/queries/query-tags."""
 
     query_text: Optional[str] = None
     """The text of the query."""
@@ -5074,7 +5325,7 @@ class QueryInfo:
     """Type of statement for this query"""
 
     status: Optional[QueryStatus] = None
-    """Query status with one the following values:
+    """Query status with one of the following values:
     
     - ``QUEUED``: Query has been received and queued.
     - ``RUNNING``: Query has started.
@@ -5089,7 +5340,7 @@ class QueryInfo:
     """The email address or username of the user who ran the query."""
 
     warehouse_id: Optional[str] = None
-    """Warehouse ID."""
+    """ID of the warehouse that ran the query."""
 
     def as_dict(self) -> dict:
         """Serializes the QueryInfo into a dictionary suitable for use as a JSON request body."""
@@ -5309,8 +5560,9 @@ class QueryMetrics:
     """Total amount of data sent over the network between executor nodes during shuffle, in bytes."""
 
     overloading_queue_start_timestamp: Optional[int] = None
-    """Timestamp of when the query was enqueued waiting while the warehouse was at max load. This field
-    is optional and will not appear if the query skipped the overloading queue."""
+    """Timestamp of when the query was enqueued waiting while the warehouse was at max load, in
+    milliseconds since the Unix epoch. This field is optional and will not appear if the query
+    skipped the overloading queue."""
 
     photon_total_time_ms: Optional[int] = None
     """Total execution time for all individual Photon query engine tasks in the query, in milliseconds."""
@@ -5324,8 +5576,8 @@ class QueryMetrics:
 
     provisioning_queue_start_timestamp: Optional[int] = None
     """Timestamp of when the query was enqueued waiting for a cluster to be provisioned for the
-    warehouse. This field is optional and will not appear if the query skipped the provisioning
-    queue."""
+    warehouse, in milliseconds since the Unix epoch. This field is optional and will not appear if
+    the query skipped the provisioning queue."""
 
     pruned_bytes: Optional[int] = None
     """Total number of file bytes in all tables not read due to pruning"""
@@ -5334,7 +5586,8 @@ class QueryMetrics:
     """Total number of files from all tables not read due to pruning"""
 
     query_compilation_start_timestamp: Optional[int] = None
-    """Timestamp of when the underlying compute started compilation of the query."""
+    """Timestamp of when the underlying compute started compilation of the query, in milliseconds since
+    the Unix epoch."""
 
     read_bytes: Optional[int] = None
     """Total size of data read by the query, in bytes."""
@@ -5371,8 +5624,7 @@ class QueryMetrics:
     """Total number of rows read by the query."""
 
     runnable_tasks: Optional[int] = None
-    """number of remaining tasks to complete, calculated by autoscaler StatementAnalysis.scala
-    deprecated: use remaining_task_count instead"""
+    """Deprecated: use ``remaining_task_count`` instead. Number of remaining tasks to complete."""
 
     spill_to_disk_bytes: Optional[int] = None
     """Size of data temporarily written to disk while executing the query, in bytes."""
@@ -5388,12 +5640,11 @@ class QueryMetrics:
     """Total execution time of the query from the client’s point of view, in milliseconds."""
 
     work_to_be_done: Optional[int] = None
-    """remaining work to be done across all stages in the query, calculated by autoscaler
-    StatementAnalysis.scala, in milliseconds deprecated: using
-    projected_remaining_task_total_time_ms instead"""
+    """Deprecated: use ``projected_remaining_task_total_time_ms`` instead. Remaining work to be done
+    across all stages in the query, in milliseconds."""
 
     write_remote_bytes: Optional[int] = None
-    """Size pf persistent data written to cloud object storage in your cloud tenant, in bytes."""
+    """Size of persistent data written to cloud object storage in your cloud tenant, in bytes."""
 
     def as_dict(self) -> dict:
         """Serializes the QueryMetrics into a dictionary suitable for use as a JSON request body."""
@@ -5738,8 +5989,10 @@ class QueryTag:
     representation."""
 
     key: str
+    """The key of the tag."""
 
     value: Optional[str] = None
+    """The value of the tag. Key-only tags have no value."""
 
     def as_dict(self) -> dict:
         """Serializes the QueryTag into a dictionary suitable for use as a JSON request body."""
@@ -5771,6 +6024,7 @@ class RepeatedEndpointConfPairs:
     """Deprecated: Use configuration_pairs"""
 
     configuration_pairs: Optional[List[EndpointConfPair]] = None
+    """Configuration parameters, each a key-value pair."""
 
     def as_dict(self) -> dict:
         """Serializes the RepeatedEndpointConfPairs into a dictionary suitable for use as a JSON request body."""
@@ -5837,11 +6091,13 @@ class ResultData:
     formatted as a string. Null values are encoded as JSON ``null``."""
 
     external_links: Optional[List[ExternalLink]] = None
+    """Short-lived cloud-storage links to the result data, used with the ``EXTERNAL_LINKS``
+    disposition."""
 
     next_chunk_index: Optional[int] = None
     """When fetching, provides the ``chunk_index`` for the *next* chunk. If absent, indicates there are
     no more chunks. The next chunk can be fetched with a
-    :method:statementexecution/getstatementresultchunkn request."""
+    :method:statementexecution/getStatementResultChunkN request."""
 
     next_chunk_internal_link: Optional[str] = None
     """When fetching, provides a link to fetch the *next* chunk. If absent, indicates there are no more
@@ -5919,8 +6175,10 @@ class ResultManifest:
     """Array of result set chunk metadata."""
 
     format: Optional[Format] = None
+    """The format of the result data, as requested with ``format``."""
 
     schema: Optional[ResultSchema] = None
+    """The schema of the result set: the ordered list of column descriptions."""
 
     total_byte_count: Optional[int] = None
     """The total number of bytes in the result set. This field is not available when using ``INLINE``
@@ -5992,8 +6250,10 @@ class ResultSchema:
     """The schema is an ordered list of column descriptions."""
 
     column_count: Optional[int] = None
+    """The number of columns in the result set."""
 
     columns: Optional[List[ColumnInfo]] = None
+    """The column descriptions, in result set order."""
 
     def as_dict(self) -> dict:
         """Serializes the ResultSchema into a dictionary suitable for use as a JSON request body."""
@@ -6037,6 +6297,7 @@ class SchedulePauseStatus(Enum):
 @dataclass
 class ServiceError:
     error_code: Optional[ServiceErrorCode] = None
+    """The error code that classifies the failure."""
 
     message: Optional[str] = None
     """A brief summary of the error condition."""
@@ -6155,12 +6416,10 @@ class SpotInstancePolicy(Enum):
 
     The breakdown of how the EndpointSpotInstancePolicy converts to per cloud configurations is:
 
-    +-------+--------------------------------------+--------------------------------+ | Cloud |
-    COST_OPTIMIZED | RELIABILITY_OPTIMIZED |
-    +-------+--------------------------------------+--------------------------------+ | AWS | On
-    Demand Driver with Spot Executors | On Demand Driver and Executors | | AZURE | On Demand Driver
-    and Executors | On Demand Driver and Executors |
-    +-------+--------------------------------------+--------------------------------+"""
+    - AWS, COST_OPTIMIZED: On Demand Driver with Spot Executors.
+    - AWS, RELIABILITY_OPTIMIZED: On Demand Driver and Executors.
+    - AZURE, COST_OPTIMIZED: On Demand Driver and Executors.
+    - AZURE, RELIABILITY_OPTIMIZED: On Demand Driver and Executors."""
 
     COST_OPTIMIZED = "COST_OPTIMIZED"
     POLICY_UNSPECIFIED = "POLICY_UNSPECIFIED"
@@ -6241,15 +6500,26 @@ class StatementParameterListItem:
 
 @dataclass
 class StatementResponse:
+    """Statement Execution works with all SQL warehouse types, including Lakehouse//RT. Statement
+    Execution (Lakehouse//RT) is optimized for Lakehouse//RT warehouses, with lower latency and
+    higher concurrency, and takes ``warehouse_id`` as a path parameter."""
+
     manifest: Optional[ResultManifest] = None
+    """The schema and metadata of the result set. Present when ``status.state`` is ``SUCCEEDED``."""
 
     result: Optional[ResultData] = None
+    """Contains the result data of a single chunk when using ``INLINE`` disposition. When using
+    ``EXTERNAL_LINKS`` disposition, the array ``external_links`` is used instead to provide
+    short-lived cloud-storage URLs to the result data in cloud storage. Exactly one of these
+    alternatives is used. Calls to ``getResultData`` return the link for the requested chunk;
+    ``executeStatement`` and ``getStatementResult`` responses can contain links for multiple chunks."""
 
     statement_id: Optional[str] = None
     """The statement ID is returned upon successfully submitting a SQL statement, and is a required
     reference for all subsequent calls."""
 
     status: Optional[StatementStatus] = None
+    """The execution state of the statement and, if it failed, the error details."""
 
     def as_dict(self) -> dict:
         """Serializes the StatementResponse into a dictionary suitable for use as a JSON request body."""
@@ -6302,6 +6572,7 @@ class StatementStatus:
     """The status response includes execution state and if relevant, error information."""
 
     error: Optional[ServiceError] = None
+    """The error that caused the statement to fail. Only populated when ``state`` is ``FAILED``."""
 
     sql_state: Optional[str] = None
     """SQLSTATE error code returned when the statement execution fails. Only populated when the
@@ -6405,6 +6676,8 @@ class SuccessMessage(Enum):
 @dataclass
 class TaskTimeOverRange:
     entries: Optional[List[TaskTimeOverRangeEntry]] = None
+    """Each entry covers one consecutive time bucket of length ``interval``, starting at
+    ``query_start_time_ms``."""
 
     interval: Optional[int] = None
     """interval length for all entries (difference in start time and end time of an entry range) the
@@ -6710,6 +6983,8 @@ class TerminationReasonType(Enum):
 @dataclass
 class TextValue:
     value: Optional[str] = None
+    """Text substituted for the parameter marker when the query runs. Quotation marks are added around
+    the value automatically."""
 
     def as_dict(self) -> dict:
         """Serializes the TextValue into a dictionary suitable for use as a JSON request body."""
@@ -6734,10 +7009,10 @@ class TextValue:
 @dataclass
 class TimeRange:
     end_time_ms: Optional[int] = None
-    """The end time in milliseconds."""
+    """End of the range, in milliseconds since the Unix epoch."""
 
     start_time_ms: Optional[int] = None
-    """The start time in milliseconds."""
+    """Start of the range, in milliseconds since the Unix epoch."""
 
     def as_dict(self) -> dict:
         """Serializes the TimeRange into a dictionary suitable for use as a JSON request body."""
@@ -6790,33 +7065,44 @@ class TransferOwnershipObjectId:
 
 @dataclass
 class UpdateAlertRequestAlert:
+    """A legacy Databricks SQL alert. An alert runs a saved query, compares a column of the result
+    against a threshold, and notifies its subscribers when the condition is met. See
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy for details."""
+
     condition: Optional[AlertCondition] = None
-    """Trigger conditions of the alert."""
+    """Condition that triggers the alert: a column of the query result, a comparison operator, and a
+    threshold value. The value in the first row of the column is evaluated; aggregations are not
+    supported through this API."""
 
     custom_body: Optional[str] = None
-    """Custom body of alert notification, if it exists. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom body of the alert notification. It can use the template variables and HTML described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default notification
+    body is used."""
 
     custom_subject: Optional[str] = None
-    """Custom subject of alert notification, if it exists. This can include email subject entries and
-    Slack notification headers, for example. See `here
-    <https://docs.databricks.com/sql/user/alerts/index.html>`__ for custom templating instructions."""
+    """Custom subject of the alert notification, used as the email subject or the Slack message header.
+    It can use the template variables described at
+    https://docs.databricks.com/aws/en/sql/user/alerts/legacy. If omitted, the default subject is
+    used."""
 
     display_name: Optional[str] = None
-    """The display name of the alert."""
+    """Display name of the alert, shown in list views and notifications. It must not be empty."""
 
     notify_on_ok: Optional[bool] = None
-    """Whether to notify alert subscribers when alert returns back to normal."""
+    """Whether to notify subscribers when the alert state changes from ``TRIGGERED`` back to ``OK``.
+    Defaults to true."""
 
     owner_user_name: Optional[str] = None
     """The owner's username. This field is set to "Unavailable" if the user has been deleted."""
 
     query_id: Optional[str] = None
-    """UUID of the query attached to the alert."""
+    """UUID of the saved query whose result the alert evaluates. The caller must have permission to
+    view the query."""
 
     seconds_to_retrigger: Optional[int] = None
-    """Number of seconds an alert must wait after being triggered to rearm itself. After rearming, it
-    can be triggered again. If 0 or not specified, the alert will not be triggered again."""
+    """Number of seconds the alert waits after a notification before it can notify again while its
+    state stays ``TRIGGERED``. If 0 or not specified, the alert notifies once when its state changes
+    to ``TRIGGERED`` and does not notify again until its state has changed."""
 
     def as_dict(self) -> dict:
         """Serializes the UpdateAlertRequestAlert into a dictionary suitable for use as a JSON request body."""
@@ -6877,6 +7163,9 @@ class UpdateAlertRequestAlert:
 
 @dataclass
 class UpdateQueryRequestQuery:
+    """A saved Databricks SQL query. A query stores the SQL text, the SQL warehouse it runs on, its
+    parameters, and metadata such as the display name, description, owner, and tags."""
+
     apply_auto_limit: Optional[bool] = None
     """Whether to apply a 1000 row limit to the query result."""
 
@@ -6899,12 +7188,16 @@ class UpdateQueryRequestQuery:
     """Text of the query to be run."""
 
     run_as_mode: Optional[RunAsMode] = None
-    """Sets the "Run as" role for the object."""
+    """Whose credentials the query runs with when it is shared. ``VIEWER`` uses the credentials of the
+    user running the query. ``OWNER`` uses the owner's credentials where the product supports that,
+    such as for legacy alerts and jobs. When omitted on create, the workspace default applies. A
+    workspace admin can disallow ``OWNER``."""
 
     schema: Optional[str] = None
     """Name of the schema where this query will be executed."""
 
     tags: Optional[List[str]] = None
+    """Tags attached to the query. Tags appear in the query list and can be used to filter it."""
 
     warehouse_id: Optional[str] = None
     """ID of the SQL warehouse attached to the query."""
@@ -7415,6 +7708,7 @@ class WarehouseTypePair:
     CreateWarehouse and EditWarehouse"""
 
     warehouse_type: Optional[WarehouseTypePairWarehouseType] = None
+    """Warehouse type that this entry enables or disables."""
 
     def as_dict(self) -> dict:
         """Serializes the WarehouseTypePair into a dictionary suitable for use as a JSON request body."""
@@ -7445,6 +7739,7 @@ class WarehouseTypePair:
 class WarehouseTypePairWarehouseType(Enum):
     CLASSIC = "CLASSIC"
     PRO = "PRO"
+    REALTIME = "REALTIME"
     TYPE_UNSPECIFIED = "TYPE_UNSPECIFIED"
 
 
@@ -7655,6 +7950,7 @@ class AlertsAPI:
         """Creates an alert.
 
         :param alert: :class:`CreateAlertRequestAlert` (optional)
+          The alert to create. A display name, a ``query_id``, and a ``condition`` are required.
         :param auto_resolve_display_name: bool (optional)
           If true, automatically resolve alert display name conflicts. Otherwise, fail the request if the
           alert's display name conflicts with an existing alert's display name.
@@ -7685,6 +7981,7 @@ class AlertsAPI:
         deleted after 30 days.
 
         :param id: str
+          UUID of the alert to move to the trash.
 
 
         """
@@ -7703,6 +8000,7 @@ class AlertsAPI:
         """Gets an alert.
 
         :param id: str
+          UUID of the alert to fetch.
 
         :returns: :class:`Alert`
         """
@@ -7725,7 +8023,9 @@ class AlertsAPI:
         concurrently 10 or more times could result in throttling, service degradation, or a temporary ban.
 
         :param page_size: int (optional)
+          Maximum number of alerts to return per page.
         :param page_token: str (optional)
+          Token from the ``next_page_token`` of a previous response. Omit it to fetch the first page.
 
         :returns: Iterator over :class:`ListAlertsResponseAlert`
         """
@@ -7760,10 +8060,15 @@ class AlertsAPI:
         alert: Optional[UpdateAlertRequestAlert] = None,
         auto_resolve_display_name: Optional[bool] = None,
     ) -> Alert:
-        """Updates an alert.
+        """Updates the fields of an alert named in ``update_mask``. Changing ``owner_user_name`` requires
+        workspace admin privileges; changing any other field requires CAN MANAGE permission on the alert.
 
         :param id: str
+          UUID of the alert to update.
         :param update_mask: str
+          Comma-separated list of the alert fields to update, such as ``display_name`` or ``condition``.
+          Fields not listed keep their current values.
+
           The field mask must be a single string, with multiple fields separated by commas (no spaces). The
           field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
           ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
@@ -7774,6 +8079,7 @@ class AlertsAPI:
           fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
           API changes in the future.
         :param alert: :class:`UpdateAlertRequestAlert` (optional)
+          Alert fields to update. Only the fields named in ``update_mask`` are changed.
         :param auto_resolve_display_name: bool (optional)
           If true, automatically resolve alert display name conflicts. Otherwise, fail the request if the
           alert's display name conflicts with an existing alert's display name.
@@ -7979,7 +8285,8 @@ class AlertsV2API:
         self._api = api_client
 
     def create_alert(self, alert: AlertV2) -> AlertV2:
-        """Create Alert
+        """Creates an alert that runs ``query_text`` on the given schedule and evaluates the result against the
+        configured condition.
 
         :param alert: :class:`AlertV2`
 
@@ -8004,6 +8311,7 @@ class AlertsV2API:
         """Gets an alert.
 
         :param id: str
+          ID of the alert to retrieve, as returned in the alert's ``id`` field.
 
         :returns: :class:`AlertV2`
         """
@@ -8023,7 +8331,9 @@ class AlertsV2API:
         """Gets a list of alerts accessible to the user, ordered by creation time.
 
         :param page_size: int (optional)
+          Maximum number of alerts to return per page. Values above 100 are coerced to 100.
         :param page_token: str (optional)
+          Page token returned as ``next_page_token`` by a previous call. Omit it to retrieve the first page.
 
         :returns: Iterator over :class:`AlertV2`
         """
@@ -8056,6 +8366,7 @@ class AlertsV2API:
         30 days.
 
         :param id: str
+          ID of the alert to move to the trash.
         :param purge: bool (optional)
           Whether to permanently delete the alert. If not set, the alert will only be soft deleted.
 
@@ -8076,21 +8387,16 @@ class AlertsV2API:
         self._api.do("DELETE", f"/api/2.0/alerts/{id}", query=query, headers=headers)
 
     def update_alert(self, id: str, alert: AlertV2, update_mask: str) -> AlertV2:
-        """Update alert
+        """Updates an alert. Only the fields listed in ``update_mask`` are changed; all other fields keep their
+        current values.
 
         :param id: str
           The canonical identifier of the alert to retrieve information about.
         :param alert: :class:`AlertV2`
         :param update_mask: str
-          The field mask must be a single string, with multiple fields separated by commas (no spaces). The
-          field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
-          ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
-          the entire collection field can be specified. Field names must exactly match the resource field
-          names.
-
-          A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
-          fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
-          API changes in the future.
+          Comma-separated list of the alert fields to update, for example ``display_name,query_text`` or
+          ``schedule.pause_status``. Only the listed fields are changed; all other fields keep their current
+          values. ``parent_path`` cannot be updated.
 
         :returns: :class:`AlertV2`
         """
@@ -8590,12 +8896,13 @@ class QueriesAPI:
     def create(
         self, *, auto_resolve_display_name: Optional[bool] = None, query: Optional[CreateQueryRequestQuery] = None
     ) -> Query:
-        """Creates a query.
+        """Creates a query. The caller becomes the owner of the new query.
 
         :param auto_resolve_display_name: bool (optional)
           If true, automatically resolve query display name conflicts. Otherwise, fail the request if the
           query's display name conflicts with an existing query's display name.
         :param query: :class:`CreateQueryRequestQuery` (optional)
+          The query to create. A display name and query text are required.
 
         :returns: :class:`Query`
         """
@@ -8623,6 +8930,7 @@ class QueriesAPI:
         permanently deleted after 30 days.
 
         :param id: str
+          UUID of the query to move to the trash.
 
 
         """
@@ -8641,6 +8949,7 @@ class QueriesAPI:
         """Gets a query.
 
         :param id: str
+          UUID of the query to fetch.
 
         :returns: :class:`Query`
         """
@@ -8663,7 +8972,9 @@ class QueriesAPI:
         concurrently 10 or more times could result in throttling, service degradation, or a temporary ban.
 
         :param page_size: int (optional)
+          Maximum number of queries to return per page. Values above 100 are coerced to 100.
         :param page_token: str (optional)
+          Token from the ``next_page_token`` of a previous response. Omit it to fetch the first page.
 
         :returns: Iterator over :class:`ListQueryObjectsResponseQuery`
         """
@@ -8732,10 +9043,16 @@ class QueriesAPI:
         auto_resolve_display_name: Optional[bool] = None,
         query: Optional[UpdateQueryRequestQuery] = None,
     ) -> Query:
-        """Updates a query.
+        """Updates the fields of a query named in ``update_mask``. Changing ``owner_user_name`` requires
+        workspace admin privileges. Changing ``run_as_mode`` requires CAN MANAGE permission on the query, and
+        only the query owner can switch it to ``OWNER``.
 
         :param id: str
+          UUID of the query to update.
         :param update_mask: str
+          Comma-separated list of the query fields to update, such as the display name or query text. Fields
+          not listed keep their current values.
+
           The field mask must be a single string, with multiple fields separated by commas (no spaces). The
           field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
           ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
@@ -8746,9 +9063,10 @@ class QueriesAPI:
           fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
           API changes in the future.
         :param auto_resolve_display_name: bool (optional)
-          If true, automatically resolve alert display name conflicts. Otherwise, fail the request if the
-          alert's display name conflicts with an existing alert's display name.
+          If true, automatically resolve query display name conflicts. Otherwise, fail the request if the
+          query's display name conflicts with an existing query's display name.
         :param query: :class:`UpdateQueryRequestQuery` (optional)
+          Query fields to update. Only the fields named in ``update_mask`` are changed.
 
         :returns: :class:`Query`
         """
@@ -9082,17 +9400,17 @@ class QueryHistoryAPI:
 
         :param filter_by: :class:`QueryFilter` (optional)
           An optional filter object to limit query history results. Accepts parameters such as user IDs,
-          endpoint IDs, and statuses to narrow the returned data. In a URL, the parameters of this filter are
+          warehouse IDs, and statuses to narrow the returned data. In a URL, the parameters of this filter are
           specified with dot notation. For example: ``filter_by.statement_ids``.
         :param include_metrics: bool (optional)
           Whether to include the query metrics with each query. Only use this for a small subset of queries
           (max_results). Defaults to false.
         :param max_results: int (optional)
-          Limit the number of results returned in one page. Must be less than 1000 and the default is 100.
+          Limit the number of results returned in one page. Must be no more than 1000; the default is 100.
         :param page_token: str (optional)
-          A token that can be used to get the next page of results. The token can contains characters that
-          need to be encoded before using it in a URL. For example, the character '+' needs to be replaced by
-          %2B. This field is optional.
+          A token that can be used to get the next page of results. The token can contain characters that need
+          to be encoded before using it in a URL. For example, the character '+' needs to be replaced by %2B.
+          This field is optional.
 
         :returns: :class:`ListQueriesResponse`
         """
@@ -9382,6 +9700,13 @@ class StatementExecutionAPI:
     We suggest beginning with the `Databricks SQL Statement Execution API tutorial
     <https://docs.databricks.com/sql/api/sql-execution-tutorial.html>`__.
 
+    **Lakehouse//RT warehouses**
+
+    You can run statements on `Lakehouse//RT
+    <https://docs.databricks.com/compute/sql-warehouse/real-time.html>`__ warehouses with this API. For lower
+    latency and higher concurrency, use version 2 of this API, Statement Execution (Lakehouse//RT), instead.
+    It works the same way, except that ``warehouse_id`` is a path parameter.
+
     **Overview of statement execution and result fetching**
 
     Statement execution begins by issuing a :method:statementexecution/executeStatement request with a valid
@@ -9648,9 +9973,16 @@ class StatementExecutionAPI:
 
           The parameters can be passed in the request body as follows:
 
-          ``{ ..., "statement": "SELECT * FROM my_table WHERE name = :my_name AND date = :my_date",
-          "parameters": [ { "name": "my_name", "value": "the name" }, { "name": "my_date", "value":
-          "2020-01-01", "type": "DATE" } ] }``
+          .. code-block::
+
+             {
+             ...,
+             "statement": "SELECT * FROM my_table WHERE name = :my_name AND date = :my_date",
+             "parameters": [
+             { "name": "my_name", "value": "the name" },
+             { "name": "my_date", "value": "2020-01-01", "type": "DATE" }
+             ]
+             }
 
           Currently, positional parameters denoted by a ``?`` marker are not supported by the Databricks SQL
           Statement Execution API.
@@ -9768,6 +10100,7 @@ class StatementExecutionAPI:
           The statement ID is returned upon successfully submitting a SQL statement, and is a required
           reference for all subsequent calls.
         :param chunk_index: int
+          The zero-based index of the result chunk to fetch.
 
         :returns: :class:`ResultData`
         """
@@ -9861,13 +10194,17 @@ class WarehousesAPI:
         channel: Optional[Channel] = None,
         cluster_size: Optional[str] = None,
         creator_name: Optional[str] = None,
+        customer_version_label: Optional[str] = None,
         enable_photon: Optional[bool] = None,
         enable_serverless_compute: Optional[bool] = None,
         instance_profile_arn: Optional[str] = None,
+        max_dbu: Optional[int] = None,
         max_num_clusters: Optional[int] = None,
         min_num_clusters: Optional[int] = None,
         name: Optional[str] = None,
+        reyden_cluster_size_multiplier: Optional[float] = None,
         spot_instance_policy: Optional[SpotInstancePolicy] = None,
+        statement_timeout: Optional[int] = None,
         tags: Optional[EndpointTags] = None,
         warehouse_type: Optional[CreateWarehouseRequestWarehouseType] = None,
     ) -> Wait[GetWarehouseResponse]:
@@ -9879,12 +10216,13 @@ class WarehousesAPI:
 
           Supported values:
 
-          - Must be == 0 or >= 10 mins
+          - Must be == 0 or >= 1 min for serverless warehouses.
+          - Must be == 0 or >= 10 mins for classic and pro warehouses.
           - 0 indicates no autostop.
 
           Defaults to 120 mins
         :param channel: :class:`Channel` (optional)
-          Channel Details
+          Channel that determines which Databricks SQL version the warehouse runs.
         :param cluster_size: str (optional)
           Size of the clusters allocated for this warehouse. Increasing the size of a spark cluster allows you
           to run larger queries on it. If you want to increase the number of concurrent queries, please tune
@@ -9903,7 +10241,9 @@ class WarehousesAPI:
           - 4X-Large
           - 5X-Large
         :param creator_name: str (optional)
-          warehouse creator name
+          Name of the user who created the warehouse. Set by the server and ignored in requests.
+        :param customer_version_label: str (optional)
+          Compute version label for a Real-Time warehouse. This field is output only.
         :param enable_photon: bool (optional)
           Configures whether the warehouse should use Photon optimized clusters.
 
@@ -9912,6 +10252,10 @@ class WarehousesAPI:
           Configures whether the warehouse should use serverless compute
         :param instance_profile_arn: str (optional)
           Deprecated. Instance profile used to pass IAM role to the cluster
+        :param max_dbu: int (optional)
+          Maximum autoscaling capacity of a Real-Time SQL warehouse, in DBU per hour. Must be at least the
+          minimum DBU for the selected warehouse size and no greater than the configured DBU limit. Actual
+          capacity may be below this ceiling.
         :param max_num_clusters: int (optional)
           Maximum number of clusters that the autoscaler will create to handle concurrent queries.
 
@@ -9933,14 +10277,29 @@ class WarehousesAPI:
 
           Defaults to 1
         :param name: str (optional)
-          Logical name for the cluster.
+          Logical name for the warehouse.
 
           Supported values:
 
           - Must be unique within an org.
-          - Must be less than 100 characters.
+          - Must be 1 to 100 characters.
+        :param reyden_cluster_size_multiplier: float (optional)
+          Cluster size multiplier for Reyden warehouses. Scales the effective compute capacity relative to the
+          nominal virtual cluster size. Only meaningful when the warehouse is of Reyden type.
+
+          Accepted range: 1.0 to the workspace-configured maximum (decimals allowed). The default maximum is
+          100.0.
+
+          - Values below 1.0 are normalized to 1.0.
+          - Values above the configured maximum are capped at that maximum.
+          - When absent, the warehouse is treated as having a multiplier of 1.0.
         :param spot_instance_policy: :class:`SpotInstancePolicy` (optional)
-          Configurations whether the endpoint should use spot instances.
+          Configures whether the warehouse should use spot instances. COST_OPTIMIZED uses spot instances where
+          the cloud provider supports them, and RELIABILITY_OPTIMIZED uses on-demand instances only.
+        :param statement_timeout: int (optional)
+          Maximum time in seconds that a statement can run on this warehouse before it is cancelled. Set to 0
+          to remove the warehouse-level timeout. Changing the value of a running warehouse restarts it. See
+          https://docs.databricks.com/aws/en/sql/language-manual/parameters/statement_timeout.
         :param tags: :class:`EndpointTags` (optional)
           A set of key-value pairs that will be tagged on all resources (e.g., AWS instances and EBS volumes)
           associated with this SQL warehouse.
@@ -9949,8 +10308,9 @@ class WarehousesAPI:
 
           - Number of tags < 45.
         :param warehouse_type: :class:`CreateWarehouseRequestWarehouseType` (optional)
-          Warehouse type: ``PRO`` or ``CLASSIC``. If you want to use serverless compute, you must set to
-          ``PRO`` and also set the field ``enable_serverless_compute`` to ``true``.
+          Warehouse type: ``PRO``, ``CLASSIC``, or ``REALTIME``. For serverless compute, use ``PRO`` or
+          ``REALTIME`` with ``enable_serverless_compute=true``. ``REALTIME`` requires serverless compute and
+          Photon; ``enable_photon`` defaults to ``true``.
 
         :returns:
           Long-running operation waiter for :class:`GetWarehouseResponse`.
@@ -9966,20 +10326,28 @@ class WarehousesAPI:
             body["cluster_size"] = cluster_size
         if creator_name is not None:
             body["creator_name"] = creator_name
+        if customer_version_label is not None:
+            body["customer_version_label"] = customer_version_label
         if enable_photon is not None:
             body["enable_photon"] = enable_photon
         if enable_serverless_compute is not None:
             body["enable_serverless_compute"] = enable_serverless_compute
         if instance_profile_arn is not None:
             body["instance_profile_arn"] = instance_profile_arn
+        if max_dbu is not None:
+            body["max_dbu"] = max_dbu
         if max_num_clusters is not None:
             body["max_num_clusters"] = max_num_clusters
         if min_num_clusters is not None:
             body["min_num_clusters"] = min_num_clusters
         if name is not None:
             body["name"] = name
+        if reyden_cluster_size_multiplier is not None:
+            body["reyden_cluster_size_multiplier"] = reyden_cluster_size_multiplier
         if spot_instance_policy is not None:
             body["spot_instance_policy"] = spot_instance_policy.value
+        if statement_timeout is not None:
+            body["statement_timeout"] = statement_timeout
         if tags is not None:
             body["tags"] = tags.as_dict()
         if warehouse_type is not None:
@@ -10007,13 +10375,17 @@ class WarehousesAPI:
         channel: Optional[Channel] = None,
         cluster_size: Optional[str] = None,
         creator_name: Optional[str] = None,
+        customer_version_label: Optional[str] = None,
         enable_photon: Optional[bool] = None,
         enable_serverless_compute: Optional[bool] = None,
         instance_profile_arn: Optional[str] = None,
+        max_dbu: Optional[int] = None,
         max_num_clusters: Optional[int] = None,
         min_num_clusters: Optional[int] = None,
         name: Optional[str] = None,
+        reyden_cluster_size_multiplier: Optional[float] = None,
         spot_instance_policy: Optional[SpotInstancePolicy] = None,
+        statement_timeout: Optional[int] = None,
         tags: Optional[EndpointTags] = None,
         warehouse_type: Optional[CreateWarehouseRequestWarehouseType] = None,
         timeout=timedelta(minutes=20),
@@ -10023,13 +10395,17 @@ class WarehousesAPI:
             channel=channel,
             cluster_size=cluster_size,
             creator_name=creator_name,
+            customer_version_label=customer_version_label,
             enable_photon=enable_photon,
             enable_serverless_compute=enable_serverless_compute,
             instance_profile_arn=instance_profile_arn,
+            max_dbu=max_dbu,
             max_num_clusters=max_num_clusters,
             min_num_clusters=min_num_clusters,
             name=name,
+            reyden_cluster_size_multiplier=reyden_cluster_size_multiplier,
             spot_instance_policy=spot_instance_policy,
+            statement_timeout=statement_timeout,
             tags=tags,
             warehouse_type=warehouse_type,
         ).result(timeout=timeout)
@@ -10038,7 +10414,8 @@ class WarehousesAPI:
         self, default_warehouse_override: DefaultWarehouseOverride, default_warehouse_override_id: str
     ) -> DefaultWarehouseOverride:
         """Creates a new default warehouse override for a user. Users can create their own override. Admins can
-        create overrides for any user.
+        create overrides for any user. If the user already has an override, the request fails with
+        ``ALREADY_EXISTS``.
 
         :param default_warehouse_override: :class:`DefaultWarehouseOverride`
           Required. The default warehouse override to create.
@@ -10116,13 +10493,17 @@ class WarehousesAPI:
         channel: Optional[Channel] = None,
         cluster_size: Optional[str] = None,
         creator_name: Optional[str] = None,
+        customer_version_label: Optional[str] = None,
         enable_photon: Optional[bool] = None,
         enable_serverless_compute: Optional[bool] = None,
         instance_profile_arn: Optional[str] = None,
+        max_dbu: Optional[int] = None,
         max_num_clusters: Optional[int] = None,
         min_num_clusters: Optional[int] = None,
         name: Optional[str] = None,
+        reyden_cluster_size_multiplier: Optional[float] = None,
         spot_instance_policy: Optional[SpotInstancePolicy] = None,
+        statement_timeout: Optional[int] = None,
         tags: Optional[EndpointTags] = None,
         warehouse_type: Optional[EditWarehouseRequestWarehouseType] = None,
     ) -> Wait[GetWarehouseResponse]:
@@ -10136,12 +10517,13 @@ class WarehousesAPI:
 
           Supported values:
 
-          - Must be == 0 or >= 10 mins
+          - Must be == 0 or >= 1 min for serverless warehouses.
+          - Must be == 0 or >= 10 mins for classic and pro warehouses.
           - 0 indicates no autostop.
 
           Defaults to 120 mins
         :param channel: :class:`Channel` (optional)
-          Channel Details
+          Channel that determines which Databricks SQL version the warehouse runs.
         :param cluster_size: str (optional)
           Size of the clusters allocated for this warehouse. Increasing the size of a spark cluster allows you
           to run larger queries on it. If you want to increase the number of concurrent queries, please tune
@@ -10160,7 +10542,9 @@ class WarehousesAPI:
           - 4X-Large
           - 5X-Large
         :param creator_name: str (optional)
-          warehouse creator name
+          Name of the user who created the warehouse. Set by the server and ignored in requests.
+        :param customer_version_label: str (optional)
+          Compute version label for a Real-Time warehouse. This field is output only.
         :param enable_photon: bool (optional)
           Configures whether the warehouse should use Photon optimized clusters.
 
@@ -10169,6 +10553,10 @@ class WarehousesAPI:
           Configures whether the warehouse should use serverless compute
         :param instance_profile_arn: str (optional)
           Deprecated. Instance profile used to pass IAM role to the cluster
+        :param max_dbu: int (optional)
+          Maximum autoscaling capacity of a Real-Time SQL warehouse, in DBU per hour. Must be at least the
+          minimum DBU for the selected warehouse size and no greater than the configured DBU limit. Actual
+          capacity may be below this ceiling.
         :param max_num_clusters: int (optional)
           Maximum number of clusters that the autoscaler will create to handle concurrent queries.
 
@@ -10190,14 +10578,29 @@ class WarehousesAPI:
 
           Defaults to 1
         :param name: str (optional)
-          Logical name for the cluster.
+          Logical name for the warehouse.
 
           Supported values:
 
           - Must be unique within an org.
-          - Must be less than 100 characters.
+          - Must be 1 to 100 characters.
+        :param reyden_cluster_size_multiplier: float (optional)
+          Cluster size multiplier for Reyden warehouses. Scales the effective compute capacity relative to the
+          nominal virtual cluster size. Only meaningful when the warehouse is of Reyden type.
+
+          Accepted range: 1.0 to the workspace-configured maximum (decimals allowed). The default maximum is
+          100.0.
+
+          - Values below 1.0 are normalized to 1.0.
+          - Values above the configured maximum are capped at that maximum.
+          - When absent, the warehouse is treated as having a multiplier of 1.0.
         :param spot_instance_policy: :class:`SpotInstancePolicy` (optional)
-          Configurations whether the endpoint should use spot instances.
+          Configures whether the warehouse should use spot instances. COST_OPTIMIZED uses spot instances where
+          the cloud provider supports them, and RELIABILITY_OPTIMIZED uses on-demand instances only.
+        :param statement_timeout: int (optional)
+          Maximum time in seconds that a statement can run on this warehouse before it is cancelled. Set to 0
+          to remove the warehouse-level timeout. Changing the value of a running warehouse restarts it. See
+          https://docs.databricks.com/aws/en/sql/language-manual/parameters/statement_timeout.
         :param tags: :class:`EndpointTags` (optional)
           A set of key-value pairs that will be tagged on all resources (e.g., AWS instances and EBS volumes)
           associated with this SQL warehouse.
@@ -10206,8 +10609,9 @@ class WarehousesAPI:
 
           - Number of tags < 45.
         :param warehouse_type: :class:`EditWarehouseRequestWarehouseType` (optional)
-          Warehouse type: ``PRO`` or ``CLASSIC``. If you want to use serverless compute, you must set to
-          ``PRO`` and also set the field ``enable_serverless_compute`` to ``true``.
+          Warehouse type: ``PRO``, ``CLASSIC``, or ``REALTIME``. For serverless compute, use ``PRO`` or
+          ``REALTIME`` with ``enable_serverless_compute=true``. ``REALTIME`` requires serverless compute and
+          Photon; ``enable_photon`` defaults to ``true``.
 
         :returns:
           Long-running operation waiter for :class:`GetWarehouseResponse`.
@@ -10223,20 +10627,28 @@ class WarehousesAPI:
             body["cluster_size"] = cluster_size
         if creator_name is not None:
             body["creator_name"] = creator_name
+        if customer_version_label is not None:
+            body["customer_version_label"] = customer_version_label
         if enable_photon is not None:
             body["enable_photon"] = enable_photon
         if enable_serverless_compute is not None:
             body["enable_serverless_compute"] = enable_serverless_compute
         if instance_profile_arn is not None:
             body["instance_profile_arn"] = instance_profile_arn
+        if max_dbu is not None:
+            body["max_dbu"] = max_dbu
         if max_num_clusters is not None:
             body["max_num_clusters"] = max_num_clusters
         if min_num_clusters is not None:
             body["min_num_clusters"] = min_num_clusters
         if name is not None:
             body["name"] = name
+        if reyden_cluster_size_multiplier is not None:
+            body["reyden_cluster_size_multiplier"] = reyden_cluster_size_multiplier
         if spot_instance_policy is not None:
             body["spot_instance_policy"] = spot_instance_policy.value
+        if statement_timeout is not None:
+            body["statement_timeout"] = statement_timeout
         if tags is not None:
             body["tags"] = tags.as_dict()
         if warehouse_type is not None:
@@ -10261,13 +10673,17 @@ class WarehousesAPI:
         channel: Optional[Channel] = None,
         cluster_size: Optional[str] = None,
         creator_name: Optional[str] = None,
+        customer_version_label: Optional[str] = None,
         enable_photon: Optional[bool] = None,
         enable_serverless_compute: Optional[bool] = None,
         instance_profile_arn: Optional[str] = None,
+        max_dbu: Optional[int] = None,
         max_num_clusters: Optional[int] = None,
         min_num_clusters: Optional[int] = None,
         name: Optional[str] = None,
+        reyden_cluster_size_multiplier: Optional[float] = None,
         spot_instance_policy: Optional[SpotInstancePolicy] = None,
+        statement_timeout: Optional[int] = None,
         tags: Optional[EndpointTags] = None,
         warehouse_type: Optional[EditWarehouseRequestWarehouseType] = None,
         timeout=timedelta(minutes=20),
@@ -10277,14 +10693,18 @@ class WarehousesAPI:
             channel=channel,
             cluster_size=cluster_size,
             creator_name=creator_name,
+            customer_version_label=customer_version_label,
             enable_photon=enable_photon,
             enable_serverless_compute=enable_serverless_compute,
             id=id,
             instance_profile_arn=instance_profile_arn,
+            max_dbu=max_dbu,
             max_num_clusters=max_num_clusters,
             min_num_clusters=min_num_clusters,
             name=name,
+            reyden_cluster_size_multiplier=reyden_cluster_size_multiplier,
             spot_instance_policy=spot_instance_policy,
+            statement_timeout=statement_timeout,
             tags=tags,
             warehouse_type=warehouse_type,
         ).result(timeout=timeout)
@@ -10311,8 +10731,8 @@ class WarehousesAPI:
 
     def get_default_warehouse_override(self, name: str) -> DefaultWarehouseOverride:
         """Returns the default warehouse override for a user. Users can fetch their own override. Admins can
-        fetch overrides for any user. If no override exists, the UI will fallback to the workspace default
-        warehouse.
+        fetch overrides for any user. If the user has no override, the request fails with ``NOT_FOUND`` and
+        the workspace default warehouse is used.
 
         :param name: str
           Required. The resource name of the default warehouse override to retrieve. Format:
@@ -10527,26 +10947,30 @@ class WarehousesAPI:
         :param config_param: :class:`RepeatedEndpointConfPairs` (optional)
           Deprecated: Use sql_configuration_parameters
         :param data_access_config: List[:class:`EndpointConfPair`] (optional)
-          Spark confs for external hive metastore configuration JSON serialized size must be less than <= 512K
+          Spark configuration applied to every warehouse in the workspace, for example to connect to an
+          external Hive metastore or to configure access to cloud storage. Only allowlisted keys are accepted,
+          and the JSON-serialized size must be at most 512 KB. See
+          https://docs.databricks.com/aws/en/admin/sql/data-access-configuration.
         :param enable_serverless_compute: bool (optional)
           Deprecated: only setting this to true is allowed.
         :param enabled_warehouse_types: List[:class:`WarehouseTypePair`] (optional)
           List of Warehouse Types allowed in this workspace (limits allowed value of the type field in
           CreateWarehouse and EditWarehouse). Note: Some types cannot be disabled, they don't need to be
           specified in SetWorkspaceWarehouseConfig. Note: Disabling a type may cause existing warehouses to be
-          converted to another type. Used by frontend to save specific type availability in the warehouse
-          create and edit form UI.
+          converted to another type.
         :param global_param: :class:`RepeatedEndpointConfPairs` (optional)
           Deprecated: Use sql_configuration_parameters
         :param google_service_account: str (optional)
-          GCP only: Google Service Account used to pass to cluster to access Google Cloud Storage
+          GCP only: Google service account that the warehouse clusters use to access Google Cloud Storage.
         :param instance_profile_arn: str (optional)
           AWS Only: The instance profile used to pass an IAM role to the SQL warehouses. This configuration is
           also applied to the workspace's serverless compute for notebooks and jobs.
         :param security_policy: :class:`SetWorkspaceWarehouseConfigRequestSecurityPolicy` (optional)
           Security policy for warehouses
         :param sql_configuration_parameters: :class:`RepeatedEndpointConfPairs` (optional)
-          SQL configuration parameters
+          SQL configuration parameters applied to every warehouse in the workspace. Only parameters that can
+          be set at the workspace scope are accepted. See
+          https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-parameters.
 
 
         """
@@ -10646,11 +11070,13 @@ class WarehousesAPI:
         allow_missing: Optional[bool] = None,
     ) -> DefaultWarehouseOverride:
         """Updates an existing default warehouse override for a user. Users can update their own override. Admins
-        can update overrides for any user.
+        can update overrides for any user. If the user has no override, the request fails with ``NOT_FOUND``
+        unless ``allow_missing`` is true.
 
         :param name: str
           The resource name of the default warehouse override. Format:
-          default-warehouse-overrides/{default_warehouse_override_id}
+          default-warehouse-overrides/{default_warehouse_override_id} Responses always contain the numeric
+          user ID, even when the request used ``me``.
         :param default_warehouse_override: :class:`DefaultWarehouseOverride`
           Required. The default warehouse override to update. The name field must be set in the format:
           default-warehouse-overrides/{default_warehouse_override_id} The default_warehouse_override_id can be
@@ -10660,8 +11086,9 @@ class WarehousesAPI:
           be updated. Use "*" to update all fields. When allow_missing is true, this field is ignored and all
           fields are applied.
         :param allow_missing: bool (optional)
-          If set to true, and the override is not found, a new override will be created. In this situation,
-          ``update_mask`` is ignored and all fields are applied. Defaults to false.
+          If set to true, and the override is not found, a new override will be created. Whenever
+          ``allow_missing`` is true, ``update_mask`` is ignored and all fields are applied, whether or not the
+          override already exists. Defaults to false.
 
         :returns: :class:`DefaultWarehouseOverride`
         """

@@ -40,19 +40,23 @@ _LOG = logging.getLogger("databricks.sdk")
 class AuthorizationDetails:
     grant_rules: Optional[List[AuthorizationDetailsGrantRule]] = None
     """Represents downscoped permission rules with specific access rights. This field is specific to
-    ``workspace_rule_set`` constraint."""
+    the ``workspace_rule_set`` constraint."""
 
     resource_legacy_acl_path: Optional[str] = None
-    """The acl path of the tree store resource resource."""
+    """The legacy ACL path of the workspace object that the rule applies to."""
 
     resource_name: Optional[str] = None
-    """The resource name to which the authorization rule applies. This field is specific to
-    ``workspace_rule_set`` constraint. Format:
-    ``workspaces/{workspace_id}/dashboards/{dashboard_id}``"""
+    """The resource name to which the authorization rule applies. This field is specific to the
+    ``workspace_rule_set`` constraint. Format: ``workspaces/{workspace_id}`` for a workspace-level
+    rule, ``workspaces/{workspace_id}/dashboards/{dashboard_id}`` or
+    ``workspaces/{workspace_id}/dashboards/{tree_node_id}`` for a rule on a dashboard, or
+    ``workspaces/{workspace_id}/inference-endpoints/{endpoint_id}`` for a rule on a serving
+    endpoint. The dashboard's access check uses the ``{tree_node_id}`` form. Pass the entries
+    returned by ``GetPublishedDashboardTokenInfo`` rather than building them."""
 
     type: Optional[str] = None
-    """The type of authorization downscoping policy. Ex: ``workspace_rule_set`` defines access rules
-    for a specific workspace resource"""
+    """The type of authorization downscoping policy. A ``workspace_rule_set`` policy defines access
+    rules for a specific workspace resource."""
 
     def as_dict(self) -> dict:
         """Serializes the AuthorizationDetails into a dictionary suitable for use as a JSON request body."""
@@ -94,9 +98,7 @@ class AuthorizationDetails:
 @dataclass
 class AuthorizationDetailsGrantRule:
     permission_set: Optional[str] = None
-    """Permission sets for dashboard are defined in
-    iam-common/rbac-common/permission-sets/definitions/TreeStoreBasePermissionSets Ex:
-    ``permissionSets/dashboard.runner``"""
+    """The permission set that the rule grants on the resource."""
 
     def as_dict(self) -> dict:
         """Serializes the AuthorizationDetailsGrantRule into a dictionary suitable for use as a JSON request body."""
@@ -121,10 +123,10 @@ class AuthorizationDetailsGrantRule:
 @dataclass
 class CronSchedule:
     quartz_cron_expression: str
-    """A cron expression using quartz syntax. EX: ``0 0 8 * * ?`` represents everyday at 8am. See `Cron
-    Trigger
-    <http://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/crontrigger.html>`__ for
-    details."""
+    """A cron expression in Quartz syntax that defines when the schedule runs. See the `Quartz cron
+    trigger tutorial
+    <https://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/crontrigger.html>`__ for
+    the syntax."""
 
     timezone_id: str
     """A Java timezone id. The schedule will be resolved with respect to this timezone. See `Java
@@ -163,7 +165,9 @@ class Dashboard:
     """UUID identifying the dashboard."""
 
     display_name: Optional[str] = None
-    """The display name of the dashboard."""
+    """The display name of the dashboard. It is also the file name of the dashboard asset in the
+    workspace, so it must be unique within the parent folder, cannot contain ``/``, and cannot end
+    with ``.json``, ``.lvdash`` or ``.yml``. The display name must not exceed 500 characters."""
 
     etag: Optional[str] = None
     """The etag for the dashboard. Can be optionally provided on updates to ensure that the dashboard
@@ -174,18 +178,20 @@ class Dashboard:
 
     parent_path: Optional[str] = None
     """The workspace path of the folder containing the dashboard. Includes leading slash and no
-    trailing slash. This field is excluded in List Dashboards responses."""
+    trailing slash. The folder must already exist; when omitted on create, the dashboard is created
+    in the caller's home folder. This field is excluded in List Dashboards responses."""
 
     path: Optional[str] = None
     """The workspace path of the dashboard asset, including the file name. Exported dashboards always
     have the file extension ``.lvdash.json``. This field is excluded in List Dashboards responses."""
 
     serialized_dashboard: Optional[str] = None
-    """The contents of the dashboard in serialized string form. This field is excluded in List
-    Dashboards responses. Use the `get dashboard API
-    <https://docs.databricks.com/api/workspace/lakeview/get>`__ to retrieve an example response,
-    which includes the ``serialized_dashboard`` field. This field provides the structure of the JSON
-    string that represents the dashboard's layout and components."""
+    """The dashboard definition (datasets, pages and widgets) as a JSON string, in the same format as a
+    dashboard file exported from the workspace (``.lvdash.json``). When omitted on create, an empty
+    dashboard is created; when omitted on update, the existing definition is kept and only the other
+    fields change. Use the `get dashboard API
+    <https://docs.databricks.com/api/workspace/lakeview/get>`__ on an existing dashboard to see a
+    complete example. This field is excluded in List Dashboards responses."""
 
     update_time: Optional[str] = None
     """The timestamp of when the dashboard was last updated by the user. This field is excluded in List
@@ -300,10 +306,11 @@ class EvaluationStatusType(Enum):
 
 @dataclass
 class GenieAttachment:
-    """Genie AI Response"""
+    """One part of Genie's response to a message. Exactly one of the attachment fields is set."""
 
     attachment_id: Optional[str] = None
-    """Attachment ID"""
+    """The ID of the attachment. The attachment query-result, execute-query, download, and
+    visualization endpoints take this ID."""
 
     query: Optional[GenieQueryAttachment] = None
     """Query Attachment if Genie responds with a SQL query"""
@@ -369,19 +376,20 @@ class GenieConversation:
     """Genie space ID"""
 
     title: str
-    """Conversation title"""
+    """Title of the conversation. Genie sets it to the text of the first message, truncated to 255
+    characters."""
 
     conversation_id: str
     """Conversation ID"""
 
     created_timestamp: Optional[int] = None
-    """Timestamp when the message was created"""
+    """Time when the conversation was created, in milliseconds since the Unix epoch."""
 
     id: Optional[str] = None
     """Conversation ID. Legacy identifier, use conversation_id instead"""
 
     last_updated_timestamp: Optional[int] = None
-    """Timestamp when the message was last updated"""
+    """Time when the conversation was last updated, in milliseconds since the Unix epoch."""
 
     user_id: Optional[int] = None
     """ID of the user who created the conversation"""
@@ -440,15 +448,20 @@ class GenieConversation:
 
 @dataclass
 class GenieConversationSummary:
+    """A summary of a conversation, as returned when listing the conversations in a space."""
+
     conversation_id: str
+    """The ID of the conversation."""
 
     agent_type: Optional[GenieConversationType] = None
     """Whether this is a classic chat or an agent-mode conversation. Allows callers to route message
     retrieval (chat vs. agent endpoint) without an extra lookup."""
 
     created_timestamp: Optional[int] = None
+    """Time when the conversation was created, in milliseconds since the Unix epoch."""
 
     title: Optional[str] = None
+    """The title of the conversation."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieConversationSummary into a dictionary suitable for use as a JSON request body."""
@@ -505,13 +518,16 @@ class GenieEvalAssessment(Enum):
 @dataclass
 class GenieEvalResponse:
     response: Optional[str] = None
-    """The response content (either text or SQL query)."""
+    """The content of this entry is the SQL statement when ``response_type`` is SQL, or Genie's text
+    answer when it is TEXT."""
 
     response_type: Optional[GenieEvalResponseType] = None
-    """Type of response"""
+    """Whether this entry is a SQL statement or a text answer."""
 
     sql_execution_result: Optional[sql.StatementResponse] = None
-    """SQL Statement Execution response."""
+    """Result of executing the SQL statement, only set when ``response_type`` is SQL. The value has the
+    structure of a `Statement Execution API response
+    <https://docs.databricks.com/api/statement-execution/v1/get-statement-result>`__."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieEvalResponse into a dictionary suitable for use as a JSON request body."""
@@ -566,16 +582,21 @@ class GenieEvalResult:
     """The ID of the benchmark question that was evaluated."""
 
     benchmark_answer: Optional[str] = None
-    """Stored snapshot of original benchmark answer text."""
+    """Benchmark SQL statement that defines the expected answer, as it was when the run started."""
 
     created_by_user: Optional[int] = None
-    """User ID who created evaluation result."""
+    """ID of the user who started the evaluation run."""
 
     question: Optional[str] = None
-    """Stored snapshot of original benchmark question text."""
+    """Text of the benchmark question as it was when the run started. Later edits to the question do
+    not change it."""
 
     status: Optional[EvaluationStatusType] = None
-    """Current status of this evaluation result."""
+    """Current status of this result. NOT_STARTED and RUNNING mean the question has not finished. DONE
+    means Genie answered and the response was assessed. EVALUATION_FAILED means Genie could not
+    answer the question or the benchmark SQL could not run. EVALUATION_CANCELLED and
+    EVALUATION_TIMEOUT mean the run was cancelled or its background job stopped before this question
+    finished."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieEvalResult into a dictionary suitable for use as a JSON request body."""
@@ -643,10 +664,14 @@ class GenieEvalResultDetails:
     """The ID of the benchmark question that was evaluated."""
 
     actual_response: Optional[List[GenieEvalResponse]] = None
-    """The actual response generated by Genie."""
+    """Genie's response to the benchmark question. A SQL entry carries the generated statement and its
+    execution result, and a TEXT entry carries Genie's text answer. The list is empty when Genie
+    produced no response."""
 
     assessment: Optional[GenieEvalAssessment] = None
-    """Assessment of the evaluation result: good, bad, or needs review"""
+    """Outcome of comparing Genie's response with the benchmark. GOOD means the results matched, BAD
+    means they differed, and NEEDS_REVIEW means the comparison was inconclusive and a person should
+    review the result. The value is only meaningful once the result status is DONE."""
 
     assessment_reasons: Optional[List[ScoreReason]] = None
     """Reasons for the assessment score.
@@ -702,13 +727,16 @@ class GenieEvalResultDetails:
     - LLM_JUDGE_SEMANTIC_ERROR (deprecated)"""
 
     eval_run_status: Optional[EvaluationStatusType] = None
-    """Current status of the evaluation run."""
+    """Current status of this evaluation result, not of the whole run. Once the status is DONE, the
+    response and automatic assessment are complete. A user can still change the assessment manually."""
 
     expected_response: Optional[List[GenieEvalResponse]] = None
-    """The expected responses from the benchmark."""
+    """The expected answer from the benchmark question: one SQL entry with the benchmark SQL statement
+    and its execution result."""
 
     manual_assessment: Optional[bool] = None
-    """Whether this evaluation was manually assessed."""
+    """Whether a user set the assessment manually after reviewing the result. A manual assessment
+    replaces the automatic one and clears ``assessment_reasons``."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieEvalResultDetails into a dictionary suitable for use as a JSON request body."""
@@ -774,7 +802,11 @@ class GenieEvalResultDetails:
 
 @dataclass
 class GenieEvalRunResponse:
-    """A benchmark evaluation run. The public benchmark API currently evaluates chat-mode responses."""
+    """A benchmark evaluation run. A run asks Genie each selected benchmark question in a Genie space,
+    compares every response with the benchmark SQL, and records one evaluation result per question.
+    Runs execute asynchronously; poll the run until its status is terminal, then list its results.
+    All evaluation run methods require CAN EDIT permission on the space. The public benchmark API
+    currently evaluates chat-mode responses."""
 
     eval_run_id: str
     """The unique identifier for the evaluation run."""
@@ -783,19 +815,27 @@ class GenieEvalRunResponse:
     """Timestamp when the evaluation run was created (milliseconds since epoch)."""
 
     eval_run_status: Optional[EvaluationStatusType] = None
-    """Current status of the evaluation run."""
+    """Current status of the run, derived from the statuses of its results. Unless a result has timed
+    out or the run has been cancelled, the run is RUNNING while any question has not finished. It is
+    DONE once every question has finished, whether it was scored or failed. EVALUATION_CANCELLED
+    means the run was cancelled before all questions finished, and EVALUATION_TIMEOUT means the
+    background evaluation job stopped before they did. DONE, EVALUATION_CANCELLED and
+    EVALUATION_TIMEOUT are terminal run statuses. NOT_STARTED and EVALUATION_FAILED appear only on
+    individual results."""
 
     last_updated_timestamp: Optional[int] = None
     """Timestamp when the evaluation run was last updated (milliseconds since epoch)."""
 
     num_correct: Optional[int] = None
-    """Number of questions answered correctly."""
+    """Number of questions whose result is assessed GOOD, including results assessed manually."""
 
     num_done: Optional[int] = None
-    """Number of questions that have been completed."""
+    """Number of questions that have finished, either scored (DONE) or failed (EVALUATION_FAILED).
+    Cancelled and timed-out questions are not counted."""
 
     num_needs_review: Optional[int] = None
-    """Number of questions that need manual review."""
+    """Number of finished questions whose result is assessed NEEDS_REVIEW and has not been reviewed
+    manually yet."""
 
     num_questions: Optional[int] = None
     """Total number of questions in the evaluation run."""
@@ -1243,10 +1283,11 @@ class GenieMessage:
     """Message ID"""
 
     attachments: Optional[List[GenieAttachment]] = None
-    """AI-generated response to the message"""
+    """Genie's response to the message. Each attachment holds one part of the response, such as a text
+    answer or a SQL query."""
 
     created_timestamp: Optional[int] = None
-    """Timestamp when the message was created"""
+    """Time when the message was created, in milliseconds since the Unix epoch."""
 
     error: Optional[MessageError] = None
     """Error message if Genie failed to respond to the message"""
@@ -1258,7 +1299,7 @@ class GenieMessage:
     """Message ID. Legacy identifier, use message_id instead"""
 
     last_updated_timestamp: Optional[int] = None
-    """Timestamp when the message was last updated"""
+    """Time when the message was last updated, in milliseconds since the Unix epoch."""
 
     query_result: Optional[Result] = None
     """The result of SQL query if the message includes a query attachment. Deprecated. Use
@@ -1439,6 +1480,7 @@ class GenieQueryAttachment:
     """Time when the user updated the query last"""
 
     parameters: Optional[List[QueryAttachmentParameter]] = None
+    """The parameters of the SQL query, when the query is parameterized."""
 
     query: Optional[str] = None
     """AI generated SQL query"""
@@ -1552,6 +1594,10 @@ class GenieResultMetadata:
 
 @dataclass
 class GenieSpace:
+    """A Genie space that business users query in natural language. Its configuration (data sources,
+    instructions, sample questions and benchmarks) travels as a JSON string in ``serialized_space``;
+    the other fields are metadata about the space."""
+
     space_id: str
     """Genie space ID"""
 
@@ -1569,19 +1615,20 @@ class GenieSpace:
     concurrent changes."""
 
     parent_path: Optional[str] = None
-    """Parent folder path of the Genie Space"""
+    """Path of the workspace folder that contains the space."""
 
     serialized_space: Optional[str] = None
-    """The contents of the Genie Space in serialized string form. This field is excluded in List Genie
-    spaces responses. Use the [Get Genie Space](:method:genie/getspace) API to retrieve an example
-    response, which includes the ``serialized_space`` field. This field provides the structure of
-    the JSON string that represents the space's layout and components."""
+    """Configuration of the space (data sources, instructions, sample questions and benchmarks) as a
+    JSON string. [Get Genie Space](:method:genie/getspace) returns it only when
+    ``include_serialized_space`` is true, and List Genie spaces never returns it. For the JSON
+    format and its validation rules, see
+    https://docs.databricks.com/aws/en/genie-agents/conversation-api."""
 
     update_time: Optional[Timestamp] = None
     """Time when the Genie space was last modified, matching the value shown in the Genie Agent UI."""
 
     warehouse_id: Optional[str] = None
-    """Warehouse associated with the Genie Space"""
+    """ID of the SQL warehouse that runs the queries Genie generates for this space."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieSpace into a dictionary suitable for use as a JSON request body."""
@@ -1654,8 +1701,10 @@ class GenieStartConversationResponse:
     """Conversation ID"""
 
     conversation: Optional[GenieConversation] = None
+    """The newly created conversation."""
 
     message: Optional[GenieMessage] = None
+    """The first message of the conversation, in its initial state."""
 
     def as_dict(self) -> dict:
         """Serializes the GenieStartConversationResponse into a dictionary suitable for use as a JSON request body."""
@@ -1759,16 +1808,17 @@ class GenieVizAttachment:
 @dataclass
 class GetPublishedDashboardTokenInfoResponse:
     authorization_details: Optional[List[AuthorizationDetails]] = None
-    """Authorization constraints for accessing the published dashboard. Currently includes
-    ``workspace_rule_set`` and could be enriched with ``unity_catalog_privileges`` before oAuth
-    token generation."""
+    """Authorization constraints that restrict the minted token to viewing the published dashboard and
+    querying the serving endpoints listed in ``serving_endpoint_ids``. Pass them to the OAuth token
+    endpoint serialized as a JSON array."""
 
     custom_claim: Optional[str] = None
-    """Custom claim generated from external_value and external_viewer_id. Format:
+    """Custom claim that carries ``external_value`` and ``external_viewer_id`` into the minted token.
+    It is only present when at least one of those query parameters was provided. Format:
     ``urn:aibi:external_data:<external_value>:<external_viewer_id>:<dashboard_id>``"""
 
     scope: Optional[str] = None
-    """Scope defining access permissions."""
+    """The space-separated OAuth scopes to request when minting the token."""
 
     def as_dict(self) -> dict:
         """Serializes the GetPublishedDashboardTokenInfoResponse into a dictionary suitable for use as a JSON request body."""
@@ -1911,8 +1961,10 @@ class ListSubscriptionsResponse:
 @dataclass
 class MessageError:
     error: Optional[str] = None
+    """A human-readable description of the error."""
 
     type: Optional[MessageErrorType] = None
+    """The category of the error."""
 
     def as_dict(self) -> dict:
         """Serializes the MessageError into a dictionary suitable for use as a JSON request body."""
@@ -2039,13 +2091,17 @@ class PublishedDashboard:
     """The display name of the published dashboard."""
 
     embed_credentials: Optional[bool] = None
-    """Indicates whether credentials are embedded in the published dashboard."""
+    """Whether the publisher's credentials are embedded in the published dashboard. When true, viewers
+    run the dashboard's queries with the publisher's data permissions (shared data permissions);
+    when false, each viewer runs them with their own data permissions."""
 
     revision_create_time: Optional[str] = None
-    """The timestamp of when the published dashboard was last revised."""
+    """The timestamp of when the current published version was created, that is, when the dashboard was
+    last published."""
 
     warehouse_id: Optional[str] = None
-    """The warehouse ID used to run the published dashboard."""
+    """The ID of the SQL warehouse that runs the published dashboard's queries. It is the warehouse
+    given when the dashboard was published, or the draft's warehouse if none was given."""
 
     def as_dict(self) -> dict:
         """Serializes the PublishedDashboard into a dictionary suitable for use as a JSON request body."""
@@ -2087,10 +2143,13 @@ class PublishedDashboard:
 @dataclass
 class QueryAttachmentParameter:
     keyword: Optional[str] = None
+    """The name of the parameter as referenced in the SQL query."""
 
     sql_type: Optional[str] = None
+    """The SQL type of the parameter value."""
 
     value: Optional[str] = None
+    """The value bound to the parameter."""
 
     def as_dict(self) -> dict:
         """Serializes the QueryAttachmentParameter into a dictionary suitable for use as a JSON request body."""
@@ -2201,25 +2260,44 @@ class RevertDashboardResponse:
 
 @dataclass
 class Schedule:
+    """A schedule periodically runs a dashboard on a cron cadence. Each run executes the dashboard's
+    queries to refresh its cached data and sends a snapshot of the dashboard to the schedule's
+    subscribers. See `Manage scheduled dashboard updates and subscriptions
+    <https://docs.databricks.com/dashboards/share/schedule-subscribe>`__ for details."""
+
     cron_schedule: CronSchedule
-    """The cron expression describing the frequency of the periodic refresh for this schedule."""
+    """The cron expression and time zone that define when the schedule runs."""
+
+    attachment: Optional[ScheduleAttachment] = None
+    """The configuration for the files attached to the dashboard snapshot notification. It controls the
+    underlying data of dashboard widgets that are attached as data files and which pages are
+    included in the attached PDF. If not specified, only the first dashboard page is included in the
+    attached PDF, and no tabular data files are attached."""
 
     create_time: Optional[str] = None
     """A timestamp indicating when the schedule was created."""
+
+    custom_subject: Optional[str] = None
+    """Allows users to specify a custom subject line on the email sent to subscribers."""
 
     dashboard_id: Optional[str] = None
     """UUID identifying the dashboard to which the schedule belongs."""
 
     display_name: Optional[str] = None
-    """The display name for schedule."""
+    """The name of the schedule, as shown in the dashboard's list of schedules."""
 
     etag: Optional[str] = None
     """The etag for the schedule. Must be left empty on create, must be provided on updates to ensure
     that the schedule has not been modified since the last read, and can be optionally provided on
     delete."""
 
+    filters: Optional[List[ScheduleFilter]] = None
+    """Dashboard filter values applied during schedule execution. Each entry targets a filter widget by
+    ``page_id`` and ``widget_id``. The limit is server-configured."""
+
     pause_status: Optional[SchedulePauseStatus] = None
-    """The status indicates whether this schedule is paused or not."""
+    """Whether the schedule is paused. A paused schedule keeps its configuration and subscribers, but
+    the dashboard is not refreshed and no notifications are sent until the schedule is unpaused."""
 
     schedule_id: Optional[str] = None
     """UUID identifying the schedule."""
@@ -2228,21 +2306,28 @@ class Schedule:
     """A timestamp indicating when the schedule was last updated."""
 
     warehouse_id: Optional[str] = None
-    """The warehouse id to run the dashboard with for the schedule."""
+    """The ID of the SQL warehouse that runs the dashboard's queries during scheduled refreshes. If
+    omitted, the warehouse of the published dashboard is used."""
 
     def as_dict(self) -> dict:
         """Serializes the Schedule into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.attachment:
+            body["attachment"] = self.attachment.as_dict()
         if self.create_time is not None:
             body["create_time"] = self.create_time
         if self.cron_schedule:
             body["cron_schedule"] = self.cron_schedule.as_dict()
+        if self.custom_subject is not None:
+            body["custom_subject"] = self.custom_subject
         if self.dashboard_id is not None:
             body["dashboard_id"] = self.dashboard_id
         if self.display_name is not None:
             body["display_name"] = self.display_name
         if self.etag is not None:
             body["etag"] = self.etag
+        if self.filters:
+            body["filters"] = [v.as_dict() for v in self.filters]
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status.value
         if self.schedule_id is not None:
@@ -2256,16 +2341,22 @@ class Schedule:
     def as_shallow_dict(self) -> dict:
         """Serializes the Schedule into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.attachment:
+            body["attachment"] = self.attachment
         if self.create_time is not None:
             body["create_time"] = self.create_time
         if self.cron_schedule:
             body["cron_schedule"] = self.cron_schedule
+        if self.custom_subject is not None:
+            body["custom_subject"] = self.custom_subject
         if self.dashboard_id is not None:
             body["dashboard_id"] = self.dashboard_id
         if self.display_name is not None:
             body["display_name"] = self.display_name
         if self.etag is not None:
             body["etag"] = self.etag
+        if self.filters:
+            body["filters"] = self.filters
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status
         if self.schedule_id is not None:
@@ -2280,15 +2371,269 @@ class Schedule:
     def from_dict(cls, d: Dict[str, Any]) -> Schedule:
         """Deserializes the Schedule from a dictionary."""
         return cls(
+            attachment=_from_dict(d, "attachment", ScheduleAttachment),
             create_time=d.get("create_time", None),
             cron_schedule=_from_dict(d, "cron_schedule", CronSchedule),
+            custom_subject=d.get("custom_subject", None),
             dashboard_id=d.get("dashboard_id", None),
             display_name=d.get("display_name", None),
             etag=d.get("etag", None),
+            filters=_repeated_dict(d, "filters", ScheduleFilter),
             pause_status=_enum(d, "pause_status", SchedulePauseStatus),
             schedule_id=d.get("schedule_id", None),
             update_time=d.get("update_time", None),
             warehouse_id=d.get("warehouse_id", None),
+        )
+
+
+@dataclass
+class ScheduleAttachment:
+    """The configuration for the files attached to the dashboard snapshot notification sent to
+    subscribers. ``data_attachment`` describes the underlying data of dashboard widgets attached as
+    data files, and ``page_attachment`` describes which dashboard pages are included in the attached
+    PDF."""
+
+    data_attachment: Optional[ScheduleAttachmentDataAttachment] = None
+    """The configuration for the underlying data of dashboard widgets attached as tabular data files.
+    If not specified, no tabular data is attached."""
+
+    page_attachment: Optional[ScheduleAttachmentPageAttachment] = None
+    """The selection of dashboard pages included in the attached PDF. If not specified, only the first
+    page is included."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ScheduleAttachment into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.data_attachment:
+            body["data_attachment"] = self.data_attachment.as_dict()
+        if self.page_attachment:
+            body["page_attachment"] = self.page_attachment.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ScheduleAttachment into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.data_attachment:
+            body["data_attachment"] = self.data_attachment
+        if self.page_attachment:
+            body["page_attachment"] = self.page_attachment
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ScheduleAttachment:
+        """Deserializes the ScheduleAttachment from a dictionary."""
+        return cls(
+            data_attachment=_from_dict(d, "data_attachment", ScheduleAttachmentDataAttachment),
+            page_attachment=_from_dict(d, "page_attachment", ScheduleAttachmentPageAttachment),
+        )
+
+
+@dataclass
+class ScheduleAttachmentDataAttachment:
+    """The configuration for the tabular data files attached to the dashboard snapshot. ``widgets``
+    lists the widgets whose data is exported and ``file_format`` is the output format."""
+
+    file_format: ScheduleAttachmentDataAttachmentFileFormat
+    """The file format of the exported tabular data files. Required: one of ``FILE_FORMAT_CSV``,
+    ``FILE_FORMAT_TSV``, or ``FILE_FORMAT_EXCEL``."""
+
+    include_applied_filters: Optional[bool] = None
+    """When true, the dashboard filter values applied when the schedule runs are included alongside the
+    tabular data as an additional attached file."""
+
+    widgets: Optional[List[ScheduleAttachmentDataAttachmentWidget]] = None
+    """The widgets whose underlying data is exported. At least one widget must be referenced unless
+    ``include_applied_filters`` is true. The number of widgets per schedule is limited to 5 by
+    default, across all pages. This limit is configurable on the server. Requests that exceed the
+    configured limit are rejected."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentDataAttachment into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.file_format is not None:
+            body["file_format"] = self.file_format.value
+        if self.include_applied_filters is not None:
+            body["include_applied_filters"] = self.include_applied_filters
+        if self.widgets:
+            body["widgets"] = [v.as_dict() for v in self.widgets]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentDataAttachment into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.file_format is not None:
+            body["file_format"] = self.file_format
+        if self.include_applied_filters is not None:
+            body["include_applied_filters"] = self.include_applied_filters
+        if self.widgets:
+            body["widgets"] = self.widgets
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ScheduleAttachmentDataAttachment:
+        """Deserializes the ScheduleAttachmentDataAttachment from a dictionary."""
+        return cls(
+            file_format=_enum(d, "file_format", ScheduleAttachmentDataAttachmentFileFormat),
+            include_applied_filters=d.get("include_applied_filters", None),
+            widgets=_repeated_dict(d, "widgets", ScheduleAttachmentDataAttachmentWidget),
+        )
+
+
+class ScheduleAttachmentDataAttachmentFileFormat(Enum):
+    """The output format of an exported tabular data file. Must be set to a value other than
+    ``FILE_FORMAT_UNSPECIFIED``."""
+
+    FILE_FORMAT_CSV = "FILE_FORMAT_CSV"
+    FILE_FORMAT_EXCEL = "FILE_FORMAT_EXCEL"
+    FILE_FORMAT_TSV = "FILE_FORMAT_TSV"
+
+
+@dataclass
+class ScheduleAttachmentDataAttachmentWidget:
+    """Identifies the dashboard widget whose data is attached."""
+
+    page_id: str
+    """The URL identifier of the page containing the widget. This is the value of the ``name`` field of
+    the corresponding entry under ``pages`` in the serialized dashboard definition."""
+
+    widget_id: str
+    """The URL identifier of the widget. This is the value of the ``name`` field of the corresponding
+    widget under that page's ``layout`` in the serialized dashboard definition."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentDataAttachmentWidget into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.page_id is not None:
+            body["page_id"] = self.page_id
+        if self.widget_id is not None:
+            body["widget_id"] = self.widget_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentDataAttachmentWidget into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.page_id is not None:
+            body["page_id"] = self.page_id
+        if self.widget_id is not None:
+            body["widget_id"] = self.widget_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ScheduleAttachmentDataAttachmentWidget:
+        """Deserializes the ScheduleAttachmentDataAttachmentWidget from a dictionary."""
+        return cls(page_id=d.get("page_id", None), widget_id=d.get("widget_id", None))
+
+
+@dataclass
+class ScheduleAttachmentPageAttachment:
+    """The selection of dashboard pages included in the attached PDF. ``page_selection`` chooses
+    between all pages, the first page only, or an explicit subset listed in ``page_ids``."""
+
+    page_ids: Optional[List[str]] = None
+    """The identifiers of the pages to include in the PDF. Required and non-empty when
+    ``page_selection`` is ``PAGE_SELECTION_SUBSET``, and must be empty otherwise. Each value is the
+    identifier of a page in the dashboard's serialized definition returned by the Get dashboard API
+    (``serialized_dashboard``): the value of the ``name`` field of an entry under ``pages``. At most
+    15 IDs, the same limit as the dashboard UI. Create and Update reject a longer list, including
+    one returned by Get for a schedule saved outside this API."""
+
+    page_selection: Optional[ScheduleAttachmentPageAttachmentPageSelection] = None
+    """How the attached pages are selected. When set to ``PAGE_SELECTION_SUBSET``, the pages to include
+    are listed in ``page_ids``. If not set, only the first page is attached."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentPageAttachment into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.page_ids:
+            body["page_ids"] = [v for v in self.page_ids]
+        if self.page_selection is not None:
+            body["page_selection"] = self.page_selection.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ScheduleAttachmentPageAttachment into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.page_ids:
+            body["page_ids"] = self.page_ids
+        if self.page_selection is not None:
+            body["page_selection"] = self.page_selection
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ScheduleAttachmentPageAttachment:
+        """Deserializes the ScheduleAttachmentPageAttachment from a dictionary."""
+        return cls(
+            page_ids=d.get("page_ids", None),
+            page_selection=_enum(d, "page_selection", ScheduleAttachmentPageAttachmentPageSelection),
+        )
+
+
+class ScheduleAttachmentPageAttachmentPageSelection(Enum):
+    """Determines which dashboard pages are attached to the notification."""
+
+    PAGE_SELECTION_ALL = "PAGE_SELECTION_ALL"
+    PAGE_SELECTION_SUBSET = "PAGE_SELECTION_SUBSET"
+
+
+@dataclass
+class ScheduleFilter:
+    """A value applied to one filter widget on the dashboard when the schedule runs."""
+
+    page_id: str
+    """The URL identifier of the page containing the filter widget. This is the value of the ``name``
+    field of the corresponding entry under ``pages`` in the serialized dashboard definition."""
+
+    widget_id: str
+    """The URL identifier of the filter widget. This is the value of the ``name`` field of the
+    corresponding widget under that page's ``layout`` in the serialized dashboard definition."""
+
+    is_exclude: Optional[bool] = None
+    """When true, the filter excludes the given values instead of including them."""
+
+    value: Optional[str] = None
+    """The filter value. The format depends on the filter type:
+    
+    - For text and single-select filters, provide a single value (e.g. ``"value"``).
+    - For date and datetime filters, provide the value in ISO 8601 format (e.g.
+      ``"2000-01-01T00:00:00"``).
+    - For multi-select filters, provide a JSON array of values (e.g. ``"[\"value1\",\"value2\"]"``).
+    - For range and date range filters, provide a JSON object with ``start`` and ``end`` (e.g.
+      ``"{\"start\":\"1\",\"end\":\"10\"}"``)."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ScheduleFilter into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.is_exclude is not None:
+            body["is_exclude"] = self.is_exclude
+        if self.page_id is not None:
+            body["page_id"] = self.page_id
+        if self.value is not None:
+            body["value"] = self.value
+        if self.widget_id is not None:
+            body["widget_id"] = self.widget_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ScheduleFilter into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.is_exclude is not None:
+            body["is_exclude"] = self.is_exclude
+        if self.page_id is not None:
+            body["page_id"] = self.page_id
+        if self.value is not None:
+            body["value"] = self.value
+        if self.widget_id is not None:
+            body["widget_id"] = self.widget_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ScheduleFilter:
+        """Deserializes the ScheduleFilter from a dictionary."""
+        return cls(
+            is_exclude=d.get("is_exclude", None),
+            page_id=d.get("page_id", None),
+            value=d.get("value", None),
+            widget_id=d.get("widget_id", None),
         )
 
 
@@ -2330,12 +2675,11 @@ class ScoreReason(Enum):
 @dataclass
 class Subscriber:
     destination_subscriber: Optional[SubscriptionSubscriberDestination] = None
-    """The destination to receive the subscription email. This parameter is mutually exclusive with
-    ``user_subscriber``."""
+    """The notification destination that receives the subscription, such as an email list or a Slack or
+    Microsoft Teams channel. Workspace admins configure notification destinations."""
 
     user_subscriber: Optional[SubscriptionSubscriberUser] = None
-    """The user to receive the subscription email. This parameter is mutually exclusive with
-    ``destination_subscriber``."""
+    """The workspace user who receives the subscription."""
 
     def as_dict(self) -> dict:
         """Serializes the Subscriber into a dictionary suitable for use as a JSON request body."""
@@ -2366,8 +2710,14 @@ class Subscriber:
 
 @dataclass
 class Subscription:
+    """A subscription registers a workspace user or a notification destination as a subscriber of a
+    dashboard schedule. Each time the schedule runs, the subscriber receives a snapshot of the
+    published dashboard, unless the subscription is refresh-only. See `Manage scheduled dashboard
+    updates and subscriptions <https://docs.databricks.com/dashboards/share/schedule-subscribe>`__."""
+
     subscriber: Subscriber
-    """Subscriber details for users and destinations to be added as subscribers to the schedule."""
+    """The subscriber that receives the dashboard snapshot. Exactly one of ``user_subscriber`` and
+    ``destination_subscriber`` must be set."""
 
     create_time: Optional[str] = None
     """A timestamp indicating when the subscription was created."""
@@ -2380,15 +2730,16 @@ class Subscription:
     """UUID identifying the dashboard to which the subscription belongs."""
 
     etag: Optional[str] = None
-    """The etag for the subscription. Must be left empty on create, can be optionally provided on
-    delete to ensure that the subscription has not been deleted since the last read."""
+    """The etag of the subscription. It must be left empty on create. It can be passed as the ``etag``
+    parameter of the delete method to make sure the subscription has not changed since it was read."""
 
     schedule_id: Optional[str] = None
     """UUID identifying the schedule to which the subscription belongs."""
 
     skip_notify: Optional[bool] = None
-    """Controls whether notifications are sent to the subscriber for scheduled dashboard refreshes. If
-    not defined, defaults to false in the backend to match the current behavior (refresh and notify)"""
+    """Whether the subscription is refresh-only. When true, each scheduled run refreshes the dashboard
+    data for the subscriber without sending a notification. Defaults to false. Refresh-only
+    subscriptions are only allowed on dashboards published without embedded credentials."""
 
     subscription_id: Optional[str] = None
     """UUID identifying the subscription."""
@@ -2461,7 +2812,9 @@ class Subscription:
 @dataclass
 class SubscriptionSubscriberDestination:
     destination_id: str
-    """The canonical identifier of the destination to receive email notification."""
+    """The UUID of the notification destination that receives the subscription, as returned by the
+    `Notification Destinations API
+    <https://docs.databricks.com/api/workspace/notificationdestinations>`__."""
 
     def as_dict(self) -> dict:
         """Serializes the SubscriptionSubscriberDestination into a dictionary suitable for use as a JSON request body."""
@@ -2486,7 +2839,8 @@ class SubscriptionSubscriberDestination:
 @dataclass
 class SubscriptionSubscriberUser:
     user_id: int
-    """UserId of the subscriber."""
+    """The ID of the workspace user who receives the subscription, as returned by the `Workspace Users
+    API <https://docs.databricks.com/api/workspace/users>`__."""
 
     def as_dict(self) -> dict:
         """Serializes the SubscriptionSubscriberUser into a dictionary suitable for use as a JSON request body."""
@@ -2522,7 +2876,8 @@ class TextAttachment:
     """Purpose of this text attachment. A completed message may contain more than one text attachment
     (for example a clarifying follow-up question alongside the final answer); use this field to tell
     them apart. ``TEXT_ATTACHMENT_PURPOSE_ANSWER`` marks the final answer/summary and
-    ``FOLLOW_UP_QUESTION`` marks a clarifying question."""
+    ``FOLLOW_UP_QUESTION`` marks a clarifying question. Agent-mode messages return the answer as
+    their only text attachment."""
 
     def as_dict(self) -> dict:
         """Serializes the TextAttachment into a dictionary suitable for use as a JSON request body."""
@@ -2702,7 +3057,9 @@ class GenieAPI:
         self, space_id: str, conversation_id: str, content: str, *, enable_visualization: Optional[bool] = None
     ) -> Wait[GenieMessage]:
         """Sends a new message in a chat-mode [conversation](:method:genie/startconversation). The AI response
-        uses all previously created messages in the conversation to respond.
+        uses all previously created messages in the conversation to respond. The message is processed
+        asynchronously. Poll [Get a conversation message](:method:genie/getmessage) until its ``status`` is
+        ``COMPLETED``, ``FAILED``, or ``CANCELLED``.
 
         :param space_id: str
           The ID associated with the Genie space where the conversation is started.
@@ -2811,18 +3168,20 @@ class GenieAPI:
         """Creates a Genie space from a serialized payload.
 
         :param warehouse_id: str
-          Warehouse to associate with the new space
+          ID of the SQL warehouse that runs the queries Genie generates for the space, as a 16-character
+          hexadecimal string.
         :param serialized_space: str
-          The contents of the Genie Space in serialized string form. Use the [Get Genie
-          Space](:method:genie/getspace) API to retrieve an example response, which includes the
-          ``serialized_space`` field. This field provides the structure of the JSON string that represents the
-          space's layout and components.
+          Configuration of the new space as a JSON string. The configuration must include at least one table,
+          metric view, volume, MCP connection, or sub-agent data source. To copy an existing space, use the
+          value that [Get Genie Space](:method:genie/getspace) returns when ``include_serialized_space`` is
+          true. For the JSON format and its validation rules, see
+          https://docs.databricks.com/aws/en/genie-agents/conversation-api.
         :param description: str (optional)
-          Optional description
+          Description of the space, up to 16384 bytes.
         :param parent_path: str (optional)
-          Parent folder path where the space will be registered
+          Path of the workspace folder in which to create the space.
         :param title: str (optional)
-          Optional title override
+          Display name of the new space. A default name is assigned when omitted.
 
         :returns: :class:`GenieSpace`
         """
@@ -2851,7 +3210,8 @@ class GenieAPI:
         return GenieSpace.from_dict(res)
 
     def delete_conversation(self, space_id: str, conversation_id: str):
-        """Delete a conversation.
+        """Deletes a conversation and all of its messages. Users can delete their own conversations. Deleting
+        another user's conversation requires at least CAN MANAGE permission on the space.
 
         :param space_id: str
           The ID associated with the Genie space where the conversation is located.
@@ -2901,7 +3261,7 @@ class GenieAPI:
     def download_message_attachment_visualization(self, name: str) -> DownloadMessageAttachmentVisualizationResponse:
         """Download a rendered image of a message visualization attachment. The response body is the raw PNG
         image, not a JSON payload. This is only available if the attachment is a visualization and the message
-        status is ``COMPLETED``. This endpoint is not supported for Private Link workspaces.
+        status is ``COMPLETED``.
 
         :param name: str
           The resource name of the attachment to render, in the format
@@ -3074,7 +3434,10 @@ class GenieAPI:
     def genie_create_eval_run(
         self, space_id: str, *, benchmark_question_ids: Optional[List[str]] = None
     ) -> GenieEvalRunResponse:
-        """Creates and runs chat-mode evaluations for multiple benchmark questions in a Genie space.
+        """Starts a benchmark evaluation run that asks Genie each selected benchmark question in a Genie space
+        and compares every response with the benchmark SQL. The run executes asynchronously: the response is
+        the new run with its current status. If it is still running, poll with the get method until the status
+        is terminal.
 
         :param space_id: str
           The ID associated with the Genie space where the evaluations will be executed.
@@ -3101,7 +3464,9 @@ class GenieAPI:
         return GenieEvalRunResponse.from_dict(res)
 
     def genie_get_eval_result_details(self, space_id: str, eval_run_id: str, result_id: str) -> GenieEvalResultDetails:
-        """Get details for evaluation results.
+        """Gets the full result for one benchmark question in an evaluation run: its assessment and the reasons
+        for it, Genie's response with the SQL execution result, and the expected response from the benchmark.
+        The result must belong to the given run.
 
         :param space_id: str
           The ID associated with the Genie space where the evaluation run is located.
@@ -3127,11 +3492,13 @@ class GenieAPI:
         return GenieEvalResultDetails.from_dict(res)
 
     def genie_get_eval_run(self, space_id: str, eval_run_id: str) -> GenieEvalRunResponse:
-        """Get evaluation run details.
+        """Gets the current status and summary counts of a benchmark evaluation run. Poll this method until
+        ``eval_run_status`` is terminal: DONE, EVALUATION_CANCELLED or EVALUATION_TIMEOUT.
 
         :param space_id: str
           The ID associated with the Genie space where the evaluation run is located.
         :param eval_run_id: str
+          The ID of the evaluation run, as returned when the run was created.
 
         :returns: :class:`GenieEvalRunResponse`
         """
@@ -3150,7 +3517,9 @@ class GenieAPI:
     def genie_list_eval_results(
         self, space_id: str, eval_run_id: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> GenieListEvalResultsResponse:
-        """List evaluation results for a specific evaluation run.
+        """Lists the results of a benchmark evaluation run, one per benchmark question. Each entry carries the
+        result status and a snapshot of the question and benchmark answer; the assessment and Genie's response
+        are available through the result details method.
 
         :param space_id: str
           The ID associated with the Genie space where the evaluation run is located.
@@ -3185,7 +3554,8 @@ class GenieAPI:
     def genie_list_eval_runs(
         self, space_id: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> GenieListEvalRunsResponse:
-        """Lists all evaluation runs in a space.
+        """Lists the benchmark evaluation runs in a Genie space with the current status and summary counts of
+        each run.
 
         :param space_id: str
           The ID associated with the Genie space where the evaluation run is located.
@@ -3305,8 +3675,8 @@ class GenieAPI:
     def get_message_attachment_query_result(
         self, space_id: str, conversation_id: str, message_id: str, attachment_id: str
     ) -> GenieGetMessageQueryResultResponse:
-        """Get the result of SQL query if the message has a query attachment. This is only available if a message
-        has a query attachment and the message status is ``EXECUTING_QUERY`` OR ``COMPLETED``.
+        """Gets the result of the SQL query in a message's query attachment. The result is available only while
+        the message status is ``EXECUTING_QUERY`` or ``COMPLETED``.
 
         :param space_id: str
           Genie space ID
@@ -3405,8 +3775,8 @@ class GenieAPI:
         :param space_id: str
           The ID associated with the Genie space
         :param include_serialized_space: bool (optional)
-          Whether to include the serialized space export in the response. Requires at least CAN EDIT
-          permission on the space.
+          Whether to include the serialized space export in the response. When true, the response also carries
+          the configuration ``etag``. Requires at least CAN EDIT permission on the space.
 
         :returns: :class:`GenieSpace`
         """
@@ -3511,7 +3881,9 @@ class GenieAPI:
         page_size: Optional[int] = None,
         page_token: Optional[str] = None,
     ) -> GenieListConversationsResponse:
-        """Get a list of conversations in a Genie Space.
+        """Lists the conversations in a Genie space. By default the list contains only the caller's own
+        conversations, ordered by most recent activity. With ``include_all``, it contains every user's
+        conversations in the space, ordered by creation time with the newest first.
 
         :param space_id: str
           The ID of the Genie space to retrieve conversations from.
@@ -3593,7 +3965,7 @@ class GenieAPI:
     def list_spaces(
         self, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> GenieListSpacesResponse:
-        """Get list of Genie Spaces.
+        """Lists the Genie spaces that the caller can access, most recently updated first.
 
         :param page_size: int (optional)
           Maximum number of spaces to return per page
@@ -3668,7 +4040,9 @@ class GenieAPI:
     def start_conversation(
         self, space_id: str, content: str, *, enable_visualization: Optional[bool] = None
     ) -> Wait[GenieMessage]:
-        """Starts a new chat-mode conversation and sends its first message.
+        """Starts a new chat-mode conversation and sends its first message. The message is processed
+        asynchronously. Poll [Get a conversation message](:method:genie/getmessage) until its ``status`` is
+        ``COMPLETED``, ``FAILED``, or ``CANCELLED``.
 
         :param space_id: str
           The ID associated with the Genie space where you want to start a conversation.
@@ -3744,26 +4118,29 @@ class GenieAPI:
         title: Optional[str] = None,
         warehouse_id: Optional[str] = None,
     ) -> GenieSpace:
-        """Updates a Genie space with a serialized payload.
+        """Updates a Genie space. Replaces the whole configuration when ``serialized_space`` is set and changes
+        the title, description, warehouse or folder when those fields are set; omitted fields keep their
+        current values.
 
         :param space_id: str
           Genie space ID
         :param description: str (optional)
-          Optional description
+          New description for the space, up to 16384 bytes.
         :param etag: str (optional)
           ETag returned by a previous GET or UPDATE. When set, the update will fail if the space has been
           modified since. Omit to apply the update unconditionally.
         :param parent_path: str (optional)
           Parent workspace folder path to move this Genie space under.
         :param serialized_space: str (optional)
-          The contents of the Genie Space in serialized string form (full replacement). Use the [Get Genie
-          Space](:method:genie/getspace) API to retrieve an example response, which includes the
-          ``serialized_space`` field. This field provides the structure of the JSON string that represents the
-          space's layout and components.
+          New configuration of the space as a JSON string. It replaces the whole configuration; when omitted,
+          the current configuration is kept. Start from the value that [Get Genie
+          Space](:method:genie/getspace) returns when ``include_serialized_space`` is true. For the JSON
+          format and its validation rules, see
+          https://docs.databricks.com/aws/en/genie-agents/conversation-api.
         :param title: str (optional)
-          Optional title override
+          New display name for the space. Cannot be empty or contain a slash.
         :param warehouse_id: str (optional)
-          Optional warehouse override
+          ID of the SQL warehouse that runs the queries Genie generates for the space.
 
         :returns: :class:`GenieSpace`
         """
@@ -3806,9 +4183,6 @@ class LakeviewAPI:
     ) -> Dashboard:
         """Create a draft dashboard.
 
-        Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
-        entitlement. Grant Databricks SQL access in addition to Workspace access.
-
         :param dashboard: :class:`Dashboard`
         :param dataset_catalog: str (optional)
           Sets the default catalog for all datasets in this dashboard. Does not impact table references that
@@ -3841,7 +4215,8 @@ class LakeviewAPI:
         return Dashboard.from_dict(res)
 
     def create_schedule(self, dashboard_id: str, schedule: Schedule) -> Schedule:
-        """Create dashboard schedule.
+        """Creates a schedule for a dashboard. The dashboard must be published before a schedule can be created
+        for it.
 
         Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
         entitlement. Grant Databricks SQL access in addition to Workspace access.
@@ -3869,7 +4244,12 @@ class LakeviewAPI:
         return Schedule.from_dict(res)
 
     def create_subscription(self, dashboard_id: str, schedule_id: str, subscription: Subscription) -> Subscription:
-        """Create schedule subscription.
+        """Create schedule subscription. Subscribes a workspace user or a notification destination to the
+        schedule, so that it receives a snapshot of the dashboard each time the schedule runs. Subscribing
+        yourself requires CAN VIEW permission on the dashboard; subscribing another user or a notification
+        destination requires CAN EDIT. On dashboards published without embedded credentials, you can only
+        subscribe yourself. If the subscriber is already subscribed to the schedule, the existing subscription
+        is returned.
 
         The caller must be a workspace user with one of the following `entitlements
         <https://docs.databricks.com/security/auth/entitlements>`__: Workspace access, Databricks SQL access,
@@ -3908,7 +4288,7 @@ class LakeviewAPI:
         return Subscription.from_dict(res)
 
     def delete_schedule(self, dashboard_id: str, schedule_id: str, *, etag: Optional[str] = None):
-        """Delete dashboard schedule.
+        """Deletes a schedule together with all of its subscriptions.
 
         Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
         entitlement. Grant Databricks SQL access in addition to Workspace access.
@@ -3945,7 +4325,9 @@ class LakeviewAPI:
     def delete_subscription(
         self, dashboard_id: str, schedule_id: str, subscription_id: str, *, etag: Optional[str] = None
     ):
-        """Delete schedule subscription.
+        """Delete schedule subscription. The subscriber receives no further snapshots from the schedule. Deleting
+        your own subscription requires CAN VIEW permission on the dashboard; deleting another user's or a
+        notification destination's subscription requires CAN EDIT.
 
         The caller must be a workspace user with one of the following `entitlements
         <https://docs.databricks.com/security/auth/entitlements>`__: Workspace access, Databricks SQL access,
@@ -3955,14 +4337,14 @@ class LakeviewAPI:
         dashboard has been shared with them.
 
         :param dashboard_id: str
-          UUID identifying the dashboard which the subscription belongs.
+          UUID identifying the dashboard to which the subscription belongs.
         :param schedule_id: str
-          UUID identifying the schedule which the subscription belongs.
+          UUID identifying the schedule to which the subscription belongs.
         :param subscription_id: str
           UUID identifying the subscription.
         :param etag: str (optional)
-          The etag for the subscription. Can be optionally provided to ensure that the subscription has not
-          been modified since the last read.
+          The etag of the subscription, as returned when it was read. If it is provided and no longer matches,
+          the request fails with ABORTED and the subscription is not deleted.
 
 
         """
@@ -3988,9 +4370,6 @@ class LakeviewAPI:
     def get(self, dashboard_id: str) -> Dashboard:
         """Get a draft dashboard.
 
-        Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
-        entitlement. Grant Databricks SQL access in addition to Workspace access.
-
         :param dashboard_id: str
           UUID identifying the dashboard.
 
@@ -4009,7 +4388,8 @@ class LakeviewAPI:
         return Dashboard.from_dict(res)
 
     def get_published(self, dashboard_id: str) -> PublishedDashboard:
-        """Get the current published dashboard.
+        """Get the current published dashboard. The request fails with NOT_FOUND if the dashboard has never been
+        published or has been unpublished.
 
         The caller must be a workspace user with one of the following entitlements: Workspace access,
         Databricks SQL access, or Consumer access.
@@ -4076,9 +4456,9 @@ class LakeviewAPI:
         dashboard has been shared with them.
 
         :param dashboard_id: str
-          UUID identifying the dashboard which the subscription belongs.
+          UUID identifying the dashboard to which the subscription belongs.
         :param schedule_id: str
-          UUID identifying the schedule which the subscription belongs.
+          UUID identifying the schedule to which the subscription belongs.
         :param subscription_id: str
           UUID identifying the subscription.
 
@@ -4108,10 +4488,8 @@ class LakeviewAPI:
         show_trashed: Optional[bool] = None,
         view: Optional[DashboardView] = None,
     ) -> Iterator[Dashboard]:
-        """List dashboards.
-
-        Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
-        entitlement. Grant Databricks SQL access in addition to Workspace access.
+        """List the dashboards that the caller can view. Each entry carries summary metadata only; use Get
+        dashboard to retrieve a dashboard's full definition.
 
         :param page_size: int (optional)
           The number of dashboards to return per page.
@@ -4166,7 +4544,7 @@ class LakeviewAPI:
         dashboard has been shared with them.
 
         :param dashboard_id: str
-          UUID identifying the dashboard to which the schedules belongs.
+          UUID identifying the dashboard to which the schedules belong.
         :param page_size: int (optional)
           The number of schedules to return per page.
         :param page_token: str (optional)
@@ -4213,9 +4591,9 @@ class LakeviewAPI:
         dashboard has been shared with them.
 
         :param dashboard_id: str
-          UUID identifying the dashboard which the subscriptions belongs.
+          UUID identifying the dashboard to which the subscriptions belong.
         :param schedule_id: str
-          UUID identifying the schedule which the subscriptions belongs.
+          UUID identifying the schedule to which the subscriptions belong.
         :param page_size: int (optional)
           The number of subscriptions to return per page.
         :param page_token: str (optional)
@@ -4302,9 +4680,6 @@ class LakeviewAPI:
     ) -> PublishedDashboard:
         """Publish the current draft dashboard.
 
-        Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
-        entitlement. Grant Databricks SQL access in addition to Workspace access.
-
         :param dashboard_id: str
           UUID identifying the dashboard to be published.
         :param embed_credentials: bool (optional)
@@ -4334,16 +4709,16 @@ class LakeviewAPI:
         return PublishedDashboard.from_dict(res)
 
     def revert(self, dashboard_id: str, *, etag: Optional[str] = None) -> RevertDashboardResponse:
-        """Revert a dashboard's definition in draft mode to the last published version.
-
-        Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
-        entitlement. Grant Databricks SQL access in addition to Workspace access.
+        """Revert a dashboard's definition in draft mode to the last published version. The draft's datasets,
+        pages and widgets are replaced with those of the current published version, and the updated draft is
+        returned. The dashboard must have been published at least once; the published version itself is not
+        changed.
 
         :param dashboard_id: str
           UUID identifying the dashboard.
         :param etag: str (optional)
-          The etag for the dashboard. Optionally, it can be provided to verify that the dashboard has not been
-          modified from its last retrieval.
+          The etag of the draft dashboard, as returned by the get dashboard API. When provided, the request
+          fails with ABORTED if the draft has been modified since that etag was read.
 
         :returns: :class:`RevertDashboardResponse`
         """
@@ -4366,9 +4741,6 @@ class LakeviewAPI:
     def trash(self, dashboard_id: str):
         """Trash a dashboard.
 
-        Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
-        entitlement. Grant Databricks SQL access in addition to Workspace access.
-
         :param dashboard_id: str
           UUID identifying the dashboard.
 
@@ -4386,10 +4758,9 @@ class LakeviewAPI:
         self._api.do("DELETE", f"/api/2.0/lakeview/dashboards/{dashboard_id}", headers=headers)
 
     def unpublish(self, dashboard_id: str):
-        """Unpublish the dashboard.
-
-        Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
-        entitlement. Grant Databricks SQL access in addition to Workspace access.
+        """Unpublish the dashboard. This deletes the published version, so viewers can no longer open it, and
+        pauses the dashboard's schedules. The draft is not changed; publish it again to make the dashboard
+        available to viewers.
 
         :param dashboard_id: str
           UUID identifying the published dashboard.
@@ -4416,9 +4787,6 @@ class LakeviewAPI:
         dataset_schema: Optional[str] = None,
     ) -> Dashboard:
         """Update a draft dashboard.
-
-        Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
-        entitlement. Grant Databricks SQL access in addition to Workspace access.
 
         :param dashboard_id: str
           UUID identifying the dashboard.
@@ -4456,7 +4824,8 @@ class LakeviewAPI:
         return Dashboard.from_dict(res)
 
     def update_schedule(self, dashboard_id: str, schedule_id: str, schedule: Schedule) -> Schedule:
-        """Update dashboard schedule.
+        """Updates a schedule. The request body replaces the stored schedule, so fields omitted from the body are
+        reset to their defaults.
 
         Requires the `Databricks SQL access <https://docs.databricks.com/security/auth/entitlements>`__
         entitlement. Grant Databricks SQL access in addition to Workspace access.
@@ -4495,9 +4864,18 @@ class LakeviewEmbeddedAPI:
         self._api = api_client
 
     def get_published_dashboard_token_info(
-        self, dashboard_id: str, *, external_value: Optional[str] = None, external_viewer_id: Optional[str] = None
+        self,
+        dashboard_id: str,
+        *,
+        external_value: Optional[str] = None,
+        external_viewer_id: Optional[str] = None,
+        serving_endpoint_ids: Optional[List[str]] = None,
     ) -> GetPublishedDashboardTokenInfoResponse:
-        """Get a required authorization details and scopes of a published dashboard to mint an OAuth token.
+        """Get the OAuth scope and authorization details needed to mint a token that is scoped to viewing the
+        published dashboard, for example to embed it in an external application. Pass the response fields,
+        with ``authorization_details`` serialized as a JSON string, to the workspace OAuth token endpoint with
+        the ``client_credentials`` grant to mint the token. See `Embedding for external users
+        <https://docs.databricks.com/dashboards/share/embedding/external-embed>`__.
 
         The caller must be a workspace user with one of the following entitlements: Workspace access,
         Databricks SQL access, or Consumer access.
@@ -4508,9 +4886,25 @@ class LakeviewEmbeddedAPI:
         :param dashboard_id: str
           UUID identifying the published dashboard.
         :param external_value: str (optional)
-          Provided external value to be included in the custom claim.
+          Value to carry in the token for this viewer, such as a tenant or region key. Dashboard dataset
+          queries can reference it as ``__aibi_external_value`` to filter data per viewer. The combined size
+          of ``external_value`` and ``external_viewer_id`` must be less than 1 KB.
         :param external_viewer_id: str (optional)
-          Provided external viewer id to be included in the custom claim.
+          Identifier of the viewer in the external application. It is recorded in dashboard audit logs, so it
+          should be unique per viewer and must not contain personally identifiable information.
+        :param serving_endpoint_ids: List[str] (optional)
+          IDs of the serving endpoints that the dashboard's datasets query, such as through ``ai_query``. For
+          each ID, the response's ``authorization_details`` include a grant that lets the minted token query
+          that endpoint. Only dashboards published with individual data permissions need this field.
+          Dashboards published with shared data permissions query endpoints with the publisher's credentials,
+          so omit this field for those dashboards.
+
+          Each ID is the 32-character ``id`` field returned by ``GET /api/2.0/serving-endpoints/{name}``.
+          Foundation Model API endpoints don't have an ID and don't need to be listed. Repeat the query
+          parameter once per ID. Duplicate IDs count once, and at most 10 distinct IDs are allowed.
+
+          The service principal that mints the token must have ``CAN_QUERY`` on every listed endpoint, or the
+          OAuth token request fails. Set this field from your server's configuration, not from viewer input.
 
         :returns: :class:`GetPublishedDashboardTokenInfoResponse`
         """
@@ -4520,6 +4914,8 @@ class LakeviewEmbeddedAPI:
             query["external_value"] = external_value
         if external_viewer_id is not None:
             query["external_viewer_id"] = external_viewer_id
+        if serving_endpoint_ids is not None:
+            query["serving_endpoint_ids"] = [v for v in serving_endpoint_ids]
         headers = {
             "Accept": "application/json",
         }

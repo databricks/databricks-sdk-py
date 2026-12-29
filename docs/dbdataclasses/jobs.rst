@@ -4,6 +4,51 @@ Jobs
 These dataclasses are used in the SDK to represent API requests and responses for services in the ``databricks.sdk.service.jobs`` module.
 
 .. py:currentmodule:: databricks.sdk.service.jobs
+.. autoclass:: AiClassifyFunction
+   :members:
+   :undoc-members:
+
+.. autoclass:: AiClassifyFunctionInlineLabels
+   :members:
+   :undoc-members:
+
+.. autoclass:: AiClassifyFunctionLabel
+   :members:
+   :undoc-members:
+
+.. autoclass:: AiExtractFunction
+   :members:
+   :undoc-members:
+
+.. py:class:: AiExtractFunctionMode
+
+   The extraction mode.
+
+   .. py:attribute:: MODE_PRECISION
+      :value: "MODE_PRECISION"
+
+.. autoclass:: AiFunctionTask
+   :members:
+   :undoc-members:
+
+.. autoclass:: AiFunctionTaskOutput
+   :members:
+   :undoc-members:
+
+.. autoclass:: AiParseDocumentFunction
+   :members:
+   :undoc-members:
+
+.. py:class:: AiParseDocumentFunctionDescriptionElementType
+
+   An element type that AI descriptions can be generated for.
+
+   .. py:attribute:: DESCRIPTION_ELEMENT_TYPE_ALL
+      :value: "DESCRIPTION_ELEMENT_TYPE_ALL"
+
+   .. py:attribute:: DESCRIPTION_ELEMENT_TYPE_FIGURE
+      :value: "DESCRIPTION_ELEMENT_TYPE_FIGURE"
+
 .. autoclass:: AiRuntimeTask
    :members:
    :undoc-members:
@@ -16,14 +61,14 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    Scheduling priority class for a workload — its priority and preemptability when the scheduler ranks pending work.
 
-   .. py:attribute:: BEST_EFFORT
-      :value: "BEST_EFFORT"
-
-   .. py:attribute:: CRITICAL
-      :value: "CRITICAL"
+   .. py:attribute:: HIGH
+      :value: "HIGH"
 
    .. py:attribute:: NORMAL
       :value: "NORMAL"
+
+   .. py:attribute:: PREEMPTABLE
+      :value: "PREEMPTABLE"
 
 .. py:class:: AlertEvaluationState
 
@@ -166,6 +211,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: CompletedJob
+   :members:
+   :undoc-members:
+
 .. autoclass:: Compute
    :members:
    :undoc-members:
@@ -187,6 +236,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: GPU_1X_H100
       :value: "GPU_1X_H100"
+
+   .. py:attribute:: GPU_1X_RTX6000
+      :value: "GPU_1X_RTX6000"
 
    .. py:attribute:: GPU_8X_B300
       :value: "GPU_8X_B300"
@@ -344,6 +396,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: DeltaTableSource
+   :members:
+   :undoc-members:
+
 .. autoclass:: DeploymentSpec
    :members:
    :undoc-members:
@@ -438,6 +494,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: IncrementalRefreshConfig
+   :members:
+   :undoc-members:
+
 .. autoclass:: Job
    :members:
    :undoc-members:
@@ -451,6 +511,43 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: JobCluster
+   :members:
+   :undoc-members:
+
+.. autoclass:: JobClusterServerlessCompute
+   :members:
+   :undoc-members:
+
+.. autoclass:: JobCompletionTriggerConfiguration
+   :members:
+   :undoc-members:
+
+.. py:class:: JobCompletionTriggerConfigurationIfStatus
+
+   The status that all upstream jobs must have before a job completion trigger fires.
+
+   .. py:attribute:: DONE
+      :value: "DONE"
+
+   .. py:attribute:: FAILED
+      :value: "FAILED"
+
+   .. py:attribute:: SUCCESS
+      :value: "SUCCESS"
+
+.. autoclass:: JobCompletionTriggerConfigurationMonitoredJob
+   :members:
+   :undoc-members:
+
+.. autoclass:: JobCompletionTriggerRunInfoDetails
+   :members:
+   :undoc-members:
+
+.. autoclass:: JobCompletionTriggerState
+   :members:
+   :undoc-members:
+
+.. autoclass:: JobCompletionTriggerStateMonitoredJobState
    :members:
    :undoc-members:
 
@@ -491,6 +588,14 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: JobEnvironmentVariables
+   :members:
+   :undoc-members:
+
+.. autoclass:: JobEnvironmentVariablesSpec
+   :members:
+   :undoc-members:
+
 .. autoclass:: JobNotificationSettings
    :members:
    :undoc-members:
@@ -509,7 +614,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: JobPermissionLevel
 
-   Permission level
+   Permission level. ``CAN_EDIT`` is supported only for jobs stored in folders. The Submit Run API does not support ``CAN_EDIT``.
+
+   .. py:attribute:: CAN_EDIT
+      :value: "CAN_EDIT"
 
    .. py:attribute:: CAN_MANAGE
       :value: "CAN_MANAGE"
@@ -653,6 +761,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    PerformanceTarget defines how performant (lower latency) or cost efficient the execution of run on serverless compute should be. The performance mode on the job or pipeline should map to a performance setting that is passed to Cluster Manager (see cluster-common PerformanceTarget).
 
+   .. py:attribute:: COST_OPTIMIZED
+      :value: "COST_OPTIMIZED"
+
    .. py:attribute:: PERFORMANCE_OPTIMIZED
       :value: "PERFORMANCE_OPTIMIZED"
 
@@ -713,6 +824,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: QualifiedName
+   :members:
+   :undoc-members:
+
 .. autoclass:: QueueDetails
    :members:
    :undoc-members:
@@ -734,6 +849,32 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: QueueSettings
    :members:
    :undoc-members:
+
+.. py:class:: RefreshGranularity
+
+   Granularity for incremental refresh windows.
+
+   .. py:attribute:: REFRESH_GRANULARITY_DAY
+      :value: "REFRESH_GRANULARITY_DAY"
+
+   .. py:attribute:: REFRESH_GRANULARITY_MONTH
+      :value: "REFRESH_GRANULARITY_MONTH"
+
+   .. py:attribute:: REFRESH_GRANULARITY_QUARTER
+      :value: "REFRESH_GRANULARITY_QUARTER"
+
+   .. py:attribute:: REFRESH_GRANULARITY_YEAR
+      :value: "REFRESH_GRANULARITY_YEAR"
+
+.. py:class:: RefreshPolicyMode
+
+   The refresh policy mode for incremental refresh.
+
+   .. py:attribute:: REFRESH_POLICY_MODE_HYBRID
+      :value: "REFRESH_POLICY_MODE_HYBRID"
+
+   .. py:attribute:: REFRESH_POLICY_MODE_IMPORT_ONLY
+      :value: "REFRESH_POLICY_MODE_IMPORT_ONLY"
 
 .. autoclass:: RepairHistoryItem
    :members:
@@ -786,6 +927,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: ResolvedValues
+   :members:
+   :undoc-members:
+
+.. autoclass:: ResolvedValuesAiFunctionTaskResolvedValues
    :members:
    :undoc-members:
 
@@ -1020,6 +1165,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: SqlConditionFile
+   :members:
+   :undoc-members:
+
 .. autoclass:: SqlConditionRunInfoDetails
    :members:
    :undoc-members:
@@ -1031,7 +1180,7 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. py:class:: SqlConditionTriggerMode
 
    The strategy used to evaluate a SQL condition trigger against a query result set.
-   - ``SQL_CONDITION_TRIGGER_MODE_UNSPECIFIED``: Sentinel zero-value. Not a valid input — the validator rejects this when sent explicitly. Internally treated as ``QUERY_RETURNS_ROWS`` when reading legacy data that predates this field. - ``QUERY_RETURNS_ROWS``: Fires whenever the result set has at least one row. Zero rows means the condition is not met. This is the original SQL condition behavior. - ``RESULT_VALUE_CHANGES``: Fires whenever the query's single result value differs from the previous evaluation. The first evaluation always fires. Queries must return exactly one cell (one row, one column).
+   - ``SQL_CONDITION_TRIGGER_MODE_UNSPECIFIED``: Sentinel zero-value. Not a valid input — the validator rejects this when sent explicitly. Internally treated as ``QUERY_RETURNS_ROWS`` when reading legacy data that predates this field. - ``QUERY_RETURNS_ROWS``: Fires whenever the result set has at least one row. Zero rows means the condition is not met. This is the original SQL condition behavior. - ``RESULT_VALUE_CHANGES``: Fires whenever the query's single result value differs from the previous evaluation. The first evaluation stores the result as a baseline and does not fire. Queries must return exactly one cell (one row, one column).
 
    .. py:attribute:: QUERY_RETURNS_ROWS
       :value: "QUERY_RETURNS_ROWS"
@@ -1080,6 +1229,22 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: SqlStatementQueryResult
+   :members:
+   :undoc-members:
+
+.. autoclass:: SqlStatementQueryResultColumn
+   :members:
+   :undoc-members:
+
+.. autoclass:: SqlStatementQueryResultRow
+   :members:
+   :undoc-members:
+
+.. autoclass:: SqlStatementQueryResultRowRowValue
+   :members:
+   :undoc-members:
+
 .. autoclass:: SqlTask
    :members:
    :undoc-members:
@@ -1097,6 +1262,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: SqlTaskQuery
+   :members:
+   :undoc-members:
+
+.. autoclass:: SqlTaskSqlFileOutput
    :members:
    :undoc-members:
 
@@ -1126,6 +1295,45 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: Subscription
    :members:
    :undoc-members:
+
+.. autoclass:: SubscriptionAttachment
+   :members:
+   :undoc-members:
+
+.. autoclass:: SubscriptionAttachmentDataAttachment
+   :members:
+   :undoc-members:
+
+.. py:class:: SubscriptionAttachmentDataAttachmentFileFormat
+
+   The output format of an exported tabular data file. Must be set to a value other than ``FILE_FORMAT_UNSPECIFIED``.
+
+   .. py:attribute:: FILE_FORMAT_CSV
+      :value: "FILE_FORMAT_CSV"
+
+   .. py:attribute:: FILE_FORMAT_EXCEL
+      :value: "FILE_FORMAT_EXCEL"
+
+   .. py:attribute:: FILE_FORMAT_TSV
+      :value: "FILE_FORMAT_TSV"
+
+.. autoclass:: SubscriptionAttachmentDataAttachmentWidget
+   :members:
+   :undoc-members:
+
+.. autoclass:: SubscriptionAttachmentPageAttachment
+   :members:
+   :undoc-members:
+
+.. py:class:: SubscriptionAttachmentPageAttachmentPageSelection
+
+   Determines which dashboard pages are attached to the notification.
+
+   .. py:attribute:: PAGE_SELECTION_ALL
+      :value: "PAGE_SELECTION_ALL"
+
+   .. py:attribute:: PAGE_SELECTION_SUBSET
+      :value: "PAGE_SELECTION_SUBSET"
 
 .. autoclass:: SubscriptionSubscriber
    :members:
@@ -1277,6 +1485,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: TriggerConfigurationOverrides
+   :members:
+   :undoc-members:
+
 .. autoclass:: TriggerDetails
    :members:
    :undoc-members:
@@ -1314,6 +1526,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: FILE_ARRIVAL
       :value: "FILE_ARRIVAL"
+
+   .. py:attribute:: JOB_COMPLETION
+      :value: "JOB_COMPLETION"
 
    .. py:attribute:: ONE_TIME
       :value: "ONE_TIME"
@@ -1356,6 +1571,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: DASHBOARDS
       :value: "DASHBOARDS"
+
+.. autoclass:: VolumeSource
+   :members:
+   :undoc-members:
 
 .. autoclass:: Webhook
    :members:

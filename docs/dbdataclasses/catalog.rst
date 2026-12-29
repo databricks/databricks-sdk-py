@@ -179,6 +179,14 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: SYSTEM_CATALOG
       :value: "SYSTEM_CATALOG"
 
+.. py:class:: CleanRoomSecureConnectEnablementEnum
+
+   .. py:attribute:: DISABLED
+      :value: "DISABLED"
+
+   .. py:attribute:: ENABLED
+      :value: "ENABLED"
+
 .. autoclass:: CloudflareApiToken
    :members:
    :undoc-members:
@@ -302,6 +310,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: DATABRICKS
       :value: "DATABRICKS"
 
+   .. py:attribute:: DBT_PLATFORM
+      :value: "DBT_PLATFORM"
+
    .. py:attribute:: DYNAMICS365
       :value: "DYNAMICS365"
 
@@ -313,6 +324,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: GLUE
       :value: "GLUE"
+
+   .. py:attribute:: GOOGLE_ADS
+      :value: "GOOGLE_ADS"
 
    .. py:attribute:: HIVE_METASTORE
       :value: "HIVE_METASTORE"
@@ -663,6 +677,14 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: INTERNAL_AND_EXTERNAL
       :value: "INTERNAL_AND_EXTERNAL"
 
+.. py:class:: DeltaSharingSecureConnectEnablementEnum
+
+   .. py:attribute:: NEW_RECIPIENTS_ENABLED
+      :value: "NEW_RECIPIENTS_ENABLED"
+
+   .. py:attribute:: PER_RECIPIENT_ENABLEMENT
+      :value: "PER_RECIPIENT_ENABLEMENT"
+
 .. autoclass:: DenyOptions
    :members:
    :undoc-members:
@@ -933,6 +955,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: GovernedTagReference
+   :members:
+   :undoc-members:
+
 .. autoclass:: GrantOptions
    :members:
    :undoc-members:
@@ -1075,6 +1101,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: ListSkillsResponse
+   :members:
+   :undoc-members:
+
 .. autoclass:: ListStorageCredentialsResponse
    :members:
    :undoc-members:
@@ -1203,6 +1233,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: EXTERNAL_MODEL_PROVIDER_TYPE_AZURE_OPENAI
       :value: "EXTERNAL_MODEL_PROVIDER_TYPE_AZURE_OPENAI"
 
+   .. py:attribute:: EXTERNAL_MODEL_PROVIDER_TYPE_BEDROCK_MANTLE
+      :value: "EXTERNAL_MODEL_PROVIDER_TYPE_BEDROCK_MANTLE"
+
    .. py:attribute:: EXTERNAL_MODEL_PROVIDER_TYPE_CUSTOM
       :value: "EXTERNAL_MODEL_PROVIDER_TYPE_CUSTOM"
 
@@ -1243,7 +1276,15 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: ModelProviderServiceConfigProviderPricingConfig
+   :members:
+   :undoc-members:
+
 .. autoclass:: ModelProviderServiceConfigProviderSecret
+   :members:
+   :undoc-members:
+
+.. autoclass:: ModelProviderServiceConfigSecretReference
    :members:
    :undoc-members:
 
@@ -1588,6 +1629,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: POLICY_TYPE_ROW_FILTER
       :value: "POLICY_TYPE_ROW_FILTER"
 
+   .. py:attribute:: POLICY_TYPE_SERVICE
+      :value: "POLICY_TYPE_SERVICE"
+
 .. autoclass:: PrimaryKeyConstraint
    :members:
    :undoc-members:
@@ -1641,6 +1685,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: CREATE_EXTERNAL_VOLUME
       :value: "CREATE_EXTERNAL_VOLUME"
+
+   .. py:attribute:: CREATE_FEATURE
+      :value: "CREATE_FEATURE"
 
    .. py:attribute:: CREATE_FOREIGN_CATALOG
       :value: "CREATE_FOREIGN_CATALOG"
@@ -1711,6 +1758,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: MODIFY_CLEAN_ROOM
       :value: "MODIFY_CLEAN_ROOM"
 
+   .. py:attribute:: READ_FEATURE
+      :value: "READ_FEATURE"
+
    .. py:attribute:: READ_FILES
       :value: "READ_FILES"
 
@@ -1743,6 +1793,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: USE_MARKETPLACE_ASSETS
       :value: "USE_MARKETPLACE_ASSETS"
+
+   .. py:attribute:: USE_PATH
+      :value: "USE_PATH"
 
    .. py:attribute:: USE_PROVIDER
       :value: "USE_PROVIDER"
@@ -1858,6 +1911,20 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: SchemaInfoSchemaSecretStorage
+   :members:
+   :undoc-members:
+
+.. py:class:: SchemaInfoSchemaSecretStorageStorageType
+
+   Identifies where the schema's secrets are stored.
+
+   .. py:attribute:: STORAGE_TYPE_EXTERNAL
+      :value: "STORAGE_TYPE_EXTERNAL"
+
+   .. py:attribute:: STORAGE_TYPE_MANAGED
+      :value: "STORAGE_TYPE_MANAGED"
+
 .. autoclass:: Secret
    :members:
    :undoc-members:
@@ -1930,6 +1997,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: TABLE_FOREIGN_DELTASHARING
       :value: "TABLE_FOREIGN_DELTASHARING"
+
+   .. py:attribute:: TABLE_FOREIGN_DELTA_DELTASHARING
+      :value: "TABLE_FOREIGN_DELTA_DELTASHARING"
 
    .. py:attribute:: TABLE_FOREIGN_HIVE_METASTORE
       :value: "TABLE_FOREIGN_HIVE_METASTORE"
@@ -2093,6 +2163,9 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: EXTERNAL_METADATA
       :value: "EXTERNAL_METADATA"
 
+   .. py:attribute:: FEATURE
+      :value: "FEATURE"
+
    .. py:attribute:: FUNCTION
       :value: "FUNCTION"
 
@@ -2140,6 +2213,110 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: VOLUME
       :value: "VOLUME"
+
+.. autoclass:: ServiceOptions
+   :members:
+   :undoc-members:
+
+.. py:class:: ServiceOptionsAction
+
+   Action taken when a service policy detects a violation.
+
+   .. py:attribute:: ASK
+      :value: "ASK"
+
+   .. py:attribute:: BLOCK
+      :value: "BLOCK"
+
+   .. py:attribute:: MASK
+      :value: "MASK"
+
+.. autoclass:: ServiceOptionsBuiltin
+   :members:
+   :undoc-members:
+
+.. autoclass:: ServiceOptionsBuiltinLlmJudge
+   :members:
+   :undoc-members:
+
+.. py:class:: ServiceOptionsBuiltinLlmJudgeGuardrail
+
+   Databricks-provided guardrails.
+
+   .. py:attribute:: HALLUCINATION
+      :value: "HALLUCINATION"
+
+   .. py:attribute:: JAILBREAK
+      :value: "JAILBREAK"
+
+   .. py:attribute:: UNSAFE_CONTENT
+      :value: "UNSAFE_CONTENT"
+
+.. autoclass:: ServiceOptionsBuiltinSensitiveData
+   :members:
+   :undoc-members:
+
+.. autoclass:: ServiceOptionsBuiltinSensitiveDataClassifier
+   :members:
+   :undoc-members:
+
+.. autoclass:: ServiceOptionsConversationWindow
+   :members:
+   :undoc-members:
+
+.. autoclass:: ServiceOptionsCustom
+   :members:
+   :undoc-members:
+
+.. autoclass:: ServiceOptionsCustomLlmJudge
+   :members:
+   :undoc-members:
+
+.. autoclass:: ServiceOptionsCustomPythonFunction
+   :members:
+   :undoc-members:
+
+.. autoclass:: ServiceOptionsCustomSqlFunction
+   :members:
+   :undoc-members:
+
+.. py:class:: ServiceOptionsExecutionPhase
+
+   Point in the service invocation at which the policy runs.
+
+   .. py:attribute:: POST_CALL
+      :value: "POST_CALL"
+
+   .. py:attribute:: PRE_CALL
+      :value: "PRE_CALL"
+
+.. autoclass:: ServiceOptionsExternal
+   :members:
+   :undoc-members:
+
+.. py:class:: ServiceOptionsMode
+
+   Whether policy outcomes affect the invocation or are only recorded.
+
+   .. py:attribute:: ENFORCE
+      :value: "ENFORCE"
+
+   .. py:attribute:: LOG
+      :value: "LOG"
+
+.. py:class:: ServiceOptionsStreamMode
+
+   Streaming evaluation modes for POST_CALL policies.
+
+   .. py:attribute:: FULLY_BUFFERED
+      :value: "FULLY_BUFFERED"
+
+   .. py:attribute:: WINDOWED_SYNC
+      :value: "WINDOWED_SYNC"
+
+.. autoclass:: Skill
+   :members:
+   :undoc-members:
 
 .. py:class:: SpecialDestination
 
@@ -2389,6 +2566,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: UpdateWorkspaceBindingsResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: UrlConfiguration
    :members:
    :undoc-members:
 

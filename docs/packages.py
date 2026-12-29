@@ -56,7 +56,11 @@ MANUAL_PACKAGES = [
     ),
     Package("billing", "Billing", "Configure different aspects of Databricks billing and usage."),
     Package("oauth2", "OAuth", "Configure OAuth 2.0 application registrations for Databricks"),
-    Package("vectorsearch", "Vector Search", "Create and query Vector Search indexes"),
+    Package(
+        "vectorsearch",
+        "AI Search (Vector Search API)",
+        "Create and query AI Search indexes through the Vector Search API",
+    ),
     Package("dashboards", "Dashboards", "Manage Lakeview dashboards"),
     Package(
         "marketplace",
@@ -113,7 +117,12 @@ AUTO_PACKAGES = [
         "Agent Bricks Service",
         "The Custom LLMs service manages state and powers the UI for the Custom LLM product.",
     ),
-    Package("aifunctions", "AI Functions", "Transform and enrich data with AI on Databricks."),
+    Package(
+        "agentkit",
+        "AgentKit",
+        "APIs for managing agent memory and durable session state. This interface is under active development and may change.",
+    ),
+    Package("aifunctions", "AI Functions", "Transform and enrich data with AI."),
     Package(
         "aisearch",
         "AISearch",
@@ -125,9 +134,12 @@ AUTO_PACKAGES = [
     Package("catalog", "", ""),
     Package("cleanrooms", "", ""),
     Package("compute", "", ""),
+    Package("computemigrations", "Compute Migrations", "Manage migrations of Classic compute workloads to Serverless."),
     Package("dashboards", "", ""),
     Package(
-        "database", "Database Instances", "Database Instances provide access to a database via REST API or direct SQL."
+        "database",
+        "Database Instances",
+        "Database Instances provide access to a database via REST API or direct SQL.\n\nFor new workloads, Databricks recommends the [Postgres API](https://docs.databricks.com/api/postgres/v1/postgres), which supports the latest Lakebase features.",
     ),
     Package(
         "dataclassification",
@@ -151,13 +163,37 @@ AUTO_PACKAGES = [
         "APIs to manage environment resources.\n\nThe Environments API provides management capabilities for different types of environments\nincluding workspace-level base environments that define the environment version and\ndependencies to be used in serverless notebooks and jobs.",
     ),
     Package("files", "", ""),
+    Package(
+        "genieagents",
+        "Genie Agents",
+        "Genie provides a no-code experience for business users, powered by AI/BI. Analysts set up Genie Agents that business users can use to ask questions using natural language. Genie uses data registered to Unity Catalog and requires at least CAN USE permission on a Pro or Serverless SQL warehouse. Also, Databricks Assistant must be enabled.",
+    ),
+    Package(
+        "geniemigrate",
+        "Genie Migrate",
+        "Use the Genie Migrate API to create and manage migration projects and the source files to convert.",
+    ),
     Package("iam", "", ""),
     Package("iamv2", "", ""),
     Package("jobs", "", ""),
-    Package("knowledgeassistants", "Knowledge Assistants", "Manage Knowledge Assistants and related resources."),
+    Package(
+        "knowledge",
+        "Knowledge",
+        "Create and manage knowledge pages — business terms and concepts organized by domain and linked to tables, dashboards, notebooks, and other assets so users can discover trusted, governed definitions.",
+    ),
+    Package(
+        "knowledgeassistants",
+        "Knowledge Assistants (legacy)",
+        "Manage legacy Knowledge Assistants and related resources.",
+    ),
+    Package(
+        "lakewatch",
+        "Lakewatch",
+        "Manage Lakewatch: security-analytics data sources, detection rules, and per-catalog configuration.",
+    ),
     Package("marketplace", "", ""),
     Package("ml", "", ""),
-    Package("networking", "Networking Endpoints", "These APIs manage endpoint configurations for this account."),
+    Package("networking", "", ""),
     Package("oauth2", "", ""),
     Package(
         "pipelines",
@@ -184,11 +220,25 @@ AUTO_PACKAGES = [
     Package("settings", "", ""),
     Package("settingsv2", "", ""),
     Package("sharing", "", ""),
+    Package(
+        "softwareartifacts", "Software Artifacts", "Manage software artifacts and their versions in Unity Catalog."
+    ),
     Package("sql", "", ""),
-    Package("supervisoragents", "Supervisor Agents", "Manage Supervisor Agents and related resources."),
+    Package(
+        "statementexecutionv2",
+        "Statement Execution (Lakehouse//RT) V2",
+        "The Statement Execution API v2 can be used to execute SQL statements on a SQL warehouse and fetch the\nresult. It works the same as the Statement Execution API (v1), except that `warehouse_id` is a path parameter\non every call, including polling, fetching result chunks, and canceling. Routing on the warehouse ID gives\nlower latency and higher concurrency.\n\nVersion 2 currently supports [Lakehouse//RT](https://docs.databricks.com/compute/sql-warehouse/real-time.html) warehouses only. For other\nwarehouse types, use the Statement Execution API (v1). You can also run statements on Lakehouse//RT warehouses\nwith version 1, but version 2 is optimized for them.",
+    ),
+    Package("supervisoragents", "Supervisor Agents (legacy)", "Manage legacy Supervisor Agents and related resources."),
     Package("tags", "", ""),
     Package("vectorsearch", "", ""),
     Package("workspace", "", ""),
+    Package("workspacefilesv2", "Workspace V2", "Lists the objects in a workspace directory, one page at a time."),
+    Package(
+        "zeroops",
+        "Genie ZeroOps",
+        "Manage Genie ZeroOps Agents. ZeroOps Agents run in the background to discover issues, investigate root causes, and propose fixes to keep data and AI assets healthy.",
+    ),
 ]
 
 

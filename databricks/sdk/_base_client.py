@@ -1,3 +1,5 @@
+import collections.abc
+import functools
 import io
 import json
 import logging
@@ -19,6 +21,12 @@ from .logger import RoundTrip
 from .retries import retried
 
 logger = logging.getLogger("databricks.sdk")
+
+# HTTP methods that are not safe to retry by default in the Databricks REST API.
+_NON_IDEMPOTENT_HTTP_METHODS = frozenset({"POST"})
+
+# Request timeout when Config.http_timeout_seconds is unset.
+_DEFAULT_HTTP_TIMEOUT_SECONDS = 60
 
 
 def _json_default(o: Any) -> Any:
@@ -42,23 +50,26 @@ def _json_default(o: Any) -> Any:
     raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
 
 
+def _parse_host(host: str) -> urllib.parse.ParseResult:
+    # Add a default scheme if it's missing
+    if "://" not in host:
+        host = "https://" + host
+    return urllib.parse.urlparse(host)
+
+
 def _fix_host_if_needed(host: Optional[str]) -> Optional[str]:
     if not host:
         return host
 
-    # Add a default scheme if it's missing
-    if "://" not in host:
-        host = "https://" + host
-
-    o = urllib.parse.urlparse(host)
-    # remove trailing slash
-    path = o.path.rstrip("/")
-    # remove port if 443
+    o = _parse_host(host)
+    # remove the port if it is 443 on https (the default). The port is always the last ":" part of the netloc,
+    # so rsplit keeps IPv6 literals and userinfo intact.
     netloc = o.netloc
-    if o.port == 443:
-        netloc = netloc.split(":")[0]
+    if o.scheme == "https" and o.port == 443:
+        netloc = netloc.rsplit(":", 1)[0]
 
-    return urllib.parse.urlunparse((o.scheme, netloc, path, o.params, o.query, o.fragment))
+    # Keep only the scheme and the host, like the Go SDK: request URLs are built by appending a path to the host.
+    return urllib.parse.urlunparse((o.scheme, netloc, "", "", "", ""))
 
 
 class _BaseClient:
@@ -76,6 +87,7 @@ class _BaseClient:
         debug_headers: Optional[bool] = False,
         clock: Optional[Clock] = None,
         streaming_buffer_size: int = 1024 * 1024,
+        http_adapter: Optional[requests.adapters.BaseAdapter] = None,
     ):  # 1MB
         """
         :param debug_truncate_bytes:
@@ -95,6 +107,7 @@ class _BaseClient:
         :param debug_headers: Whether to include debug headers in the request log.
         :param clock: Clock object to use for time-related operations.
         :param streaming_buffer_size: The size of the buffer to use for streaming responses.
+        :param http_adapter: Caller-owned requests transport shared by HTTP and HTTPS requests.
         """
 
         self._debug_truncate_bytes = debug_truncate_bytes or 96
@@ -110,15 +123,17 @@ class _BaseClient:
         # We don't use `max_retries` from HTTPAdapter to align with a more production-ready
         # retry strategy established in the Databricks SDK for Go. See _is_retryable and
         # @retried for more details.
-        http_adapter = requests.adapters.HTTPAdapter(
-            pool_connections=max_connections_per_pool or 20,
-            pool_maxsize=max_connection_pools or 20,
-            pool_block=pool_block,
-        )
+        if http_adapter is None:
+            http_adapter = requests.adapters.HTTPAdapter(
+                pool_connections=max_connections_per_pool or 20,
+                pool_maxsize=max_connection_pools or 20,
+                pool_block=pool_block,
+            )
+        else:
+            self._session.mount("http://", http_adapter)
         self._session.mount("https://", http_adapter)
 
-        # Default to 60 seconds
-        self._http_timeout_seconds = http_timeout_seconds or 60
+        self._http_timeout_seconds = http_timeout_seconds or _DEFAULT_HTTP_TIMEOUT_SECONDS
 
         self._error_parser = _Parser(
             extra_error_customizers=extra_error_customizers,
@@ -127,7 +142,12 @@ class _BaseClient:
 
     def _authenticate(self, r: requests.PreparedRequest) -> requests.PreparedRequest:
         if self._header_factory:
-            headers = self._header_factory()
+            try:
+                headers = self._header_factory()
+            except requests.Timeout as err:
+                # A token request timed out while this request was prepared, so this request was not sent.
+                err._databricks_request_not_sent = True
+                raise
             for k, v in headers.items():
                 r.headers[k] = v
         return r
@@ -162,11 +182,28 @@ class _BaseClient:
 
     @staticmethod
     def _is_seekable_stream(data) -> bool:
-        if data is None:
+        # Duck typed, because requests reads any object that has read(), and upload wrappers often are not io.IOBase.
+        seekable = getattr(data, "seekable", None)
+        try:
+            if callable(seekable) and not seekable():
+                return False
+            data.seek(data.tell())
+        except (AttributeError, TypeError, ValueError, OSError):
             return False
-        if not isinstance(data, io.IOBase):
-            return False
-        return data.seekable()
+        return True
+
+    @staticmethod
+    def _file_streams(files) -> list:
+        # Mirrors how requests reads `files`: a value is a file object or a tuple whose second item is one.
+        if not files:
+            return []
+        try:
+            values = [value for _, value in requests.utils.to_key_val_list(files)]
+            file_objects = [value[1] if isinstance(value, (tuple, list)) else value for value in values]
+        except (TypeError, ValueError, IndexError):
+            # requests rejects this shape itself, with its own error, before anything is sent.
+            return []
+        return [file_object for file_object in file_objects if hasattr(file_object, "read")]
 
     def do(
         self,
@@ -188,33 +225,40 @@ class _BaseClient:
         # Wrap strings and bytes in a seekable stream so that we can rewind them.
         if isinstance(data, (str, bytes)):
             data = io.BytesIO(data.encode("utf-8") if isinstance(data, str) else data)
+        # The stream check below and every attempt read `files`, so a one-shot iterator must be read only once.
+        if isinstance(files, collections.abc.Iterator):
+            files = list(files)
 
-        if not data:
+        is_retryable = functools.partial(self._is_retryable, method=method)
+        # requests reads file objects in `files` while it builds the body, so a retry must rewind them as well.
+        streams = ([data] if data else []) + self._file_streams(files)
+        if not streams:
             # The request is not a stream.
             call = retried(
                 timeout=timedelta(seconds=self._retry_timeout_seconds),
-                is_retryable=self._is_retryable,
+                is_retryable=is_retryable,
                 clock=self._clock,
             )(self._perform)
-        elif self._is_seekable_stream(data):
-            # Keep track of the initial position of the stream so that we can rewind to it
+        elif all(self._is_seekable_stream(stream) for stream in streams):
+            # Keep track of the initial position of each stream so that we can rewind to it
             # if we need to retry the request.
-            initial_data_position = data.tell()
+            initial_positions = [(stream, stream.tell()) for stream in streams]
 
             def rewind():
-                logger.debug(f"Rewinding input data to offset {initial_data_position} before retry")
-                data.seek(initial_data_position)
+                for stream, position in initial_positions:
+                    logger.debug(f"Rewinding input data to offset {position} before retry")
+                    stream.seek(position)
 
             call = retried(
                 timeout=timedelta(seconds=self._retry_timeout_seconds),
-                is_retryable=self._is_retryable,
+                is_retryable=is_retryable,
                 clock=self._clock,
                 before_retry=rewind,
             )(self._perform)
         else:
             # Do not retry if the stream is not seekable. This is necessary to avoid bugs
             # where the retry doesn't re-read already read data from the stream.
-            logger.debug(f"Retry disabled for non-seekable stream: type={type(data)}")
+            logger.debug(f"Retry disabled for non-seekable stream: types={[type(stream) for stream in streams]}")
             call = self._perform
 
         response = call(
@@ -250,7 +294,7 @@ class _BaseClient:
         return {**resp, **json_response}
 
     @staticmethod
-    def _is_retryable(err: BaseException) -> Optional[str]:
+    def _is_retryable(err: BaseException, method: Optional[str] = None) -> Optional[str]:
         # this method is Databricks-specific port of urllib3 retries
         # (see https://github.com/urllib3/urllib3/blob/main/src/urllib3/util/retry.py)
         # and Databricks SDK for Go retries
@@ -271,6 +315,12 @@ class _BaseClient:
         if isinstance(err, requests.Timeout):
             # corresponds to `TLS handshake timeout` and `i/o timeout` in Go.
             #
+            # A connect timeout is a ConnectionError and returns above. Unless _authenticate marked the error as
+            # raised before sending, the request was sent and the server may have executed it. Repeating a
+            # non-idempotent method (POST) would apply its side effect twice.
+            request_not_sent = getattr(err, "_databricks_request_not_sent", False)
+            if method is not None and method.upper() in _NON_IDEMPOTENT_HTTP_METHODS and not request_not_sent:
+                return None
             # return a simple string for debug log readability, as `raise TimeoutError(...) from err`
             # will bubble up the original exception in case we reach max retries.
             return "timeout"
@@ -303,6 +353,8 @@ class _BaseClient:
         files=None,
         data=None,
         auth: Callable[[requests.PreparedRequest], requests.PreparedRequest] = None,
+        timeout=None,
+        allow_redirects: bool = True,
     ):
         json_data = None
         if body is not None and data is None and files is None:
@@ -318,19 +370,24 @@ class _BaseClient:
             data=json_data if json_data is not None else data,
             auth=auth,
             stream=raw,
-            timeout=self._http_timeout_seconds,
+            timeout=timeout if timeout is not None else self._http_timeout_seconds,
+            allow_redirects=allow_redirects,
         )
-        self._record_request_log(response, raw=raw or data is not None or files is not None)
+        self._record_request_log(response, raw=raw, raw_request=data is not None or files is not None)
         error = self._error_parser.get_api_error(response)
         if error is not None:
             raise error from None
 
         return response
 
-    def _record_request_log(self, response: requests.Response, raw: bool = False) -> None:
+    def _record_request_log(self, response: requests.Response, raw: bool = False, *, raw_request: bool = False) -> None:
         if not logger.isEnabledFor(logging.DEBUG):
             return
-        logger.debug(RoundTrip(response, self._debug_headers, self._debug_truncate_bytes, raw).generate())
+        logger.debug(
+            RoundTrip(
+                response, self._debug_headers, self._debug_truncate_bytes, raw, raw_request=raw_request
+            ).generate()
+        )
 
 
 class _RawResponse(ABC):

@@ -49,9 +49,58 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: EndpointGuidance
+   :members:
+   :undoc-members:
+
+.. autoclass:: EndpointMetric
+   :members:
+   :undoc-members:
+
+.. autoclass:: EndpointMetricLabel
+   :members:
+   :undoc-members:
+
+.. autoclass:: EndpointMetricPoint
+   :members:
+   :undoc-members:
+
+.. autoclass:: EndpointMetricSeries
+   :members:
+   :undoc-members:
+
 .. autoclass:: EndpointScalingInfo
    :members:
    :undoc-members:
+
+.. py:class:: EndpointScalingInfoDelayReason
+
+   Reason an in-progress scaling change is delayed.
+
+   .. py:attribute:: CAPACITY_UNAVAILABLE
+      :value: "CAPACITY_UNAVAILABLE"
+
+   .. py:attribute:: SCALE_DOWN_BLOCKED
+      :value: "SCALE_DOWN_BLOCKED"
+
+   .. py:attribute:: TAKING_LONGER_THAN_EXPECTED
+      :value: "TAKING_LONGER_THAN_EXPECTED"
+
+.. py:class:: EndpointScalingInfoPhase
+
+   Phase of an in-progress scaling change.
+
+   .. py:attribute:: ADJUSTING_CAPACITY
+      :value: "ADJUSTING_CAPACITY"
+
+   .. py:attribute:: ESTIMATING
+      :value: "ESTIMATING"
+
+   .. py:attribute:: FINALIZING
+      :value: "FINALIZING"
+
+   .. py:attribute:: INITIALIZING_INDEX
+      :value: "INITIALIZING_INDEX"
 
 .. autoclass:: EndpointStatus
    :members:
@@ -76,6 +125,15 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: RED_STATE
       :value: "RED_STATE"
 
+   .. py:attribute:: STARTING
+      :value: "STARTING"
+
+   .. py:attribute:: STOPPED
+      :value: "STOPPED"
+
+   .. py:attribute:: STOPPING
+      :value: "STOPPING"
+
    .. py:attribute:: YELLOW_STATE
       :value: "YELLOW_STATE"
 
@@ -93,9 +151,44 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: STORAGE_OPTIMIZED
       :value: "STORAGE_OPTIMIZED"
 
+.. autoclass:: EndpointWarning
+   :members:
+   :undoc-members:
+
 .. autoclass:: FacetResultData
    :members:
    :undoc-members:
+
+.. py:class:: GuidanceType
+
+   Type of guidance that can apply to an endpoint.
+
+   .. py:attribute:: EDUCATION
+      :value: "EDUCATION"
+
+   .. py:attribute:: EMBEDDING_BOTTLENECK
+      :value: "EMBEDDING_BOTTLENECK"
+
+   .. py:attribute:: EXPENSIVE_QUERY_SHAPE
+      :value: "EXPENSIVE_QUERY_SHAPE"
+
+   .. py:attribute:: NEAR_TARGET_QPS
+      :value: "NEAR_TARGET_QPS"
+
+   .. py:attribute:: PAT_AUTH
+      :value: "PAT_AUTH"
+
+   .. py:attribute:: RAISE_TARGET_QPS
+      :value: "RAISE_TARGET_QPS"
+
+   .. py:attribute:: REDUCE_TARGET_QPS
+      :value: "REDUCE_TARGET_QPS"
+
+   .. py:attribute:: TARGET_QPS_NOT_SET
+      :value: "TARGET_QPS_NOT_SET"
+
+   .. py:attribute:: WORKSPACE_ROUTE_LIMIT
+      :value: "WORKSPACE_ROUTE_LIMIT"
 
 .. autoclass:: Index
    :members:
@@ -104,6 +197,55 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: IndexStatus
    :members:
    :undoc-members:
+
+.. py:class:: IndexStatusState
+
+   Detailed lifecycle state of the index.
+
+   .. py:attribute:: DOWNLOADING
+      :value: "DOWNLOADING"
+
+   .. py:attribute:: OFFLINE
+      :value: "OFFLINE"
+
+   .. py:attribute:: OFFLINE_FAILED
+      :value: "OFFLINE_FAILED"
+
+   .. py:attribute:: ONLINE
+      :value: "ONLINE"
+
+   .. py:attribute:: ONLINE_CONTINUOUS_UPDATE
+      :value: "ONLINE_CONTINUOUS_UPDATE"
+
+   .. py:attribute:: ONLINE_DIRECT_ACCESS
+      :value: "ONLINE_DIRECT_ACCESS"
+
+   .. py:attribute:: ONLINE_NO_PENDING_UPDATE
+      :value: "ONLINE_NO_PENDING_UPDATE"
+
+   .. py:attribute:: ONLINE_PIPELINE_FAILED
+      :value: "ONLINE_PIPELINE_FAILED"
+
+   .. py:attribute:: ONLINE_TRIGGERED_UPDATE
+      :value: "ONLINE_TRIGGERED_UPDATE"
+
+   .. py:attribute:: ONLINE_UPDATING_PIPELINE_RESOURCES
+      :value: "ONLINE_UPDATING_PIPELINE_RESOURCES"
+
+   .. py:attribute:: PROVISIONING
+      :value: "PROVISIONING"
+
+   .. py:attribute:: PROVISIONING_ENDPOINT
+      :value: "PROVISIONING_ENDPOINT"
+
+   .. py:attribute:: PROVISIONING_INDEX
+      :value: "PROVISIONING_INDEX"
+
+   .. py:attribute:: PROVISIONING_INITIAL_SNAPSHOT
+      :value: "PROVISIONING_INITIAL_SNAPSHOT"
+
+   .. py:attribute:: PROVISIONING_PIPELINE_RESOURCES
+      :value: "PROVISIONING_PIPELINE_RESOURCES"
 
 .. py:class:: IndexSubtype
 
@@ -135,6 +277,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: ListIndexesResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: MetricsEndpointResponse
    :members:
    :undoc-members:
 
@@ -185,7 +331,7 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: ScalingChangeState
 
-   State of the most recent scaling change request for a Storage Optimized endpoint.
+   State of the most recent scaling change request for a Standard endpoint.
 
    .. py:attribute:: SCALING_CHANGE_APPLIED
       :value: "SCALING_CHANGE_APPLIED"
@@ -203,6 +349,40 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: SyncIndexResponse
    :members:
    :undoc-members:
+
+.. autoclass:: TargetQpsIncreaseRecommendation
+   :members:
+   :undoc-members:
+
+.. py:class:: TargetQpsIncreaseRecommendationLimit
+
+   Why the suggestion stops short of the traffic, or why there is none.
+
+   .. py:attribute:: AT_MAX_TARGET_QPS
+      :value: "AT_MAX_TARGET_QPS"
+
+   .. py:attribute:: CAPACITY_LIMIT
+      :value: "CAPACITY_LIMIT"
+
+   .. py:attribute:: MAX_TARGET_QPS
+      :value: "MAX_TARGET_QPS"
+
+   .. py:attribute:: STEP_LIMIT
+      :value: "STEP_LIMIT"
+
+.. autoclass:: TargetQpsRecommendation
+   :members:
+   :undoc-members:
+
+.. py:class:: TargetQpsRecommendationRecommendationLevel
+
+   Severity of a Target QPS recommendation.
+
+   .. py:attribute:: INFO
+      :value: "INFO"
+
+   .. py:attribute:: WARNING
+      :value: "WARNING"
 
 .. py:class:: ThroughputChangeRequestState
 
@@ -229,3 +409,13 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: UpsertDataResponse
    :members:
    :undoc-members:
+
+.. py:class:: WarningStatusCode
+
+   Status code categorizing an advisory warning surfaced on an AI Search endpoint.
+
+   .. py:attribute:: ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE
+      :value: "ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE"
+
+   .. py:attribute:: ENDPOINT_HAS_MANAGED_INDEX
+      :value: "ENDPOINT_HAS_MANAGED_INDEX"

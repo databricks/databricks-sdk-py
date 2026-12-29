@@ -2,8 +2,9 @@ from dataclasses import dataclass
 from typing import Dict, Optional
 
 import pytest
+import requests
 
-from databricks.sdk.oidc_token_supplier import AzureDevOpsOIDCTokenSupplier
+from databricks.sdk.oidc_token_supplier import AzureDevOpsOIDCTokenSupplier, GitHubOIDCTokenSupplier
 
 
 @dataclass
@@ -241,8 +242,123 @@ def test_azure_devops_oidc_token_request(test_case: AzureDevOpsOIDCTokenRequestT
                 "Content-Type": "application/json",
                 "Content-Length": "0",
             },
+            timeout=60,
         )
 
     # For failure cases, verify HTTP request was still made but returned failure.
     if test_case.want_none and test_case.response_ok is False:
         mock_post.assert_called_once()  # Request was made but failed.
+
+
+_AZURE_DEVOPS_ENV_VARS = _azure_devops_oidc_constructor_test_cases[0].env_vars
+
+
+@pytest.mark.parametrize(
+    "env_vars,make_supplier,method,url,response_json",
+    [
+        (
+            {
+                "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "request-token",
+                "ACTIONS_ID_TOKEN_REQUEST_URL": "https://github.example/token?v=1",
+            },
+            GitHubOIDCTokenSupplier,
+            "GET",
+            "https://github.example/token",
+            {"value": "id-token"},
+        ),
+        (
+            _AZURE_DEVOPS_ENV_VARS,
+            AzureDevOpsOIDCTokenSupplier,
+            "POST",
+            "https://dev.azure.com/myorg/project-123/_apis/distributedtask/hubs/build/plans/plan-456/jobs/job-789/oidctoken",
+            {"oidcToken": "id-token"},
+        ),
+    ],
+    ids=["github", "azure_devops"],
+)
+def test_oidc_token_request_has_timeout(
+    requests_mock, monkeypatch, env_vars, make_supplier, method, url, response_json
+):
+    for key, value in env_vars.items():
+        monkeypatch.setenv(key, value)
+    requests_mock.register_uri(method, url, json=response_json)
+
+    token = make_supplier().get_oidc_token("audience")
+
+    assert (token, requests_mock.last_request.timeout) == ("id-token", 60)
+
+
+_GITHUB_ENV_VARS = {
+    "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "request-token",
+    "ACTIONS_ID_TOKEN_REQUEST_URL": "https://github.example/token?v=1",
+}
+_AZURE_DEVOPS_ID_TOKEN_URL = (
+    "https://dev.azure.com/myorg/project-123/_apis/distributedtask/hubs/build/plans/plan-456/jobs/job-789/oidctoken"
+)
+
+
+@pytest.mark.parametrize(
+    "env_vars,make_supplier,method,url,error,want",
+    [
+        # A timeout propagates, so that authentication stops instead of trying another method.
+        (
+            _GITHUB_ENV_VARS,
+            GitHubOIDCTokenSupplier,
+            "GET",
+            "https://github.example/token",
+            requests.ReadTimeout("timed out"),
+            ("raised", "ReadTimeout"),
+        ),
+        (
+            _GITHUB_ENV_VARS,
+            GitHubOIDCTokenSupplier,
+            "GET",
+            "https://github.example/token",
+            requests.ConnectionError("refused"),
+            ("raised", "ConnectionError"),
+        ),
+        (
+            _AZURE_DEVOPS_ENV_VARS,
+            AzureDevOpsOIDCTokenSupplier,
+            "POST",
+            _AZURE_DEVOPS_ID_TOKEN_URL,
+            requests.ReadTimeout("timed out"),
+            ("raised", "ReadTimeout"),
+        ),
+        (
+            _AZURE_DEVOPS_ENV_VARS,
+            AzureDevOpsOIDCTokenSupplier,
+            "POST",
+            _AZURE_DEVOPS_ID_TOKEN_URL,
+            requests.ConnectTimeout("timed out"),
+            ("raised", "ConnectTimeout"),
+        ),
+        # Other Azure DevOps failures return no token.
+        (
+            _AZURE_DEVOPS_ENV_VARS,
+            AzureDevOpsOIDCTokenSupplier,
+            "POST",
+            _AZURE_DEVOPS_ID_TOKEN_URL,
+            requests.ConnectionError("refused"),
+            ("returned", None),
+        ),
+    ],
+    ids=[
+        "github_read_timeout",
+        "github_connection_error",
+        "azure_devops_read_timeout",
+        "azure_devops_connect_timeout",
+        "azure_devops_connection_error",
+    ],
+)
+def test_oidc_token_request_failure(requests_mock, monkeypatch, env_vars, make_supplier, method, url, error, want):
+    for key, value in env_vars.items():
+        monkeypatch.setenv(key, value)
+    requests_mock.register_uri(method, url, exc=error)
+
+    try:
+        got = ("returned", make_supplier().get_oidc_token("audience"))
+    except requests.RequestException as e:
+        got = ("raised", type(e).__name__)
+
+    assert got == want

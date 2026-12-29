@@ -81,6 +81,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: BackfillDateRangeStatus
+   :members:
+   :undoc-members:
+
 .. autoclass:: BackfillFeaturesResponse
    :members:
    :undoc-members:
@@ -88,6 +92,19 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: BackfillOperationMetadata
    :members:
    :undoc-members:
+
+.. py:class:: BackfillOperationMetadataPhase
+
+   Execution phase of a backfill.
+
+   .. py:attribute:: PUBLISHING_ONLINE
+      :value: "PUBLISHING_ONLINE"
+
+   .. py:attribute:: REFRESHING_UPSTREAM
+      :value: "REFRESHING_UPSTREAM"
+
+   .. py:attribute:: WRITING_OFFLINE
+      :value: "WRITING_OFFLINE"
 
 .. py:class:: BackfillOperationMetadataState
 
@@ -117,6 +134,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: BatchCreateMaterializedFeaturesResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: CancelIssueDetectionRunResponse
    :members:
    :undoc-members:
 
@@ -237,6 +258,18 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: DatePartition
+   :members:
+   :undoc-members:
+
+.. autoclass:: DeclarativeFeature
+   :members:
+   :undoc-members:
+
+.. autoclass:: DefaultValue
+   :members:
+   :undoc-members:
+
 .. autoclass:: DeleteCommentResponse
    :members:
    :undoc-members:
@@ -293,11 +326,19 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: DetectIssuesResponse
+   :members:
+   :undoc-members:
+
 .. autoclass:: DirectMtlsConfig
    :members:
    :undoc-members:
 
 .. autoclass:: DirectSchemas
+   :members:
+   :undoc-members:
+
+.. autoclass:: EntityBinding
    :members:
    :undoc-members:
 
@@ -597,7 +638,23 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: ExternalTrigger
+   :members:
+   :undoc-members:
+
 .. autoclass:: Feature
+   :members:
+   :undoc-members:
+
+.. autoclass:: FeatureBackfillStatus
+   :members:
+   :undoc-members:
+
+.. autoclass:: FeatureFunction
+   :members:
+   :undoc-members:
+
+.. autoclass:: FeatureFunctionInputBinding
    :members:
    :undoc-members:
 
@@ -621,7 +678,15 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: FeatureLookup
+   :members:
+   :undoc-members:
+
 .. autoclass:: FeatureReference
+   :members:
+   :undoc-members:
+
+.. autoclass:: FeatureSpec
    :members:
    :undoc-members:
 
@@ -630,6 +695,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: FeatureViewSource
+   :members:
+   :undoc-members:
+
+.. autoclass:: Features
    :members:
    :undoc-members:
 
@@ -786,6 +855,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: IcebergTableSource
+   :members:
+   :undoc-members:
+
 .. autoclass:: IngestionConfig
    :members:
    :undoc-members:
@@ -798,9 +871,109 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: InputReference
+   :members:
+   :undoc-members:
+
 .. autoclass:: InputTag
    :members:
    :undoc-members:
+
+.. autoclass:: Issue
+   :members:
+   :undoc-members:
+
+.. autoclass:: IssueDetectionRun
+   :members:
+   :undoc-members:
+
+.. py:class:: IssueDetectionRunState
+
+   The state of an issue detection run. The names follow MLflow's job statuses.
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_CANCELED
+      :value: "ISSUE_DETECTION_RUN_STATE_CANCELED"
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_FAILED
+      :value: "ISSUE_DETECTION_RUN_STATE_FAILED"
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_RUNNING
+      :value: "ISSUE_DETECTION_RUN_STATE_RUNNING"
+
+   .. py:attribute:: ISSUE_DETECTION_RUN_STATE_SUCCEEDED
+      :value: "ISSUE_DETECTION_RUN_STATE_SUCCEEDED"
+
+.. py:class:: IssueSeverity
+
+   How serious an Issue is, ordered LOW < MEDIUM < HIGH.
+
+   .. py:attribute:: HIGH
+      :value: "HIGH"
+
+   .. py:attribute:: LOW
+      :value: "LOW"
+
+   .. py:attribute:: MEDIUM
+      :value: "MEDIUM"
+
+.. py:class:: IssueSortKey
+
+   The field that search results are ordered by. SEVERITY breaks ties by last_seen_time, in the same direction. Results are grouped by status first (PENDING, RESOLVED, then REJECTED, whatever the sort_order), and remaining ties are broken by issue ID, so paging is stable.
+
+   .. py:attribute:: CREATE_TIME
+      :value: "CREATE_TIME"
+
+   .. py:attribute:: LAST_SEEN_TIME
+      :value: "LAST_SEEN_TIME"
+
+   .. py:attribute:: SEVERITY
+      :value: "SEVERITY"
+
+   .. py:attribute:: UPDATE_TIME
+      :value: "UPDATE_TIME"
+
+.. py:class:: IssueSourceType
+
+   What created an Issue: ADHOC_RUN, an issue detection run started on demand; SCHEDULED_RUN, one started by a schedule; SINGLE_TRACE_ANALYSIS, an analysis of a single trace; or MANUAL, a person.
+
+   .. py:attribute:: ADHOC_RUN
+      :value: "ADHOC_RUN"
+
+   .. py:attribute:: MANUAL
+      :value: "MANUAL"
+
+   .. py:attribute:: SCHEDULED_RUN
+      :value: "SCHEDULED_RUN"
+
+   .. py:attribute:: SINGLE_TRACE_ANALYSIS
+      :value: "SINGLE_TRACE_ANALYSIS"
+
+.. py:class:: IssueStatus
+
+   The triage status of an Issue: PENDING means open and awaiting triage, RESOLVED means judged real and addressed, and REJECTED means judged not to be an issue.
+
+   .. py:attribute:: PENDING
+      :value: "PENDING"
+
+   .. py:attribute:: REJECTED
+      :value: "REJECTED"
+
+   .. py:attribute:: RESOLVED
+      :value: "RESOLVED"
+
+.. autoclass:: IssueTagFilter
+   :members:
+   :undoc-members:
+
+.. py:class:: IssueView
+
+   Which fields each search result includes: BASIC has every field except ``description``, and may omit large ``metadata`` entries; FULL has every field.
+
+   .. py:attribute:: BASIC
+      :value: "BASIC"
+
+   .. py:attribute:: FULL
+      :value: "FULL"
 
 .. autoclass:: JobContext
    :members:
@@ -959,7 +1132,97 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: Lookup
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializationDurationWarningNotification
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializationFailureNotification
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializationNotifications
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializationRunProgress
+   :members:
+   :undoc-members:
+
+.. py:class:: MaterializationRunProgressState
+
+   Lifecycle state of a requested materialization run.
+
+   .. py:attribute:: CANCELLED
+      :value: "CANCELLED"
+
+   .. py:attribute:: FAILED
+      :value: "FAILED"
+
+   .. py:attribute:: PENDING
+      :value: "PENDING"
+
+   .. py:attribute:: RUNNING
+      :value: "RUNNING"
+
+   .. py:attribute:: SUCCEEDED
+      :value: "SUCCEEDED"
+
+.. autoclass:: MaterializationSet
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializationSetDeletionProgress
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializationSetOperationMetadata
+   :members:
+   :undoc-members:
+
+.. py:class:: MaterializationSetOperationMetadataState
+
+   Lifecycle state of a materialization set operation.
+
+   .. py:attribute:: CANCELLED
+      :value: "CANCELLED"
+
+   .. py:attribute:: FAILED
+      :value: "FAILED"
+
+   .. py:attribute:: PENDING
+      :value: "PENDING"
+
+   .. py:attribute:: RUNNING
+      :value: "RUNNING"
+
+   .. py:attribute:: SUCCEEDED
+      :value: "SUCCEEDED"
+
+.. autoclass:: MaterializationSetTriggerProgress
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializationSetUpdateProgress
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializationSuccessNotification
+   :members:
+   :undoc-members:
+
 .. autoclass:: MaterializedFeature
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializedFeatureChangeFailure
+   :members:
+   :undoc-members:
+
+.. autoclass:: MaterializedFeatureOperations
    :members:
    :undoc-members:
 
@@ -1048,6 +1311,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: OnlineStoreConfigServingOptimizations
+   :members:
+   :undoc-members:
+
 .. py:class:: OnlineStoreState
 
    .. py:attribute:: AVAILABLE
@@ -1098,6 +1365,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: CAN_READ
       :value: "CAN_READ"
 
+.. autoclass:: PipRequirements
+   :members:
+   :undoc-members:
+
 .. autoclass:: ProtoSchemaSpec
    :members:
    :undoc-members:
@@ -1138,8 +1409,20 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: PENDING
       :value: "PENDING"
 
+   .. py:attribute:: PENDING_CLEANUP
+      :value: "PENDING_CLEANUP"
+
+   .. py:attribute:: PENDING_PURGE
+      :value: "PENDING_PURGE"
+
    .. py:attribute:: RUNNING
       :value: "RUNNING"
+
+   .. py:attribute:: RUNNING_CLEANUP
+      :value: "RUNNING_CLEANUP"
+
+   .. py:attribute:: RUNNING_PURGE
+      :value: "RUNNING_PURGE"
 
    .. py:attribute:: SUCCEEDED
       :value: "SUCCEEDED"
@@ -1285,6 +1568,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: RenameOutput
+   :members:
+   :undoc-members:
+
 .. autoclass:: RequestSource
    :members:
    :undoc-members:
@@ -1347,6 +1634,13 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: SawtoothWindow
    :members:
    :undoc-members:
+
+.. py:class:: SawtoothWindowStepPolicy
+
+   Controls how the sawtooth window's refresh step is selected.
+
+   .. py:attribute:: AUTO
+      :value: "AUTO"
 
 .. py:class:: ScalarDataType
 
@@ -1414,7 +1708,28 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: SdpSource
+   :members:
+   :undoc-members:
+
+.. py:class:: SdpSourceState
+
+   State of the SDP source relative to pipeline execution and output table validation.
+
+   .. py:attribute:: ERROR
+      :value: "ERROR"
+
+   .. py:attribute:: PENDING
+      :value: "PENDING"
+
+   .. py:attribute:: RESOLVED
+      :value: "RESOLVED"
+
 .. autoclass:: SearchExperimentsResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: SearchIssuesResponse
    :members:
    :undoc-members:
 
@@ -1439,6 +1754,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: SearchRunsResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: SecondaryKeys
    :members:
    :undoc-members:
 
@@ -1469,6 +1788,16 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: SlidingWindow
    :members:
    :undoc-members:
+
+.. py:class:: SortOrder
+
+   The direction of the ordering.
+
+   .. py:attribute:: ASCENDING
+      :value: "ASCENDING"
+
+   .. py:attribute:: DESCENDING
+      :value: "DESCENDING"
 
 .. autoclass:: SourceLateness
    :members:
@@ -1548,6 +1877,16 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: TableTriggerTableTriggerCondition
+
+   Which source table updates trigger a materialization run.
+
+   .. py:attribute:: TABLE_TRIGGER_CONDITION_ALL_UPDATED
+      :value: "TABLE_TRIGGER_CONDITION_ALL_UPDATED"
+
+   .. py:attribute:: TABLE_TRIGGER_CONDITION_ANY_UPDATED
+      :value: "TABLE_TRIGGER_CONDITION_ANY_UPDATED"
+
 .. autoclass:: TestRegistryWebhookResponse
    :members:
    :undoc-members:
@@ -1565,6 +1904,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: TransitionStageResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: TriggerMaterializationSetResponse
    :members:
    :undoc-members:
 
