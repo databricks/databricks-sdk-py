@@ -2,7 +2,7 @@
 ==================================
 .. currentmodule:: databricks.sdk.service.genieagents
 
-.. py:class:: GenieAgentsAPI
+.. py:class:: GenieAgentsExt
 
     Genie provides a no-code experience for business users, powered by AI/BI. Analysts set up Genie Agents
     that business users can use to ask questions using natural language. Genie uses data registered to Unity
@@ -22,6 +22,57 @@
           Genie Agent the caller can't view.
 
         :returns: :class:`GenieAgent`
+        
+
+    .. py:method:: create_response(agent_id: str, input: Union[str, GenieAgentResponseInputParam] [, conversation_id: Optional[str], execution_mode: Optional[GenieAgentExecutionMode], enable_viz: Optional[bool], read_timeout_seconds: Optional[float]]) -> GenieAgentResponseStream
+
+        Ask a Genie agent a question in Agent Mode and stream its response.
+
+        **NOTE:** This API is in Beta and may change in a future release.
+
+        The request is sent exactly once: it is never retried, because a retry would
+        start a second agent run.
+
+        The stream yields ``response.created``, then ``response.output_item.added``, ``.updated`` and
+        ``.done`` events as the agent works. It ends with one terminal event: ``response.completed`` on
+        success, ``response.incomplete`` when the turn waits for the caller, or ``response.failed`` on
+        failure. The service ends a response after 30 minutes.
+
+        Closing the stream does not cancel the response. To cancel it, call
+        ``WorkspaceClient.genie.genie_cancel_response``.
+
+        When the agent has MCP connectors and a user calls the API, a turn can pause on a prompt. See
+        :class:`.GenieAgentElicitationItem`.
+
+        :param agent_id: str
+          The ID of the Genie agent (the same ID as the Genie space).
+        :param input: str or :class:`.GenieAgentResponseInputParam`
+          The question, or a list holding exactly one :class:`.GenieAgentInputMessageParam`, or one or more
+          :class:`.GenieAgentElicitationResponseParam` that answer the prompts of a paused response.
+        :param conversation_id: str (optional)
+          Continue this conversation. Omit to start a new one. The new ID is on the
+          ``response.created`` event and on the returned stream. Required when answering a prompt.
+        :param execution_mode: :class:`.GenieAgentExecutionMode` (optional)
+          The mode for a new conversation. ``FLASH`` favors response speed on simple tasks and must be
+          available for the workspace. Omit it, or pass ``STANDARD``, for standard Agent Mode. On a
+          follow-up, omit it or repeat the conversation's mode. A different mode is refused, and changing
+          it requires a new conversation.
+        :param enable_viz: bool (optional)
+          Pass True to ask for visualizations when they are available and fit the response. Defaults to
+          False on the server.
+        :param read_timeout_seconds: float (optional)
+          The longest wait for the next bytes of the stream. Defaults to 600 seconds.
+
+        :returns: :class:`.GenieAgentResponseStream`, which yields the events and holds the final response.
+
+        :raises InvalidParameterValue: ``input`` is not exactly one user message, or a prompt answer is invalid.
+        :raises BadRequest: ``execution_mode`` differs from the mode the conversation was created with.
+        :raises NotFound: Agent Mode is not enabled for the workspace, Flash is not available for it, or the
+          agent or the conversation does not exist.
+        :raises PermissionDenied: the caller lacks CAN QUERY on the agent, or answers a prompt of a
+          conversation they do not own.
+        :raises ResourceConflict: a response is already being generated for this conversation.
+        :raises TooManyRequests: the request was rate limited.
         
 
     .. py:method:: delete_genie_agent(name: str [, etag: Optional[str]])

@@ -479,6 +479,8 @@ class ConnectorOptions:
     smartsheet_options: Optional[SmartsheetOptions] = None
 
     tiktok_ads_options: Optional[TikTokAdsOptions] = None
+    """TikTok Ads options for this object, such as the lookback window, sync start date and custom
+    report definition."""
 
     zendesk_support_options: Optional[ZendeskSupportOptions] = None
 
