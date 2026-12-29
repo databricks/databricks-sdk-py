@@ -97,9 +97,7 @@ def test_escape_multi_segment_path_parameter():
 def test_escape_path_parameter_encodes_slash():
     # Single-segment encoding must turn "/" into "%2F" (issue #1493).
     assert _escape_path_parameter("a/b") == "a%2Fb"
-    assert _escape_path_parameter("main.schema.table.Inferences/Second") == (
-        "main.schema.table.Inferences%2FSecond"
-    )
+    assert _escape_path_parameter("main.schema.table.Inferences/Second") == ("main.schema.table.Inferences%2FSecond")
     assert _escape_path_parameter("a b") == "a%20b"
     assert _escape_path_parameter("a?b") == "a%3Fb"
     assert _escape_path_parameter("a#b") == "a%23b"

@@ -18,8 +18,7 @@ def test_list_encodes_slash_in_entity_name():
     method, path = api.do.call_args.args[:2]
     assert method == "GET"
     assert path == (
-        "/api/2.1/unity-catalog/entity-tag-assignments/columns/"
-        "main.my_schema.my_table.Inferences%2FSecond/tags"
+        "/api/2.1/unity-catalog/entity-tag-assignments/columns/" "main.my_schema.my_table.Inferences%2FSecond/tags"
     )
 
 
@@ -37,10 +36,7 @@ def test_get_encodes_slash_in_entity_name_and_tag_key():
     )
     method, path = api.do.call_args.args[:2]
     assert method == "GET"
-    assert path == (
-        "/api/2.1/unity-catalog/entity-tag-assignments/columns/"
-        "main.s.t.Inferences%2FSecond/tags/a%2Fb"
-    )
+    assert path == ("/api/2.1/unity-catalog/entity-tag-assignments/columns/" "main.s.t.Inferences%2FSecond/tags/a%2Fb")
 
 
 def test_delete_encodes_slash_in_entity_name():
@@ -52,7 +48,4 @@ def test_delete_encodes_slash_in_entity_name():
     )
     method, path = api.do.call_args.args[:2]
     assert method == "DELETE"
-    assert path == (
-        "/api/2.1/unity-catalog/entity-tag-assignments/columns/"
-        "cat.sch.tbl.Inferences%2FSecond/tags/env"
-    )
+    assert path == ("/api/2.1/unity-catalog/entity-tag-assignments/columns/" "cat.sch.tbl.Inferences%2FSecond/tags/env")
