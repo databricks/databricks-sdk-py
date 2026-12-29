@@ -86,6 +86,9 @@ class AccountNetworkPolicy:
     account_id: Optional[str] = None
     """The associated account ID for this Network Policy object."""
 
+    cross_workspace_policy: Optional[CrossWorkspacePolicy] = None
+    """Access between workspaces, controlled independently from internet access."""
+
     egress: Optional[NetworkPolicyEgress] = None
     """The network policies applying for egress traffic."""
 
@@ -105,6 +108,8 @@ class AccountNetworkPolicy:
         body = {}
         if self.account_id is not None:
             body["account_id"] = self.account_id
+        if self.cross_workspace_policy:
+            body["cross_workspace_policy"] = self.cross_workspace_policy.as_dict()
         if self.egress:
             body["egress"] = self.egress.as_dict()
         if self.ingress:
@@ -120,6 +125,8 @@ class AccountNetworkPolicy:
         body = {}
         if self.account_id is not None:
             body["account_id"] = self.account_id
+        if self.cross_workspace_policy:
+            body["cross_workspace_policy"] = self.cross_workspace_policy
         if self.egress:
             body["egress"] = self.egress
         if self.ingress:
@@ -135,6 +142,7 @@ class AccountNetworkPolicy:
         """Deserializes the AccountNetworkPolicy from a dictionary."""
         return cls(
             account_id=d.get("account_id", None),
+            cross_workspace_policy=_from_dict(d, "cross_workspace_policy", CrossWorkspacePolicy),
             egress=_from_dict(d, "egress", NetworkPolicyEgress),
             ingress=_from_dict(d, "ingress", CustomerFacingIngressNetworkPolicy),
             ingress_dry_run=_from_dict(d, "ingress_dry_run", CustomerFacingIngressNetworkPolicy),
@@ -145,6 +153,9 @@ class AccountNetworkPolicy:
 @dataclass
 class AibiDashboardEmbeddingAccessPolicy:
     access_policy_type: AibiDashboardEmbeddingAccessPolicyAccessPolicyType
+    """Where AI/BI dashboards can be embedded: in any domain (ALLOW_ALL_DOMAINS), only in the approved
+    domains configured for the workspace (ALLOW_APPROVED_DOMAINS), or nowhere (DENY_ALL_DOMAINS).
+    Defaults to ALLOW_APPROVED_DOMAINS."""
 
     def as_dict(self) -> dict:
         """Serializes the AibiDashboardEmbeddingAccessPolicy into a dictionary suitable for use as a JSON request body."""
@@ -229,6 +240,9 @@ class AibiDashboardEmbeddingAccessPolicySetting:
 @dataclass
 class AibiDashboardEmbeddingApprovedDomains:
     approved_domains: Optional[List[str]] = None
+    """Domains allowed to host embedded AI/BI dashboards. A leading wildcard allows every subdomain of
+    a domain. The list applies, and can only be changed, while the embedding access policy is
+    ALLOW_APPROVED_DOMAINS."""
 
     def as_dict(self) -> dict:
         """Serializes the AibiDashboardEmbeddingApprovedDomains into a dictionary suitable for use as a JSON request body."""
@@ -300,6 +314,127 @@ class AibiDashboardEmbeddingApprovedDomainsSetting:
             etag=d.get("etag", None),
             setting_name=d.get("setting_name", None),
         )
+
+
+@dataclass
+class AsanaConfig:
+    """Configures an Asana destination. Each notification either creates a task in a project or runs an
+    Asana rule. Databricks authenticates with an Asana personal access token, so the token's user
+    needs access to the project, rule and task."""
+
+    personal_access_token: Optional[str] = None
+    """[Input-Only] Asana personal access token used to authenticate notifications. Use a token from a
+    dedicated Asana user that can access only the target project, rule and task."""
+
+    personal_access_token_set: Optional[bool] = None
+    """[Output-Only] Whether personal access token is set."""
+
+    rule_trigger: Optional[AsanaRuleTriggerTarget] = None
+    """Runs an existing Asana rule for each notification."""
+
+    task_creation: Optional[AsanaTaskCreationTarget] = None
+    """Creates a task in an Asana project for each notification."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AsanaConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.personal_access_token is not None:
+            body["personal_access_token"] = self.personal_access_token
+        if self.personal_access_token_set is not None:
+            body["personal_access_token_set"] = self.personal_access_token_set
+        if self.rule_trigger:
+            body["rule_trigger"] = self.rule_trigger.as_dict()
+        if self.task_creation:
+            body["task_creation"] = self.task_creation.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AsanaConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.personal_access_token is not None:
+            body["personal_access_token"] = self.personal_access_token
+        if self.personal_access_token_set is not None:
+            body["personal_access_token_set"] = self.personal_access_token_set
+        if self.rule_trigger:
+            body["rule_trigger"] = self.rule_trigger
+        if self.task_creation:
+            body["task_creation"] = self.task_creation
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AsanaConfig:
+        """Deserializes the AsanaConfig from a dictionary."""
+        return cls(
+            personal_access_token=d.get("personal_access_token", None),
+            personal_access_token_set=d.get("personal_access_token_set", None),
+            rule_trigger=_from_dict(d, "rule_trigger", AsanaRuleTriggerTarget),
+            task_creation=_from_dict(d, "task_creation", AsanaTaskCreationTarget),
+        )
+
+
+@dataclass
+class AsanaRuleTriggerTarget:
+    """Asana rule that an Asana destination runs for each notification. The rule must have an incoming
+    web request trigger. Retries can run the rule again, so its actions should handle repeated
+    notifications."""
+
+    anchor_task_gid: Optional[str] = None
+    """Numeric ID of an existing task that the rule runs against. Asana requires one even when the
+    rule's actions don't use it."""
+
+    rule_trigger_gid: Optional[str] = None
+    """Numeric ID of the rule's incoming web request trigger."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AsanaRuleTriggerTarget into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.anchor_task_gid is not None:
+            body["anchor_task_gid"] = self.anchor_task_gid
+        if self.rule_trigger_gid is not None:
+            body["rule_trigger_gid"] = self.rule_trigger_gid
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AsanaRuleTriggerTarget into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.anchor_task_gid is not None:
+            body["anchor_task_gid"] = self.anchor_task_gid
+        if self.rule_trigger_gid is not None:
+            body["rule_trigger_gid"] = self.rule_trigger_gid
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AsanaRuleTriggerTarget:
+        """Deserializes the AsanaRuleTriggerTarget from a dictionary."""
+        return cls(anchor_task_gid=d.get("anchor_task_gid", None), rule_trigger_gid=d.get("rule_trigger_gid", None))
+
+
+@dataclass
+class AsanaTaskCreationTarget:
+    """Asana project that an Asana destination adds a task to for each notification. The task's title
+    and notes are derived from the notification."""
+
+    project_gid: Optional[str] = None
+    """Numeric ID of the Asana project."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AsanaTaskCreationTarget into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.project_gid is not None:
+            body["project_gid"] = self.project_gid
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AsanaTaskCreationTarget into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.project_gid is not None:
+            body["project_gid"] = self.project_gid
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AsanaTaskCreationTarget:
+        """Deserializes the AsanaTaskCreationTarget from a dictionary."""
+        return cls(project_gid=d.get("project_gid", None))
 
 
 @dataclass
@@ -381,14 +516,25 @@ class BooleanMessage:
 @dataclass
 class ClusterAutoRestartMessage:
     can_toggle: Optional[bool] = None
+    """Whether the workspace can change the enabled state. Databricks computes this value: it is false
+    when the compliance security profile forces the feature on or when the workspace lacks the
+    Enhanced Security and Compliance entitlement. A value sent in an update request has no effect."""
 
     enabled: Optional[bool] = None
+    """Whether automatic cluster update is enabled for the workspace. The effective value is always
+    true while the compliance security profile is enabled on the workspace."""
 
     enablement_details: Optional[ClusterAutoRestartMessageEnablementDetails] = None
+    """Why the feature is forced on or unavailable. Databricks sets these details for information only;
+    they do not determine whether the feature is enabled."""
 
     maintenance_window: Optional[ClusterAutoRestartMessageMaintenanceWindow] = None
+    """When the maintenance window runs. When unset, it defaults to the first Sunday of every month at
+    01:00 UTC."""
 
     restart_even_if_no_updates_available: Optional[bool] = None
+    """Whether compute resources restart during every maintenance window even when no update is
+    available. When false, they restart only when an update is available."""
 
     def as_dict(self) -> dict:
         """Serializes the ClusterAutoRestartMessage into a dictionary suitable for use as a JSON request body."""
@@ -444,8 +590,8 @@ class ClusterAutoRestartMessageEnablementDetails:
     """The feature is force enabled if compliance mode is active"""
 
     unavailable_for_disabled_entitlement: Optional[bool] = None
-    """The feature is unavailable if the corresponding entitlement disabled (see
-    getShieldEntitlementEnable)"""
+    """The feature is unavailable because the workspace does not have the Enhanced Security and
+    Compliance entitlement."""
 
     unavailable_for_non_enterprise_tier: Optional[bool] = None
     """The feature is unavailable if the customer doesn't have enterprise tier"""
@@ -485,6 +631,7 @@ class ClusterAutoRestartMessageEnablementDetails:
 @dataclass
 class ClusterAutoRestartMessageMaintenanceWindow:
     week_day_based_schedule: Optional[ClusterAutoRestartMessageMaintenanceWindowWeekDayBasedSchedule] = None
+    """Schedule anchored to a day of the week, either every week or on given weeks of the month."""
 
     def as_dict(self) -> dict:
         """Serializes the ClusterAutoRestartMessageMaintenanceWindow into a dictionary suitable for use as a JSON request body."""
@@ -523,10 +670,14 @@ class ClusterAutoRestartMessageMaintenanceWindowDayOfWeek(Enum):
 @dataclass
 class ClusterAutoRestartMessageMaintenanceWindowWeekDayBasedSchedule:
     day_of_week: Optional[ClusterAutoRestartMessageMaintenanceWindowDayOfWeek] = None
+    """Day of the week on which the maintenance window starts."""
 
     frequency: Optional[ClusterAutoRestartMessageMaintenanceWindowWeekDayFrequency] = None
+    """How often the maintenance window occurs: every week, or only on the listed occurrences of the
+    day of the week within each month."""
 
     window_start_time: Optional[ClusterAutoRestartMessageMaintenanceWindowWindowStartTime] = None
+    """Time of day, in UTC, at which the maintenance window starts."""
 
     def as_dict(self) -> dict:
         """Serializes the ClusterAutoRestartMessageMaintenanceWindowWeekDayBasedSchedule into a dictionary suitable for use as a JSON request body."""
@@ -575,8 +726,10 @@ class ClusterAutoRestartMessageMaintenanceWindowWeekDayFrequency(Enum):
 @dataclass
 class ClusterAutoRestartMessageMaintenanceWindowWindowStartTime:
     hours: Optional[int] = None
+    """Hour of the day on a 24-hour clock."""
 
     minutes: Optional[int] = None
+    """Minute of the hour."""
 
     def as_dict(self) -> dict:
         """Serializes the ClusterAutoRestartMessageMaintenanceWindowWindowStartTime into a dictionary suitable for use as a JSON request body."""
@@ -716,27 +869,60 @@ class ComplianceStandard(Enum):
 
 @dataclass
 class Config:
+    """Holds the destination-specific configuration. Exactly one of the nested configs is set."""
+
+    asana: Optional[AsanaConfig] = None
+    """Configures an Asana destination."""
+
+    databricks_app_slack: Optional[DatabricksAppSlackConfig] = None
+    """Configures a Slack channel reached through the Databricks Genie app for Slack."""
+
+    databricks_app_teams: Optional[DatabricksAppTeamsConfig] = None
+    """Configures a Microsoft Teams channel reached through the Databricks Genie app for Microsoft
+    Teams."""
+
     email: Optional[EmailConfig] = None
+    """Configures an email destination."""
+
+    event_bridge: Optional[EventBridgeConfig] = None
+    """Configures an AWS EventBridge destination."""
 
     generic_webhook: Optional[GenericWebhookConfig] = None
+    """Configures a generic HTTPS webhook destination."""
 
     microsoft_teams: Optional[MicrosoftTeamsConfig] = None
+    """Configures a Microsoft Teams incoming webhook destination."""
 
     pagerduty: Optional[PagerdutyConfig] = None
+    """Configures a PagerDuty destination."""
+
+    service_now: Optional[ServiceNowConfig] = None
+    """Configures a ServiceNow destination."""
 
     slack: Optional[SlackConfig] = None
+    """Configures a Slack incoming webhook destination."""
 
     def as_dict(self) -> dict:
         """Serializes the Config into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.asana:
+            body["asana"] = self.asana.as_dict()
+        if self.databricks_app_slack:
+            body["databricks_app_slack"] = self.databricks_app_slack.as_dict()
+        if self.databricks_app_teams:
+            body["databricks_app_teams"] = self.databricks_app_teams.as_dict()
         if self.email:
             body["email"] = self.email.as_dict()
+        if self.event_bridge:
+            body["event_bridge"] = self.event_bridge.as_dict()
         if self.generic_webhook:
             body["generic_webhook"] = self.generic_webhook.as_dict()
         if self.microsoft_teams:
             body["microsoft_teams"] = self.microsoft_teams.as_dict()
         if self.pagerduty:
             body["pagerduty"] = self.pagerduty.as_dict()
+        if self.service_now:
+            body["service_now"] = self.service_now.as_dict()
         if self.slack:
             body["slack"] = self.slack.as_dict()
         return body
@@ -744,14 +930,24 @@ class Config:
     def as_shallow_dict(self) -> dict:
         """Serializes the Config into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.asana:
+            body["asana"] = self.asana
+        if self.databricks_app_slack:
+            body["databricks_app_slack"] = self.databricks_app_slack
+        if self.databricks_app_teams:
+            body["databricks_app_teams"] = self.databricks_app_teams
         if self.email:
             body["email"] = self.email
+        if self.event_bridge:
+            body["event_bridge"] = self.event_bridge
         if self.generic_webhook:
             body["generic_webhook"] = self.generic_webhook
         if self.microsoft_teams:
             body["microsoft_teams"] = self.microsoft_teams
         if self.pagerduty:
             body["pagerduty"] = self.pagerduty
+        if self.service_now:
+            body["service_now"] = self.service_now
         if self.slack:
             body["slack"] = self.slack
         return body
@@ -760,10 +956,15 @@ class Config:
     def from_dict(cls, d: Dict[str, Any]) -> Config:
         """Deserializes the Config from a dictionary."""
         return cls(
+            asana=_from_dict(d, "asana", AsanaConfig),
+            databricks_app_slack=_from_dict(d, "databricks_app_slack", DatabricksAppSlackConfig),
+            databricks_app_teams=_from_dict(d, "databricks_app_teams", DatabricksAppTeamsConfig),
             email=_from_dict(d, "email", EmailConfig),
+            event_bridge=_from_dict(d, "event_bridge", EventBridgeConfig),
             generic_webhook=_from_dict(d, "generic_webhook", GenericWebhookConfig),
             microsoft_teams=_from_dict(d, "microsoft_teams", MicrosoftTeamsConfig),
             pagerduty=_from_dict(d, "pagerduty", PagerdutyConfig),
+            service_now=_from_dict(d, "service_now", ServiceNowConfig),
             slack=_from_dict(d, "slack", SlackConfig),
         )
 
@@ -836,6 +1037,7 @@ class CreateOboTokenResponse:
     """An on-behalf token was successfully created for the service principal."""
 
     token_info: Optional[TokenInfo] = None
+    """Metadata of the created token. Does not include the token value."""
 
     token_value: Optional[str] = None
     """Value of the token."""
@@ -984,6 +1186,237 @@ class CreateTokenResponse:
 
 
 @dataclass
+class CrossWorkspacePolicy:
+    """Cross-workspace controls for the workspaces bound to this account network policy."""
+
+    allow_rules: Optional[List[CrossWorkspacePolicyCrossWorkspaceRule]] = None
+    """Evaluated in restricted mode; compatibility permits only its backfilled egress rule."""
+
+    deny_rules: Optional[List[CrossWorkspacePolicyCrossWorkspaceRule]] = None
+    """Evaluated at ingress only, before allow rules."""
+
+    restriction_mode: Optional[CrossWorkspacePolicyRestrictionMode] = None
+    """One mode for ingress and egress. Absent or unspecified means compatibility mode."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicy into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.allow_rules:
+            body["allow_rules"] = [v.as_dict() for v in self.allow_rules]
+        if self.deny_rules:
+            body["deny_rules"] = [v.as_dict() for v in self.deny_rules]
+        if self.restriction_mode is not None:
+            body["restriction_mode"] = self.restriction_mode.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicy into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.allow_rules:
+            body["allow_rules"] = self.allow_rules
+        if self.deny_rules:
+            body["deny_rules"] = self.deny_rules
+        if self.restriction_mode is not None:
+            body["restriction_mode"] = self.restriction_mode
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CrossWorkspacePolicy:
+        """Deserializes the CrossWorkspacePolicy from a dictionary."""
+        return cls(
+            allow_rules=_repeated_dict(d, "allow_rules", CrossWorkspacePolicyCrossWorkspaceRule),
+            deny_rules=_repeated_dict(d, "deny_rules", CrossWorkspacePolicyCrossWorkspaceRule),
+            restriction_mode=_enum(d, "restriction_mode", CrossWorkspacePolicyRestrictionMode),
+        )
+
+
+@dataclass
+class CrossWorkspacePolicyCrossWorkspaceRule:
+    """Matches a directed source-to-destination relationship with optional ingress constraints."""
+
+    authentication: Optional[CustomerFacingIngressNetworkPolicyAuthentication] = None
+    """Principal constraint, evaluated only at ingress."""
+
+    destination_scope: Optional[CustomerFacingIngressNetworkPolicyRequestDestination] = None
+    """API constraint, evaluated only at ingress."""
+
+    destination_workspaces: Optional[CrossWorkspacePolicyDestinationWorkspaces] = None
+    """Destination workspaces to which the rule applies."""
+
+    label: Optional[str] = None
+    """Optional label identifying the rule in policy logs."""
+
+    source_workspaces: Optional[CrossWorkspacePolicySourceWorkspaces] = None
+    """Source workspaces to which the rule applies."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyCrossWorkspaceRule into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.authentication:
+            body["authentication"] = self.authentication.as_dict()
+        if self.destination_scope:
+            body["destination_scope"] = self.destination_scope.as_dict()
+        if self.destination_workspaces:
+            body["destination_workspaces"] = self.destination_workspaces.as_dict()
+        if self.label is not None:
+            body["label"] = self.label
+        if self.source_workspaces:
+            body["source_workspaces"] = self.source_workspaces.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyCrossWorkspaceRule into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.authentication:
+            body["authentication"] = self.authentication
+        if self.destination_scope:
+            body["destination_scope"] = self.destination_scope
+        if self.destination_workspaces:
+            body["destination_workspaces"] = self.destination_workspaces
+        if self.label is not None:
+            body["label"] = self.label
+        if self.source_workspaces:
+            body["source_workspaces"] = self.source_workspaces
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CrossWorkspacePolicyCrossWorkspaceRule:
+        """Deserializes the CrossWorkspacePolicyCrossWorkspaceRule from a dictionary."""
+        return cls(
+            authentication=_from_dict(d, "authentication", CustomerFacingIngressNetworkPolicyAuthentication),
+            destination_scope=_from_dict(d, "destination_scope", CustomerFacingIngressNetworkPolicyRequestDestination),
+            destination_workspaces=_from_dict(d, "destination_workspaces", CrossWorkspacePolicyDestinationWorkspaces),
+            label=d.get("label", None),
+            source_workspaces=_from_dict(d, "source_workspaces", CrossWorkspacePolicySourceWorkspaces),
+        )
+
+
+@dataclass
+class CrossWorkspacePolicyDestinationWorkspaces:
+    """Selects the destination workspaces matched by a rule."""
+
+    all_workspaces: Optional[bool] = None
+    """Match all destination workspaces. Must be true when selected."""
+
+    attached_workspaces: Optional[bool] = None
+    """Match workspaces currently bound to this policy. Must be true when selected."""
+
+    selected_workspaces: Optional[CrossWorkspacePolicyWorkspaceIdList] = None
+    """Match an explicit list of destination workspaces."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyDestinationWorkspaces into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.all_workspaces is not None:
+            body["all_workspaces"] = self.all_workspaces
+        if self.attached_workspaces is not None:
+            body["attached_workspaces"] = self.attached_workspaces
+        if self.selected_workspaces:
+            body["selected_workspaces"] = self.selected_workspaces.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyDestinationWorkspaces into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.all_workspaces is not None:
+            body["all_workspaces"] = self.all_workspaces
+        if self.attached_workspaces is not None:
+            body["attached_workspaces"] = self.attached_workspaces
+        if self.selected_workspaces:
+            body["selected_workspaces"] = self.selected_workspaces
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CrossWorkspacePolicyDestinationWorkspaces:
+        """Deserializes the CrossWorkspacePolicyDestinationWorkspaces from a dictionary."""
+        return cls(
+            all_workspaces=d.get("all_workspaces", None),
+            attached_workspaces=d.get("attached_workspaces", None),
+            selected_workspaces=_from_dict(d, "selected_workspaces", CrossWorkspacePolicyWorkspaceIdList),
+        )
+
+
+class CrossWorkspacePolicyRestrictionMode(Enum):
+    """Controls ingress and egress together; rules apply only in restricted mode."""
+
+    COMPATIBILITY_MODE = "COMPATIBILITY_MODE"
+    FULL_ACCESS = "FULL_ACCESS"
+    RESTRICTED_ACCESS = "RESTRICTED_ACCESS"
+
+
+@dataclass
+class CrossWorkspacePolicySourceWorkspaces:
+    """Selects the source workspaces matched by a rule."""
+
+    all_workspaces: Optional[bool] = None
+    """Match all source workspaces. Must be true when selected."""
+
+    attached_workspaces: Optional[bool] = None
+    """Match workspaces currently bound to this policy. Must be true when selected."""
+
+    selected_workspaces: Optional[CrossWorkspacePolicyWorkspaceIdList] = None
+    """Match an explicit list of source workspaces."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicySourceWorkspaces into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.all_workspaces is not None:
+            body["all_workspaces"] = self.all_workspaces
+        if self.attached_workspaces is not None:
+            body["attached_workspaces"] = self.attached_workspaces
+        if self.selected_workspaces:
+            body["selected_workspaces"] = self.selected_workspaces.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicySourceWorkspaces into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.all_workspaces is not None:
+            body["all_workspaces"] = self.all_workspaces
+        if self.attached_workspaces is not None:
+            body["attached_workspaces"] = self.attached_workspaces
+        if self.selected_workspaces:
+            body["selected_workspaces"] = self.selected_workspaces
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CrossWorkspacePolicySourceWorkspaces:
+        """Deserializes the CrossWorkspacePolicySourceWorkspaces from a dictionary."""
+        return cls(
+            all_workspaces=d.get("all_workspaces", None),
+            attached_workspaces=d.get("attached_workspaces", None),
+            selected_workspaces=_from_dict(d, "selected_workspaces", CrossWorkspacePolicyWorkspaceIdList),
+        )
+
+
+@dataclass
+class CrossWorkspacePolicyWorkspaceIdList:
+    """An explicit list of workspace IDs selected by a rule."""
+
+    workspace_ids: Optional[List[int]] = None
+    """Workspace IDs selected by this rule."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyWorkspaceIdList into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.workspace_ids:
+            body["workspace_ids"] = [v for v in self.workspace_ids]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CrossWorkspacePolicyWorkspaceIdList into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.workspace_ids:
+            body["workspace_ids"] = self.workspace_ids
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CrossWorkspacePolicyWorkspaceIdList:
+        """Deserializes the CrossWorkspacePolicyWorkspaceIdList from a dictionary."""
+        return cls(workspace_ids=_repeated_int64(d, "workspace_ids"))
+
+
+@dataclass
 class CspEnablementAccount:
     """Account level policy for CSP"""
 
@@ -1076,6 +1509,8 @@ class CustomerFacingIngressNetworkPolicy:
     """The network policies applying for ingress traffic."""
 
     cross_workspace_access: Optional[CustomerFacingIngressNetworkPolicyCrossWorkspaceAccess] = None
+    """The network policy restrictions for cross-workspace access: which other workspaces may access
+    this workspace."""
 
     private_access: Optional[CustomerFacingIngressNetworkPolicyPrivateAccess] = None
     """The network policy restrictions for private access. Configures how requests arriving over
@@ -1553,6 +1988,46 @@ class CustomerFacingIngressNetworkPolicyLakebaseRuntimeDestination:
 
 
 @dataclass
+class CustomerFacingIngressNetworkPolicyManagedClientApplication:
+    """A Databricks-managed partner platform identified by name (e.g., "databricks-slack-app",
+    "powerbi"). Customers reference a partner by name; Databricks keeps the underlying application
+    identifiers or IP ranges current."""
+
+    name: Optional[str] = None
+    """Name of the partner platform. Examples include "databricks-slack-app" and "powerbi"."""
+
+    regions: Optional[List[str]] = None
+    """Partner regions to allow, e.g., ["EastUS", "WestEurope"]. Only supported for partners that
+    connect from published IP ranges; must be empty for partners that connect through a
+    Databricks-hosted integration, such as Slack and Microsoft Teams. Each region must belong to the
+    partner named in ``name``. Region casing matches the partner's source, so values are stored
+    verbatim, not lowercased."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CustomerFacingIngressNetworkPolicyManagedClientApplication into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.regions:
+            body["regions"] = [v for v in self.regions]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CustomerFacingIngressNetworkPolicyManagedClientApplication into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.regions:
+            body["regions"] = self.regions
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CustomerFacingIngressNetworkPolicyManagedClientApplication:
+        """Deserializes the CustomerFacingIngressNetworkPolicyManagedClientApplication from a dictionary."""
+        return cls(name=d.get("name", None), regions=d.get("regions", None))
+
+
+@dataclass
 class CustomerFacingIngressNetworkPolicyPrivateAccess:
     """Configures how requests arriving over private connectivity, such as registered endpoints, are
     allowed or denied access."""
@@ -1620,9 +2095,7 @@ class CustomerFacingIngressNetworkPolicyPrivateIngressRule:
 
     authentication: Optional[CustomerFacingIngressNetworkPolicyAuthentication] = None
     """The authenticated identity the request must match. When unset, the rule matches all users and
-    service principals. On the account-level network policy, scoping to specific identities is not
-    currently supported, so this field must be unset (the rule matches all users and service
-    principals)."""
+    service principals."""
 
     destination: Optional[CustomerFacingIngressNetworkPolicyRequestDestination] = None
     """The destination the request must match — the resource being accessed, for example the
@@ -1675,8 +2148,8 @@ class CustomerFacingIngressNetworkPolicyPrivateIngressRule:
 
 @dataclass
 class CustomerFacingIngressNetworkPolicyPrivateRequestOrigin:
-    """The origin of a private access request, identified by the endpoint through which the request
-    arrives."""
+    """A private access rule matches requests that arrive through a private endpoint, or requests from
+    the Databricks Slack App or Teams App that reach the workspace through Databricks' own network."""
 
     all_private_access: Optional[bool] = None
     """Matches requests arriving over any private connectivity, including registered endpoints and the
@@ -1841,6 +2314,13 @@ class CustomerFacingIngressNetworkPolicyPublicRequestOrigin:
     included_ip_ranges: Optional[CustomerFacingIngressNetworkPolicyIpRanges] = None
     """Will not allow IP ranges with private IPs."""
 
+    managed_client_application: Optional[CustomerFacingIngressNetworkPolicyManagedClientApplication] = None
+    """A Databricks-managed partner platform (e.g., Slack, Power BI), identified by name. OAuth-based
+    partners (e.g., Slack, Microsoft Teams) are matched by their OAuth application and are supported
+    in workspace-attached policies only. IP-based partners are matched by their published ranges and
+    are supported in both workspace-attached policies and the account-policy. Supported in allow
+    rules only."""
+
     def as_dict(self) -> dict:
         """Serializes the CustomerFacingIngressNetworkPolicyPublicRequestOrigin into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -1850,6 +2330,8 @@ class CustomerFacingIngressNetworkPolicyPublicRequestOrigin:
             body["excluded_ip_ranges"] = self.excluded_ip_ranges.as_dict()
         if self.included_ip_ranges:
             body["included_ip_ranges"] = self.included_ip_ranges.as_dict()
+        if self.managed_client_application:
+            body["managed_client_application"] = self.managed_client_application.as_dict()
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -1861,6 +2343,8 @@ class CustomerFacingIngressNetworkPolicyPublicRequestOrigin:
             body["excluded_ip_ranges"] = self.excluded_ip_ranges
         if self.included_ip_ranges:
             body["included_ip_ranges"] = self.included_ip_ranges
+        if self.managed_client_application:
+            body["managed_client_application"] = self.managed_client_application
         return body
 
     @classmethod
@@ -1870,6 +2354,9 @@ class CustomerFacingIngressNetworkPolicyPublicRequestOrigin:
             all_ip_ranges=d.get("all_ip_ranges", None),
             excluded_ip_ranges=_from_dict(d, "excluded_ip_ranges", CustomerFacingIngressNetworkPolicyIpRanges),
             included_ip_ranges=_from_dict(d, "included_ip_ranges", CustomerFacingIngressNetworkPolicyIpRanges),
+            managed_client_application=_from_dict(
+                d, "managed_client_application", CustomerFacingIngressNetworkPolicyManagedClientApplication
+            ),
         )
 
 
@@ -2273,6 +2760,130 @@ class DashboardEmailSubscriptions:
             boolean_val=_from_dict(d, "boolean_val", BooleanMessage),
             etag=d.get("etag", None),
             setting_name=d.get("setting_name", None),
+        )
+
+
+@dataclass
+class DatabricksAppSlackConfig:
+    """Slack channel reached through the Databricks app. The app must already be installed in the Slack
+    workspace and connected to this Databricks workspace."""
+
+    channel_id: Optional[str] = None
+    """[Input-Only] Slack channel ID notifications are posted to."""
+
+    channel_id_set: Optional[bool] = None
+    """[Output-Only] Whether channel ID is set."""
+
+    team_id: Optional[str] = None
+    """[Input-Only] Slack workspace (team) ID the Databricks app is installed in."""
+
+    team_id_set: Optional[bool] = None
+    """[Output-Only] Whether team ID is set."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatabricksAppSlackConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.channel_id is not None:
+            body["channel_id"] = self.channel_id
+        if self.channel_id_set is not None:
+            body["channel_id_set"] = self.channel_id_set
+        if self.team_id is not None:
+            body["team_id"] = self.team_id
+        if self.team_id_set is not None:
+            body["team_id_set"] = self.team_id_set
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatabricksAppSlackConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.channel_id is not None:
+            body["channel_id"] = self.channel_id
+        if self.channel_id_set is not None:
+            body["channel_id_set"] = self.channel_id_set
+        if self.team_id is not None:
+            body["team_id"] = self.team_id
+        if self.team_id_set is not None:
+            body["team_id_set"] = self.team_id_set
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatabricksAppSlackConfig:
+        """Deserializes the DatabricksAppSlackConfig from a dictionary."""
+        return cls(
+            channel_id=d.get("channel_id", None),
+            channel_id_set=d.get("channel_id_set", None),
+            team_id=d.get("team_id", None),
+            team_id_set=d.get("team_id_set", None),
+        )
+
+
+@dataclass
+class DatabricksAppTeamsConfig:
+    """Microsoft Teams channel reached through the Databricks app. The app must already be installed in
+    the Microsoft 365 tenant and connected to this Databricks workspace."""
+
+    channel_id: Optional[str] = None
+    """[Input-Only] Teams channel ID notifications are posted to."""
+
+    channel_id_set: Optional[bool] = None
+    """[Output-Only] Whether channel ID is set."""
+
+    team_id: Optional[str] = None
+    """[Input-Only] Microsoft Entra group ID of the team that owns the channel."""
+
+    team_id_set: Optional[bool] = None
+    """[Output-Only] Whether team ID is set."""
+
+    tenant_id: Optional[str] = None
+    """[Input-Only] Microsoft Entra tenant ID of the Microsoft 365 tenant the app is installed in."""
+
+    tenant_id_set: Optional[bool] = None
+    """[Output-Only] Whether tenant ID is set."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatabricksAppTeamsConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.channel_id is not None:
+            body["channel_id"] = self.channel_id
+        if self.channel_id_set is not None:
+            body["channel_id_set"] = self.channel_id_set
+        if self.team_id is not None:
+            body["team_id"] = self.team_id
+        if self.team_id_set is not None:
+            body["team_id_set"] = self.team_id_set
+        if self.tenant_id is not None:
+            body["tenant_id"] = self.tenant_id
+        if self.tenant_id_set is not None:
+            body["tenant_id_set"] = self.tenant_id_set
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatabricksAppTeamsConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.channel_id is not None:
+            body["channel_id"] = self.channel_id
+        if self.channel_id_set is not None:
+            body["channel_id_set"] = self.channel_id_set
+        if self.team_id is not None:
+            body["team_id"] = self.team_id
+        if self.team_id_set is not None:
+            body["team_id_set"] = self.team_id_set
+        if self.tenant_id is not None:
+            body["tenant_id"] = self.tenant_id
+        if self.tenant_id_set is not None:
+            body["tenant_id_set"] = self.tenant_id_set
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatabricksAppTeamsConfig:
+        """Deserializes the DatabricksAppTeamsConfig from a dictionary."""
+        return cls(
+            channel_id=d.get("channel_id", None),
+            channel_id_set=d.get("channel_id_set", None),
+            team_id=d.get("team_id", None),
+            team_id_set=d.get("team_id_set", None),
+            tenant_id=d.get("tenant_id", None),
+            tenant_id_set=d.get("tenant_id_set", None),
         )
 
 
@@ -2801,9 +3412,16 @@ class DeleteSqlResultsDownloadResponse:
 
 
 class DestinationType(Enum):
+    """The kind of destination that notifications are sent to."""
+
+    ASANA = "ASANA"
+    DATABRICKS_APP_SLACK = "DATABRICKS_APP_SLACK"
+    DATABRICKS_APP_TEAMS = "DATABRICKS_APP_TEAMS"
     EMAIL = "EMAIL"
+    EVENT_BRIDGE = "EVENT_BRIDGE"
     MICROSOFT_TEAMS = "MICROSOFT_TEAMS"
     PAGERDUTY = "PAGERDUTY"
+    SERVICE_NOW = "SERVICE_NOW"
     SLACK = "SLACK"
     WEBHOOK = "WEBHOOK"
 
@@ -3550,8 +4168,10 @@ class EgressResourceType(Enum):
 
 @dataclass
 class EmailConfig:
+    """Configures an email destination."""
+
     addresses: Optional[List[str]] = None
-    """Email addresses to notify."""
+    """Email addresses to notify. At least one address is required."""
 
     def as_dict(self) -> dict:
         """Serializes the EmailConfig into a dictionary suitable for use as a JSON request body."""
@@ -3850,6 +4470,43 @@ class EsmEnablementAccountSetting:
 
 
 @dataclass
+class EventBridgeConfig:
+    """Configures an AWS EventBridge destination. Databricks assumes the customer IAM role to publish
+    notifications to the event bus. Both ARNs must belong to the same AWS account."""
+
+    event_bus_arn: Optional[str] = None
+    """ARN of the AWS EventBridge event bus that receives notifications. The region is derived from
+    this ARN."""
+
+    role_arn: Optional[str] = None
+    """ARN of the customer IAM role Databricks assumes to publish to the event bus. Configure its trust
+    policy before using the destination."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EventBridgeConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.event_bus_arn is not None:
+            body["event_bus_arn"] = self.event_bus_arn
+        if self.role_arn is not None:
+            body["role_arn"] = self.role_arn
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EventBridgeConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.event_bus_arn is not None:
+            body["event_bus_arn"] = self.event_bus_arn
+        if self.role_arn is not None:
+            body["role_arn"] = self.role_arn
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EventBridgeConfig:
+        """Deserializes the EventBridgeConfig from a dictionary."""
+        return cls(event_bus_arn=d.get("event_bus_arn", None), role_arn=d.get("role_arn", None))
+
+
+@dataclass
 class ExchangeToken:
     """The exchange token is the result of the token exchange with the IdP"""
 
@@ -4016,20 +4673,23 @@ class GcpEndpoint:
 
 @dataclass
 class GenericWebhookConfig:
+    """Configures a generic webhook destination. Notifications are delivered as HTTPS POST requests to
+    url, optionally authenticated with HTTP Basic authentication."""
+
     password: Optional[str] = None
-    """[Input-Only][Optional] Password for webhook."""
+    """[Input-Only][Optional] Password for HTTP Basic authentication. Set it together with username."""
 
     password_set: Optional[bool] = None
     """[Output-Only] Whether password is set."""
 
     url: Optional[str] = None
-    """[Input-Only] URL for webhook."""
+    """[Input-Only] HTTPS URL that notifications are posted to."""
 
     url_set: Optional[bool] = None
     """[Output-Only] Whether URL is set."""
 
     username: Optional[str] = None
-    """[Input-Only][Optional] Username for webhook."""
+    """[Input-Only][Optional] Username for HTTP Basic authentication. Set it together with password."""
 
     username_set: Optional[bool] = None
     """[Output-Only] Whether username is set."""
@@ -4411,9 +5071,11 @@ class ListNetworkPoliciesResponse:
 @dataclass
 class ListNotificationDestinationsResponse:
     next_page_token: Optional[str] = None
-    """Page token for next of results."""
+    """Token to pass as page_token to fetch the next page of results. Absent when there are no more
+    results."""
 
     results: Optional[List[ListNotificationDestinationsResult]] = None
+    """Notification destinations in the current page."""
 
     def as_dict(self) -> dict:
         """Serializes the ListNotificationDestinationsResponse into a dictionary suitable for use as a JSON request body."""
@@ -4444,14 +5106,22 @@ class ListNotificationDestinationsResponse:
 
 @dataclass
 class ListNotificationDestinationsResult:
+    """A reusable definition of where a workspace sends notifications, such as a Slack channel, a set
+    of email addresses, a PagerDuty service, a Microsoft Teams channel or a generic webhook. Job
+    notifications, SQL alerts and other workspace features reference a destination by its id. Only
+    workspace admins can create, update and delete destinations; once created, a destination is
+    available to all users in the workspace. Secret values such as webhook URLs and tokens are
+    write-only: responses report whether each one is set, never its value."""
+
     destination_type: Optional[DestinationType] = None
-    """[Output-only] The type of the notification destination. The type can not be changed once set."""
+    """[Output-only] The type of the notification destination, determined by which nested config was
+    provided on creation. The type can not be changed once set."""
 
     display_name: Optional[str] = None
     """The display name for the notification destination."""
 
     id: Optional[str] = None
-    """UUID identifying notification destination."""
+    """A UUID identifying the notification destination."""
 
     def as_dict(self) -> dict:
         """Serializes the ListNotificationDestinationsResult into a dictionary suitable for use as a JSON request body."""
@@ -4736,32 +5406,41 @@ class LlmProxyPartnerPoweredWorkspace:
 
 @dataclass
 class MicrosoftTeamsConfig:
+    """Configures a Microsoft Teams destination. Notifications are posted to the incoming webhook url,
+    which is required. The app_id, auth_secret, channel_url and tenant_id fields can optionally be
+    set together to post through a Microsoft Teams app."""
+
     app_id: Optional[str] = None
-    """[Input-Only] App ID for Microsoft Teams App."""
+    """[Input-Only] Application (client) ID of the Microsoft Teams app, as a UUID. Optional; set it
+    together with auth_secret, channel_url and tenant_id."""
 
     app_id_set: Optional[bool] = None
     """[Output-Only] Whether App ID is set."""
 
     auth_secret: Optional[str] = None
-    """[Input-Only] Secret for Microsoft Teams App authentication."""
+    """[Input-Only] Client secret of the Microsoft Teams app. Optional; set it together with app_id,
+    channel_url and tenant_id."""
 
     auth_secret_set: Optional[bool] = None
     """[Output-Only] Whether secret is set."""
 
     channel_url: Optional[str] = None
-    """[Input-Only] Channel URL for Microsoft Teams App."""
+    """[Input-Only] URL of the Microsoft Teams channel that the app posts to. Optional; set it together
+    with app_id, auth_secret and tenant_id."""
 
     channel_url_set: Optional[bool] = None
     """[Output-Only] Whether Channel URL is set."""
 
     tenant_id: Optional[str] = None
-    """[Input-Only] Tenant ID for Microsoft Teams App."""
+    """[Input-Only] Microsoft Entra tenant ID of the Microsoft Teams app, as a UUID. Optional; set it
+    together with app_id, auth_secret and channel_url."""
 
     tenant_id_set: Optional[bool] = None
     """[Output-Only] Whether Tenant ID is set."""
 
     url: Optional[str] = None
-    """[Input-Only] URL for Microsoft Teams webhook."""
+    """[Input-Only] Microsoft Teams incoming webhook URL that notifications are posted to. Must be an
+    HTTPS URL. The URL is required even when the app fields are set."""
 
     url_set: Optional[bool] = None
     """[Output-Only] Whether URL is set."""
@@ -5058,9 +5737,8 @@ class NccAzureServiceEndpointRule:
 @dataclass
 class NccEgressConfig:
     default_rules: Optional[NccEgressDefaultRules] = None
-    """The network connectivity rules that are applied by default without resource specific
-    configurations. You can find the stable network information of your serverless compute resources
-    here."""
+    """Deprecated. This field is retained for compatibility with existing clients. Avoid using it in
+    new integrations."""
 
     target_rules: Optional[NccEgressTargetRules] = None
     """The network connectivity rules that configured for each destinations. These rules override
@@ -5133,9 +5811,10 @@ class NccEgressTargetRules:
     """Target rule controls the egress rules that are dedicated to specific resources."""
 
     aws_private_endpoint_rules: Optional[List[CustomerFacingNetworkConnectivityConfigAwsPrivateEndpointRule]] = None
-    """AWS private endpoint rule controls the AWS private endpoint based egress rules."""
+    """Deprecated. This field is not supported anymore and kept purely for interface stability."""
 
     azure_private_endpoint_rules: Optional[List[NccAzurePrivateEndpointRule]] = None
+    """Deprecated. This field is not supported anymore and kept purely for interface stability."""
 
     def as_dict(self) -> dict:
         """Serializes the NccEgressTargetRules into a dictionary suitable for use as a JSON request body."""
@@ -5374,6 +6053,10 @@ class NetworkConnectivityConfiguration:
     account_id: Optional[str] = None
     """Your Databricks account ID. You can find your account ID in your Databricks accounts console."""
 
+    billing_workspace_id: Optional[int] = None
+    """The workspace to which charges for this network connectivity configuration are attributed. The
+    workspace must be active and attached to this network connectivity configuration when set."""
+
     creation_time: Optional[int] = None
     """Time in epoch milliseconds when this object was created."""
 
@@ -5401,6 +6084,8 @@ class NetworkConnectivityConfiguration:
         body = {}
         if self.account_id is not None:
             body["account_id"] = self.account_id
+        if self.billing_workspace_id is not None:
+            body["billing_workspace_id"] = self.billing_workspace_id
         if self.creation_time is not None:
             body["creation_time"] = self.creation_time
         if self.egress_config:
@@ -5420,6 +6105,8 @@ class NetworkConnectivityConfiguration:
         body = {}
         if self.account_id is not None:
             body["account_id"] = self.account_id
+        if self.billing_workspace_id is not None:
+            body["billing_workspace_id"] = self.billing_workspace_id
         if self.creation_time is not None:
             body["creation_time"] = self.creation_time
         if self.egress_config:
@@ -5439,6 +6126,7 @@ class NetworkConnectivityConfiguration:
         """Deserializes the NetworkConnectivityConfiguration from a dictionary."""
         return cls(
             account_id=d.get("account_id", None),
+            billing_workspace_id=_int64(d, "billing_workspace_id"),
             creation_time=_int64(d, "creation_time"),
             egress_config=_from_dict(d, "egress_config", NccEgressConfig),
             name=d.get("name", None),
@@ -5477,18 +6165,26 @@ class NetworkPolicyEgress:
 
 @dataclass
 class NotificationDestination:
+    """A reusable definition of where a workspace sends notifications, such as a Slack channel, a set
+    of email addresses, a PagerDuty service, a Microsoft Teams channel or a generic webhook. Job
+    notifications, SQL alerts and other workspace features reference a destination by its id. Only
+    workspace admins can create, update and delete destinations; once created, a destination is
+    available to all users in the workspace. Secret values such as webhook URLs and tokens are
+    write-only: responses report whether each one is set, never its value."""
+
     config: Optional[Config] = None
     """The configuration for the notification destination. Will be exactly one of the nested configs.
-    Only returns for users with workspace admin permissions."""
+    Only returned to users with workspace admin permissions."""
 
     destination_type: Optional[DestinationType] = None
-    """[Output-only] The type of the notification destination. The type can not be changed once set."""
+    """[Output-only] The type of the notification destination, determined by which nested config was
+    provided on creation. The type can not be changed once set."""
 
     display_name: Optional[str] = None
     """The display name for the notification destination."""
 
     id: Optional[str] = None
-    """UUID identifying notification destination."""
+    """A UUID identifying the notification destination."""
 
     def as_dict(self) -> dict:
         """Serializes the NotificationDestination into a dictionary suitable for use as a JSON request body."""
@@ -5529,8 +6225,12 @@ class NotificationDestination:
 
 @dataclass
 class PagerdutyConfig:
+    """Configures a PagerDuty destination. Notifications are sent as events to the PagerDuty Events API
+    v2."""
+
     integration_key: Optional[str] = None
-    """[Input-Only] Integration key for PagerDuty."""
+    """[Input-Only] Integration key from an Events API v2 integration on the PagerDuty service that
+    receives the notifications."""
 
     integration_key_set: Optional[bool] = None
     """[Output-Only] Whether integration key is set."""
@@ -5687,6 +6387,19 @@ class PublicTokenInfo:
     creation_time: Optional[int] = None
     """Server time (in epoch milliseconds) when the token was created."""
 
+    disable_autoscoping: Optional[bool] = None
+    """Output only. Set only in the CreateToken response, where it echoes the request's
+    ``disable_autoscoping`` so a declarative client reads back exactly what it sent. ListTokens
+    leaves it unset and reports ``autoscope_state`` instead: a token created with scopes and
+    ``disable_autoscoping`` true is ``AUTOSCOPE_STATE_USER_SELECTED``, so a value derived from the
+    state would contradict the input. To change it, use the ``disable_autoscoping`` request field of
+    UpdateToken; it is not accepted in ``update_mask``."""
+
+    effective_scopes: Optional[List[str]] = None
+    """Output only. Scopes the server enforces for this token. Equal to ``scopes`` unless autoscoping
+    has reduced the token's access, in which case ``scopes`` keeps what the user declared and this
+    field holds the reduced set."""
+
     expiry_time: Optional[int] = None
     """Server time (in epoch milliseconds) when the token will expire, or -1 if not applicable."""
 
@@ -5694,7 +6407,8 @@ class PublicTokenInfo:
     """Output only. Inferred API path scopes collected for this token when autoscope is enabled."""
 
     scopes: Optional[List[str]] = None
-    """Scope of the token was created with, if applicable."""
+    """Scopes the user declared for the token, if applicable. Empty when autoscoping reduced the
+    token's access; ``effective_scopes`` holds the scopes the server enforces."""
 
     token_id: Optional[str] = None
     """The ID of this token."""
@@ -5710,6 +6424,10 @@ class PublicTokenInfo:
             body["comment"] = self.comment
         if self.creation_time is not None:
             body["creation_time"] = self.creation_time
+        if self.disable_autoscoping is not None:
+            body["disable_autoscoping"] = self.disable_autoscoping
+        if self.effective_scopes:
+            body["effective_scopes"] = [v for v in self.effective_scopes]
         if self.expiry_time is not None:
             body["expiry_time"] = self.expiry_time
         if self.inferred_scopes:
@@ -5731,6 +6449,10 @@ class PublicTokenInfo:
             body["comment"] = self.comment
         if self.creation_time is not None:
             body["creation_time"] = self.creation_time
+        if self.disable_autoscoping is not None:
+            body["disable_autoscoping"] = self.disable_autoscoping
+        if self.effective_scopes:
+            body["effective_scopes"] = self.effective_scopes
         if self.expiry_time is not None:
             body["expiry_time"] = self.expiry_time
         if self.inferred_scopes:
@@ -5749,6 +6471,8 @@ class PublicTokenInfo:
             backfill_scopes=d.get("backfill_scopes", None),
             comment=d.get("comment", None),
             creation_time=_int64(d, "creation_time"),
+            disable_autoscoping=d.get("disable_autoscoping", None),
+            effective_scopes=d.get("effective_scopes", None),
             expiry_time=_int64(d, "expiry_time"),
             inferred_scopes=d.get("inferred_scopes", None),
             scopes=d.get("scopes", None),
@@ -5759,6 +6483,17 @@ class PublicTokenInfo:
 @dataclass
 class RestrictWorkspaceAdminsMessage:
     status: RestrictWorkspaceAdminsMessageStatus
+    """Controls what workspace admins can do with service principal tokens and job identities. With
+    ALLOW_ALL, workspace admins can create personal access tokens on behalf of any service principal
+    in the workspace, change a job owner to any workspace user, and set a job's run_as identity to
+    any workspace user or to a service principal they have the Service Principal User role on. With
+    RESTRICT_TOKENS_AND_JOB_RUN_AS, they can only create tokens for service principals they have the
+    Service Principal User role on, change a job owner to themselves, and set run_as to themselves
+    or to a service principal they have that role on."""
+
+    disable_domain_creation: Optional[bool] = None
+    """When true, workspace admins cannot create discovery domains. ALLOW_ALL status does not override
+    this; they are independent."""
 
     disable_gov_tag_creation: Optional[bool] = None
     """When true, workspace admins cannot create governance tags. ALLOW_ALL status does not override
@@ -5767,6 +6502,8 @@ class RestrictWorkspaceAdminsMessage:
     def as_dict(self) -> dict:
         """Serializes the RestrictWorkspaceAdminsMessage into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.disable_domain_creation is not None:
+            body["disable_domain_creation"] = self.disable_domain_creation
         if self.disable_gov_tag_creation is not None:
             body["disable_gov_tag_creation"] = self.disable_gov_tag_creation
         if self.status is not None:
@@ -5776,6 +6513,8 @@ class RestrictWorkspaceAdminsMessage:
     def as_shallow_dict(self) -> dict:
         """Serializes the RestrictWorkspaceAdminsMessage into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.disable_domain_creation is not None:
+            body["disable_domain_creation"] = self.disable_domain_creation
         if self.disable_gov_tag_creation is not None:
             body["disable_gov_tag_creation"] = self.disable_gov_tag_creation
         if self.status is not None:
@@ -5786,6 +6525,7 @@ class RestrictWorkspaceAdminsMessage:
     def from_dict(cls, d: Dict[str, Any]) -> RestrictWorkspaceAdminsMessage:
         """Deserializes the RestrictWorkspaceAdminsMessage from a dictionary."""
         return cls(
+            disable_domain_creation=d.get("disable_domain_creation", None),
             disable_gov_tag_creation=d.get("disable_gov_tag_creation", None),
             status=_enum(d, "status", RestrictWorkspaceAdminsMessageStatus),
         )
@@ -5865,21 +6605,132 @@ class RevokeTokenResponse:
 
 
 @dataclass
+class ServiceNowConfig:
+    """Configures a ServiceNow destination. Notifications are posted as records to the table at url
+    through the ServiceNow Table API. Databricks authenticates with an access token that it obtains
+    from oauth_token_url using the OAuth 2.0 client credentials grant."""
+
+    oauth_client_id: Optional[str] = None
+    """[Input-Only] OAuth 2.0 client ID of the ServiceNow OAuth application."""
+
+    oauth_client_id_set: Optional[bool] = None
+    """[Output-Only] Whether OAuth client ID is set."""
+
+    oauth_client_secret: Optional[str] = None
+    """[Input-Only] OAuth 2.0 client secret of the ServiceNow OAuth application."""
+
+    oauth_client_secret_set: Optional[bool] = None
+    """[Output-Only] Whether OAuth client secret is set."""
+
+    oauth_token_url: Optional[str] = None
+    """[Input-Only] HTTPS token endpoint of the ServiceNow OAuth application. Must not contain
+    credentials."""
+
+    oauth_token_url_set: Optional[bool] = None
+    """[Output-Only] Whether OAuth token URL is set."""
+
+    table_scope: Optional[ServiceNowTableScope] = None
+    """Scope of the table at url. Unset means application-scoped."""
+
+    url: Optional[str] = None
+    """[Input-Only] HTTPS Table API URL of the table that receives the records. Must not contain
+    credentials."""
+
+    url_set: Optional[bool] = None
+    """[Output-Only] Whether URL is set."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ServiceNowConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.oauth_client_id is not None:
+            body["oauth_client_id"] = self.oauth_client_id
+        if self.oauth_client_id_set is not None:
+            body["oauth_client_id_set"] = self.oauth_client_id_set
+        if self.oauth_client_secret is not None:
+            body["oauth_client_secret"] = self.oauth_client_secret
+        if self.oauth_client_secret_set is not None:
+            body["oauth_client_secret_set"] = self.oauth_client_secret_set
+        if self.oauth_token_url is not None:
+            body["oauth_token_url"] = self.oauth_token_url
+        if self.oauth_token_url_set is not None:
+            body["oauth_token_url_set"] = self.oauth_token_url_set
+        if self.table_scope is not None:
+            body["table_scope"] = self.table_scope.value
+        if self.url is not None:
+            body["url"] = self.url
+        if self.url_set is not None:
+            body["url_set"] = self.url_set
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ServiceNowConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.oauth_client_id is not None:
+            body["oauth_client_id"] = self.oauth_client_id
+        if self.oauth_client_id_set is not None:
+            body["oauth_client_id_set"] = self.oauth_client_id_set
+        if self.oauth_client_secret is not None:
+            body["oauth_client_secret"] = self.oauth_client_secret
+        if self.oauth_client_secret_set is not None:
+            body["oauth_client_secret_set"] = self.oauth_client_secret_set
+        if self.oauth_token_url is not None:
+            body["oauth_token_url"] = self.oauth_token_url
+        if self.oauth_token_url_set is not None:
+            body["oauth_token_url_set"] = self.oauth_token_url_set
+        if self.table_scope is not None:
+            body["table_scope"] = self.table_scope
+        if self.url is not None:
+            body["url"] = self.url
+        if self.url_set is not None:
+            body["url_set"] = self.url_set
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ServiceNowConfig:
+        """Deserializes the ServiceNowConfig from a dictionary."""
+        return cls(
+            oauth_client_id=d.get("oauth_client_id", None),
+            oauth_client_id_set=d.get("oauth_client_id_set", None),
+            oauth_client_secret=d.get("oauth_client_secret", None),
+            oauth_client_secret_set=d.get("oauth_client_secret_set", None),
+            oauth_token_url=d.get("oauth_token_url", None),
+            oauth_token_url_set=d.get("oauth_token_url_set", None),
+            table_scope=_enum(d, "table_scope", ServiceNowTableScope),
+            url=d.get("url", None),
+            url_set=d.get("url_set", None),
+        )
+
+
+class ServiceNowTableScope(Enum):
+    """Scope of the ServiceNow table that a ServiceNow destination posts records to."""
+
+    SERVICE_NOW_TABLE_SCOPE_APPLICATION = "SERVICE_NOW_TABLE_SCOPE_APPLICATION"
+    SERVICE_NOW_TABLE_SCOPE_GLOBAL = "SERVICE_NOW_TABLE_SCOPE_GLOBAL"
+
+
+@dataclass
 class SlackConfig:
+    """Configures a Slack destination. Notifications are posted to the incoming webhook url, which is
+    required. A bot oauth_token and channel_id can optionally be set together to post to the channel
+    through the Slack API."""
+
     channel_id: Optional[str] = None
-    """[Input-Only] Slack channel ID for notifications."""
+    """[Input-Only] ID of the Slack channel that notifications are posted to through the Slack API.
+    Optional; set it together with oauth_token."""
 
     channel_id_set: Optional[bool] = None
     """[Output-Only] Whether channel ID is set."""
 
     oauth_token: Optional[str] = None
-    """[Input-Only] OAuth token for Slack authentication."""
+    """[Input-Only] Slack bot OAuth token (xoxb-...). Optional; when set together with channel_id,
+    notifications are posted to that channel through the Slack API."""
 
     oauth_token_set: Optional[bool] = None
     """[Output-Only] Whether OAuth token is set."""
 
     url: Optional[str] = None
-    """[Input-Only] URL for Slack destination."""
+    """[Input-Only] Slack incoming webhook URL that notifications are posted to. Must be an HTTPS URL.
+    The URL is required even when oauth_token and channel_id are set."""
 
     url_set: Optional[bool] = None
     """[Output-Only] Whether URL is set."""
@@ -6135,6 +6986,20 @@ class TokenInfo:
     creation_time: Optional[int] = None
     """Timestamp when the token was created."""
 
+    disable_autoscoping: Optional[bool] = None
+    """Output only. Set only in the CreateOnBehalfOfToken and UpdateToken responses, where it echoes
+    the request's ``disable_autoscoping`` so a declarative client reads back exactly what it sent.
+    GetToken, ListTokens and the account token report leave it unset and report ``autoscope_state``
+    instead: a token created with scopes and ``disable_autoscoping`` true is
+    ``AUTOSCOPE_STATE_USER_SELECTED``, so a value derived from the state would contradict the input.
+    To change it, use the ``disable_autoscoping`` request field of UpdateToken; it is not accepted
+    in ``update_mask``."""
+
+    effective_scopes: Optional[List[str]] = None
+    """Output only. Scopes the server enforces for this token. Equal to ``scopes`` unless autoscoping
+    has reduced the token's access, in which case ``scopes`` keeps what the user declared and this
+    field holds the reduced set."""
+
     expiry_time: Optional[int] = None
     """Timestamp when the token expires."""
 
@@ -6148,7 +7013,8 @@ class TokenInfo:
     """User ID of the user that owns the token."""
 
     scopes: Optional[List[str]] = None
-    """Scope of the token was created with, if applicable."""
+    """Scopes the user declared for the token, if applicable. Empty when autoscoping reduced the
+    token's access; ``effective_scopes`` holds the scopes the server enforces."""
 
     token_id: Optional[str] = None
     """ID of the token."""
@@ -6171,6 +7037,10 @@ class TokenInfo:
             body["created_by_username"] = self.created_by_username
         if self.creation_time is not None:
             body["creation_time"] = self.creation_time
+        if self.disable_autoscoping is not None:
+            body["disable_autoscoping"] = self.disable_autoscoping
+        if self.effective_scopes:
+            body["effective_scopes"] = [v for v in self.effective_scopes]
         if self.expiry_time is not None:
             body["expiry_time"] = self.expiry_time
         if self.inferred_scopes:
@@ -6202,6 +7072,10 @@ class TokenInfo:
             body["created_by_username"] = self.created_by_username
         if self.creation_time is not None:
             body["creation_time"] = self.creation_time
+        if self.disable_autoscoping is not None:
+            body["disable_autoscoping"] = self.disable_autoscoping
+        if self.effective_scopes:
+            body["effective_scopes"] = self.effective_scopes
         if self.expiry_time is not None:
             body["expiry_time"] = self.expiry_time
         if self.inferred_scopes:
@@ -6228,6 +7102,8 @@ class TokenInfo:
             created_by_id=_int64(d, "created_by_id"),
             created_by_username=d.get("created_by_username", None),
             creation_time=_int64(d, "creation_time"),
+            disable_autoscoping=d.get("disable_autoscoping", None),
+            effective_scopes=d.get("effective_scopes", None),
             expiry_time=_int64(d, "expiry_time"),
             inferred_scopes=d.get("inferred_scopes", None),
             last_used_day=_int64(d, "last_used_day"),
@@ -9194,6 +10070,42 @@ class NetworkConnectivityAPI:
                 return
             query["page_token"] = json["next_page_token"]
 
+    def update_network_connectivity_config(
+        self,
+        network_connectivity_config_id: str,
+        network_connectivity_config: NetworkConnectivityConfiguration,
+        update_mask: FieldMask,
+    ) -> NetworkConnectivityConfiguration:
+        """Updates the name or billing workspace for a network connectivity configuration.
+
+        :param network_connectivity_config_id: str
+          Your Network Connectivity Configuration ID.
+        :param network_connectivity_config: :class:`NetworkConnectivityConfiguration`
+          The network connectivity configuration fields to update.
+        :param update_mask: FieldMask
+          Must contain at least one of ``name`` or ``billing_workspace_id``.
+
+        :returns: :class:`NetworkConnectivityConfiguration`
+        """
+
+        body = network_connectivity_config.as_dict()
+        query = {}
+        if update_mask is not None:
+            query["update_mask"] = update_mask.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        res = self._api.do(
+            "PATCH",
+            f"/api/2.0/accounts/{self._api.account_id}/network-connectivity-configs/{network_connectivity_config_id}",
+            query=query,
+            body=body,
+            headers=headers,
+        )
+        return NetworkConnectivityConfiguration.from_dict(res)
+
     def update_private_endpoint_rule(
         self,
         network_connectivity_config_id: str,
@@ -9404,6 +10316,7 @@ class NotificationDestinationsAPI:
         """Deletes a notification destination. Requires workspace admin permissions.
 
         :param id: str
+          A UUID identifying the notification destination.
 
 
         """
@@ -9419,9 +10332,10 @@ class NotificationDestinationsAPI:
         self._api.do("DELETE", f"/api/2.0/notification-destinations/{id}", headers=headers)
 
     def get(self, id: str) -> NotificationDestination:
-        """Gets a notification destination.
+        """Gets a notification destination by ID. Workspace admins also receive its config.
 
         :param id: str
+          A UUID identifying the notification destination.
 
         :returns: :class:`NotificationDestination`
         """
@@ -9440,10 +10354,13 @@ class NotificationDestinationsAPI:
     def list(
         self, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> Iterator[ListNotificationDestinationsResult]:
-        """Lists notification destinations.
+        """Lists the notification destinations in the workspace. Results never include a destination's config;
+        workspace admins can retrieve it with Get.
 
         :param page_size: int (optional)
+          Maximum number of notification destinations to return per page. Defaults to 20.
         :param page_token: str (optional)
+          Opaque token returned as next_page_token by a previous call. Omit it to request the first page.
 
         :returns: Iterator over :class:`ListNotificationDestinationsResult`
         """
@@ -9474,10 +10391,10 @@ class NotificationDestinationsAPI:
         self, id: str, *, config: Optional[Config] = None, display_name: Optional[str] = None
     ) -> NotificationDestination:
         """Updates a notification destination. Requires workspace admin permissions. At least one field is
-        required in the request body.
+        required in the request body. A config provided in the request replaces the existing one.
 
         :param id: str
-          UUID identifying notification destination.
+          A UUID identifying the notification destination.
         :param config: :class:`Config` (optional)
           The configuration for the notification destination. Must wrap EXACTLY one of the nested configs.
         :param display_name: str (optional)
@@ -9959,6 +10876,7 @@ class TokenManagementAPI:
         *,
         autoscope_enabled: Optional[bool] = None,
         comment: Optional[str] = None,
+        disable_autoscoping: Optional[bool] = None,
         lifetime_seconds: Optional[int] = None,
         scopes: Optional[List[str]] = None,
     ) -> CreateOboTokenResponse:
@@ -9967,12 +10885,21 @@ class TokenManagementAPI:
         :param application_id: str
           Application ID of the service principal.
         :param autoscope_enabled: bool (optional)
-          Whether to enable autoscoping for this token.
+          Deprecated: use ``disable_autoscoping`` instead. True enables autoscoping for this token (the
+          inverse of ``disable_autoscoping``). When both are set, ``disable_autoscoping`` is the one read.
         :param comment: str (optional)
           Comment that describes the purpose of the token.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. When false, the token collects inferred API path
+          scopes as it is used; when unset, the workspace default applies. Setting ``scopes`` also disables
+          autoscoping, whatever this field's value. When ``autoscope_enabled`` is also set, this field wins.
+          Applies only in workspaces with the PAT autoscoping preview enabled and to tokens whose lifetime is
+          at least the scope-collection period; otherwise the field is ignored and the token is not
+          autoscoped.
         :param lifetime_seconds: int (optional)
           The number of seconds before the token expires.
         :param scopes: List[str] (optional)
+          Optional scopes of the token.
 
         :returns: :class:`CreateOboTokenResponse`
         """
@@ -9984,6 +10911,8 @@ class TokenManagementAPI:
             body["autoscope_enabled"] = autoscope_enabled
         if comment is not None:
             body["comment"] = comment
+        if disable_autoscoping is not None:
+            body["disable_autoscoping"] = disable_autoscoping
         if lifetime_seconds is not None:
             body["lifetime_seconds"] = lifetime_seconds
         if scopes is not None:
@@ -10154,7 +11083,9 @@ class TokenManagementAPI:
         res = self._api.do("PATCH", "/api/2.0/permissions/authorization/tokens", body=body, headers=headers)
         return TokenPermissions.from_dict(res)
 
-    def update_token_management(self, token_id: str, token: TokenInfo, update_mask: FieldMask) -> TokenInfo:
+    def update_token_management(
+        self, token_id: str, token: TokenInfo, update_mask: FieldMask, *, disable_autoscoping: Optional[bool] = None
+    ) -> TokenInfo:
         """Updates a token, specified by its ID.
 
         :param token_id: str
@@ -10172,11 +11103,21 @@ class TokenManagementAPI:
           A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
           fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
           API changes in the future.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. Requires the PAT autoscoping preview for the
+          workspace; otherwise the request fails with ``PERMISSION_DENIED``. This field is not part of
+          ``token`` or ``update_mask``. True stops autoscoping; if ``scopes`` is also updated, the token keeps
+          those scopes. True without ``scopes`` is rejected for a token whose scopes autoscoping already
+          reduced. False is accepted but can't turn autoscoping back on, so it is rejected for a token whose
+          autoscoping is disabled unless ``scopes`` is also updated. Setting ``scopes`` disables autoscoping
+          on its own.
 
         :returns: :class:`TokenInfo`
         """
 
         body = {}
+        if disable_autoscoping is not None:
+            body["disable_autoscoping"] = disable_autoscoping
         if token is not None:
             body["token"] = token.as_dict()
         if update_mask is not None:
@@ -10206,6 +11147,7 @@ class TokensAPI:
         *,
         autoscope_enabled: Optional[bool] = None,
         comment: Optional[str] = None,
+        disable_autoscoping: Optional[bool] = None,
         lifetime_seconds: Optional[int] = None,
         scopes: Optional[List[str]] = None,
     ) -> CreateTokenResponse:
@@ -10214,10 +11156,17 @@ class TokensAPI:
         this call returns an error **QUOTA_EXCEEDED**.
 
         :param autoscope_enabled: bool (optional)
-          Whether to enable autoscoping for this token. When true, the token will automatically collect
-          inferred API path scopes as it is used.
+          Deprecated: use ``disable_autoscoping`` instead. True enables autoscoping for this token (the
+          inverse of ``disable_autoscoping``). When both are set, ``disable_autoscoping`` is the one read.
         :param comment: str (optional)
           Optional description to attach to the token.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. When false, the token collects inferred API path
+          scopes as it is used; when unset, the workspace default applies. Setting ``scopes`` also disables
+          autoscoping, whatever this field's value. When ``autoscope_enabled`` is also set, this field wins.
+          Applies only in workspaces with the PAT autoscoping preview enabled and to tokens whose lifetime is
+          at least the scope-collection period; otherwise the field is ignored and the token is not
+          autoscoped.
         :param lifetime_seconds: int (optional)
           The lifetime of the token, in seconds.
 
@@ -10233,6 +11182,8 @@ class TokensAPI:
             body["autoscope_enabled"] = autoscope_enabled
         if comment is not None:
             body["comment"] = comment
+        if disable_autoscoping is not None:
+            body["disable_autoscoping"] = disable_autoscoping
         if lifetime_seconds is not None:
             body["lifetime_seconds"] = lifetime_seconds
         if scopes is not None:
@@ -10293,7 +11244,14 @@ class TokensAPI:
         parsed = ListPublicTokensResponse.from_dict(json).token_infos
         return parsed if parsed is not None else []
 
-    def update(self, token_id: str, token: PublicTokenInfo, update_mask: FieldMask) -> UpdateTokenResponse:
+    def update(
+        self,
+        token_id: str,
+        token: PublicTokenInfo,
+        update_mask: FieldMask,
+        *,
+        disable_autoscoping: Optional[bool] = None,
+    ) -> UpdateTokenResponse:
         """Updates the comment or scopes of a token.
 
         If a token with the specified ID is not valid, this call returns an error **NOT_FOUND**.
@@ -10313,11 +11271,21 @@ class TokensAPI:
           A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
           fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
           API changes in the future.
+        :param disable_autoscoping: bool (optional)
+          Whether to opt this token out of autoscoping. Requires the PAT autoscoping preview for the
+          workspace; otherwise the request fails with ``PERMISSION_DENIED``. This field is not part of
+          ``token`` or ``update_mask``. True stops autoscoping; if ``scopes`` is also updated, the token keeps
+          those scopes. True without ``scopes`` is rejected for a token whose scopes autoscoping already
+          reduced. False is accepted but can't turn autoscoping back on, so it is rejected for a token whose
+          autoscoping is disabled unless ``scopes`` is also updated. Setting ``scopes`` disables autoscoping
+          on its own.
 
         :returns: :class:`UpdateTokenResponse`
         """
 
         body = {}
+        if disable_autoscoping is not None:
+            body["disable_autoscoping"] = disable_autoscoping
         if token is not None:
             body["token"] = token.as_dict()
         if update_mask is not None:

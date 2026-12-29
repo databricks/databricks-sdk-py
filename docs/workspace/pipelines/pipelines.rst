@@ -22,11 +22,12 @@
         used by subsequent dev-mode updates.
 
         :param pipeline_id: str
+          The ID of the pipeline to apply the environment to.
 
         :returns: :class:`ApplyEnvironmentRequestResponse`
         
 
-    .. py:method:: clone(pipeline_id: str [, allow_duplicate_names: Optional[bool], budget_policy_id: Optional[str], catalog: Optional[str], channel: Optional[str], clone_mode: Optional[CloneMode], clusters: Optional[List[PipelineCluster]], configuration: Optional[Dict[str, str]], continuous: Optional[bool], deployment: Optional[PipelineDeployment], development: Optional[bool], edition: Optional[str], environment: Optional[PipelinesEnvironment], event_log: Optional[EventLogSpec], expected_last_modified: Optional[int], filters: Optional[Filters], gateway_definition: Optional[IngestionGatewayPipelineDefinition], id: Optional[str], ingestion_definition: Optional[IngestionPipelineDefinition], libraries: Optional[List[PipelineLibrary]], name: Optional[str], notifications: Optional[List[Notifications]], photon: Optional[bool], restart_window: Optional[RestartWindow], root_path: Optional[str], schema: Optional[str], serverless: Optional[bool], serverless_compute_id: Optional[str], storage: Optional[str], tags: Optional[Dict[str, str]], target: Optional[str], trigger: Optional[PipelineTrigger], usage_policy_id: Optional[str]]) -> ClonePipelineResponse
+    .. py:method:: clone(pipeline_id: str [, allow_duplicate_names: Optional[bool], budget_policy_id: Optional[str], catalog: Optional[str], channel: Optional[str], clone_mode: Optional[CloneMode], clusters: Optional[List[PipelineCluster]], configuration: Optional[Dict[str, str]], continuous: Optional[bool], deployment: Optional[PipelineDeployment], development: Optional[bool], edition: Optional[str], environment: Optional[PipelinesEnvironment], event_log: Optional[EventLogSpec], expected_last_modified: Optional[int], filters: Optional[Filters], gateway_definition: Optional[IngestionGatewayPipelineDefinition], id: Optional[str], ingestion_definition: Optional[IngestionPipelineDefinition], libraries: Optional[List[PipelineLibrary]], name: Optional[str], notifications: Optional[List[Notifications]], parent_path: Optional[str], photon: Optional[bool], restart_window: Optional[RestartWindow], root_path: Optional[str], schema: Optional[str], serverless: Optional[bool], serverless_compute_id: Optional[str], storage: Optional[str], tags: Optional[Dict[str, str]], target: Optional[str], testing: Optional[PipelineTesting], trigger: Optional[PipelineTrigger], usage_policy_id: Optional[str]]) -> ClonePipelineResponse
 
         Creates a new pipeline using Unity Catalog from a pipeline using Hive Metastore. This method returns
         the ID of the newly created clone. Additionally, this method starts an update for the newly created
@@ -37,18 +38,21 @@
         :param allow_duplicate_names: bool (optional)
           If false, deployment will fail if name conflicts with that of another pipeline.
         :param budget_policy_id: str (optional)
-          Budget policy of this pipeline.
+          ID (UUID) of the serverless budget policy applied to this pipeline. Only supported for serverless
+          pipelines.
         :param catalog: str (optional)
-          A catalog in Unity Catalog to publish data from this pipeline to. If ``target`` is specified, tables
-          in this pipeline are published to a ``target`` schema inside ``catalog`` (for example,
-          ``catalog``.``target``.``table``). If ``target`` is not specified, no data is published to Unity
-          Catalog.
+          A catalog in Unity Catalog to publish data from this pipeline to. Tables are published to the schema
+          set in ``schema`` (or the legacy ``target``) inside this catalog, for example
+          ``catalog``.``schema``.``table``; source code can also use fully qualified names to write to other
+          schemas and catalogs. If ``catalog`` is not specified, the pipeline uses the legacy Hive metastore.
         :param channel: str (optional)
-          SDP Release Channel that specifies which version to use.
+          Release channel that selects the pipeline runtime version: ``CURRENT`` (the default) or ``PREVIEW``,
+          which runs on the upcoming runtime release.
         :param clone_mode: :class:`CloneMode` (optional)
           The type of clone to perform. Currently, only deep copies are supported
         :param clusters: List[:class:`PipelineCluster`] (optional)
-          Cluster settings for this pipeline deployment.
+          Cluster settings for this pipeline deployment. Applies to classic (non-serverless) pipelines. Omit
+          this field when ``serverless`` is ``true``.
         :param configuration: Dict[str,str] (optional)
           String-String configuration for this pipeline execution.
         :param continuous: bool (optional)
@@ -61,8 +65,11 @@
           Deployment type of this pipeline.
         :param development: bool (optional)
           Whether the pipeline is in Development mode. Defaults to false.
+
+          Deprecated: set development mode for each update instead.
         :param edition: str (optional)
-          Pipeline product edition.
+          Pipeline product edition: ``CORE``, ``PRO``, or ``ADVANCED``. Serverless pipelines require
+          ``ADVANCED``.
         :param environment: :class:`PipelinesEnvironment` (optional)
           Environment specification for this pipeline used to install dependencies.
         :param event_log: :class:`EventLogSpec` (optional)
@@ -85,6 +92,12 @@
           Friendly identifier for this pipeline.
         :param notifications: List[:class:`Notifications`] (optional)
           List of notification settings for this pipeline.
+        :param parent_path: str (optional)
+          Path of the pipeline parent folder in workspace file tree.
+
+          If absent, the pipeline doesn't have a parent folder.
+
+          Example: /Workspace/Projects/my_project
         :param photon: bool (optional)
           Whether Photon is enabled for this pipeline.
         :param restart_window: :class:`RestartWindow` (optional)
@@ -96,9 +109,13 @@
         :param schema: str (optional)
           The default schema (database) where tables are read from or published to.
         :param serverless: bool (optional)
-          Whether serverless compute is enabled for this pipeline.
+          Whether serverless compute is enabled for this pipeline. Serverless is the recommended compute for
+          new pipelines; set this to ``true`` to run the pipeline on serverless. For notebook/file pipelines,
+          omitting this field uses classic compute configured through the ``clusters`` field. When ``true``,
+          omit ``clusters``; Photon is always enabled.
         :param serverless_compute_id: str (optional)
-          Serverless compute ID specified by the user for serverless pipelines.
+          Serverless compute ID specified by the user for serverless pipelines. Use compute_policy_id instead.
+          Only one of these fields may be set.
         :param storage: str (optional)
           DBFS root directory for storing checkpoints and tables.
         :param tags: Dict[str,str] (optional)
@@ -108,6 +125,8 @@
           Target schema (database) to add tables in this pipeline to. Exactly one of ``schema`` or ``target``
           must be specified. To publish to Unity Catalog, also specify ``catalog``. This legacy field is
           deprecated for pipeline creation in favor of the ``schema`` field.
+        :param testing: :class:`PipelineTesting` (optional)
+          Test configuration for this pipeline. Used only by test-only updates.
         :param trigger: :class:`PipelineTrigger` (optional)
           Which pipeline trigger to use. Deprecated: Use ``continuous`` instead.
         :param usage_policy_id: str (optional)
@@ -116,7 +135,7 @@
         :returns: :class:`ClonePipelineResponse`
         
 
-    .. py:method:: create( [, allow_duplicate_names: Optional[bool], budget_policy_id: Optional[str], catalog: Optional[str], channel: Optional[str], clusters: Optional[List[PipelineCluster]], configuration: Optional[Dict[str, str]], continuous: Optional[bool], deployment: Optional[PipelineDeployment], development: Optional[bool], dry_run: Optional[bool], edition: Optional[str], environment: Optional[PipelinesEnvironment], event_log: Optional[EventLogSpec], filters: Optional[Filters], gateway_definition: Optional[IngestionGatewayPipelineDefinition], id: Optional[str], ingestion_definition: Optional[IngestionPipelineDefinition], libraries: Optional[List[PipelineLibrary]], name: Optional[str], notifications: Optional[List[Notifications]], parameters: Optional[Dict[str, str]], photon: Optional[bool], restart_window: Optional[RestartWindow], root_path: Optional[str], run_as: Optional[RunAs], schema: Optional[str], serverless: Optional[bool], serverless_compute_id: Optional[str], storage: Optional[str], tags: Optional[Dict[str, str]], target: Optional[str], trigger: Optional[PipelineTrigger], usage_policy_id: Optional[str]]) -> CreatePipelineResponse
+    .. py:method:: create( [, allow_duplicate_names: Optional[bool], budget_policy_id: Optional[str], catalog: Optional[str], channel: Optional[str], clusters: Optional[List[PipelineCluster]], configuration: Optional[Dict[str, str]], continuous: Optional[bool], deployment: Optional[PipelineDeployment], development: Optional[bool], dry_run: Optional[bool], edition: Optional[str], environment: Optional[PipelinesEnvironment], event_log: Optional[EventLogSpec], filters: Optional[Filters], gateway_definition: Optional[IngestionGatewayPipelineDefinition], id: Optional[str], ingestion_definition: Optional[IngestionPipelineDefinition], libraries: Optional[List[PipelineLibrary]], name: Optional[str], notifications: Optional[List[Notifications]], parameters: Optional[Dict[str, str]], parent_path: Optional[str], photon: Optional[bool], restart_window: Optional[RestartWindow], root_path: Optional[str], run_as: Optional[RunAs], schema: Optional[str], serverless: Optional[bool], serverless_compute_id: Optional[str], storage: Optional[str], tags: Optional[Dict[str, str]], target: Optional[str], testing: Optional[PipelineTesting], trigger: Optional[PipelineTrigger], usage_policy_id: Optional[str]]) -> CreatePipelineResponse
 
 
         Usage:
@@ -157,17 +176,24 @@
 
         :param allow_duplicate_names: bool (optional)
           If false, deployment will fail if name conflicts with that of another pipeline.
+
+          Ignored when ``parent_path`` is set. A pipeline in a workspace folder must have a name that is
+          unique within that folder, and creation fails if the folder already contains an object with the same
+          name.
         :param budget_policy_id: str (optional)
-          Budget policy of this pipeline.
+          ID (UUID) of the serverless budget policy applied to this pipeline. Only supported for serverless
+          pipelines.
         :param catalog: str (optional)
-          A catalog in Unity Catalog to publish data from this pipeline to. If ``target`` is specified, tables
-          in this pipeline are published to a ``target`` schema inside ``catalog`` (for example,
-          ``catalog``.``target``.``table``). If ``target`` is not specified, no data is published to Unity
-          Catalog.
+          A catalog in Unity Catalog to publish data from this pipeline to. Tables are published to the schema
+          set in ``schema`` (or the legacy ``target``) inside this catalog, for example
+          ``catalog``.``schema``.``table``; source code can also use fully qualified names to write to other
+          schemas and catalogs. If ``catalog`` is not specified, the pipeline uses the legacy Hive metastore.
         :param channel: str (optional)
-          SDP Release Channel that specifies which version to use.
+          Release channel that selects the pipeline runtime version: ``CURRENT`` (the default) or ``PREVIEW``,
+          which runs on the upcoming runtime release.
         :param clusters: List[:class:`PipelineCluster`] (optional)
-          Cluster settings for this pipeline deployment.
+          Cluster settings for this pipeline deployment. Applies to classic (non-serverless) pipelines. Omit
+          this field when ``serverless`` is ``true``.
         :param configuration: Dict[str,str] (optional)
           String-String configuration for this pipeline execution.
         :param continuous: bool (optional)
@@ -180,9 +206,14 @@
           Deployment type of this pipeline.
         :param development: bool (optional)
           Whether the pipeline is in Development mode. Defaults to false.
+
+          Deprecated: set development mode for each update instead.
         :param dry_run: bool (optional)
+          If true, no pipeline is created. The response contains the settings that would be applied, with
+          server defaults filled in, instead of a pipeline ID.
         :param edition: str (optional)
-          Pipeline product edition.
+          Pipeline product edition: ``CORE``, ``PRO``, or ``ADVANCED``. Serverless pipelines require
+          ``ADVANCED``.
         :param environment: :class:`PipelinesEnvironment` (optional)
           Environment specification for this pipeline used to install dependencies.
         :param event_log: :class:`EventLogSpec` (optional)
@@ -205,6 +236,12 @@
         :param parameters: Dict[str,str] (optional)
           Key/value map of default parameters to use for pipeline execution. Maximum total size: 10k
           characters (JSON format)
+        :param parent_path: str (optional)
+          Path of the pipeline parent folder in workspace file tree.
+
+          If absent, the pipeline doesn't have a parent folder.
+
+          Example: /Workspace/Projects/my_project
         :param photon: bool (optional)
           Whether Photon is enabled for this pipeline.
         :param restart_window: :class:`RestartWindow` (optional)
@@ -214,12 +251,18 @@
           Databricks user interface and it is added to sys.path when executing Python sources during pipeline
           execution.
         :param run_as: :class:`RunAs` (optional)
+          The user or service principal that the pipeline runs as. If not specified, the pipeline runs as the
+          user who created the pipeline.
         :param schema: str (optional)
           The default schema (database) where tables are read from or published to.
         :param serverless: bool (optional)
-          Whether serverless compute is enabled for this pipeline.
+          Whether serverless compute is enabled for this pipeline. Serverless is the recommended compute for
+          new pipelines; set this to ``true`` to run the pipeline on serverless. For notebook/file pipelines,
+          omitting this field uses classic compute configured through the ``clusters`` field. When ``true``,
+          omit ``clusters``; Photon is always enabled.
         :param serverless_compute_id: str (optional)
-          Serverless compute ID specified by the user for serverless pipelines.
+          Serverless compute ID specified by the user for serverless pipelines. Use compute_policy_id instead.
+          Only one of these fields may be set.
         :param storage: str (optional)
           DBFS root directory for storing checkpoints and tables.
         :param tags: Dict[str,str] (optional)
@@ -229,6 +272,8 @@
           Target schema (database) to add tables in this pipeline to. Exactly one of ``schema`` or ``target``
           must be specified. To publish to Unity Catalog, also specify ``catalog``. This legacy field is
           deprecated for pipeline creation in favor of the ``schema`` field.
+        :param testing: :class:`PipelineTesting` (optional)
+          Test configuration for this pipeline. Used only by test-only updates.
         :param trigger: :class:`PipelineTrigger` (optional)
           Which pipeline trigger to use. Deprecated: Use ``continuous`` instead.
         :param usage_policy_id: str (optional)
@@ -243,6 +288,7 @@
         pipeline tables. Please reach out to Databricks support for assistance to undo this action.
 
         :param pipeline_id: str
+          The ID of the pipeline to delete.
         :param cascade: bool (optional)
           If false, pipeline deletion will not cascade to its datasets (MVs, STs, Views). By default, this
           parameter will be true and all tables will be deleted with the pipeline.
@@ -291,9 +337,11 @@
             # cleanup
             w.pipelines.delete(pipeline_id=created.pipeline_id)
 
-        Get a pipeline.
+        Returns the details of a pipeline, including its settings, current state, and the status of its most
+        recent updates.
 
         :param pipeline_id: str
+          The ID of the pipeline.
 
         :returns: :class:`GetPipelineResponse`
         
@@ -328,6 +376,32 @@
           The ID of the update.
 
         :returns: :class:`GetUpdateResponse`
+        
+
+    .. py:method:: list_graph_elements(pipeline_id: str, update_id: str [, page_size: Optional[int], page_token: Optional[str]]) -> Iterator[GraphElement]
+
+        Lists the elements of a completed pipeline update's graph (datasets, sinks and flows) with the data
+        dependencies between them.
+
+        Error messages for these cases start with a stable reason token:
+
+        - GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still being written. Retry
+          later.
+        - NO_GRAPH (NOT_FOUND): the update finished without recording a graph. Retrying does not help.
+          REQUEST_LIMIT_EXCEEDED means the caller exceeded its rate limit.
+
+        :param pipeline_id: str
+          ID of the pipeline.
+        :param update_id: str
+          ID of the pipeline update. The update must have completed.
+        :param page_size: int (optional)
+          Maximum number of elements to return in one page. The server picks a default when unset and caps
+          larger values.
+        :param page_token: str (optional)
+          Page token from a previous response's next_page_token. pipeline_id and update_id must match the
+          request that returned the token.
+
+        :returns: Iterator over :class:`GraphElement`
         
 
     .. py:method:: list_pipeline_events(pipeline_id: str [, filter: Optional[str], max_results: Optional[int], order_by: Optional[List[str]], page_token: Optional[str]]) -> Iterator[PipelineEvent]
@@ -428,8 +502,8 @@
           optional. The default value is 25. The maximum value is 100. An error is returned if the value of
           max_results is greater than 100.
         :param order_by: List[str] (optional)
-          A list of strings specifying the order of results. Supported order_by fields are id and name. The
-          default is id asc. This field is optional.
+          A list of strings specifying the order of results. The supported order_by field is id. The default
+          is id asc. This field is optional.
         :param page_token: str (optional)
           Page token returned by previous call
 
@@ -464,13 +538,15 @@
         :returns: :class:`PipelinePermissions`
         
 
-    .. py:method:: start_update(pipeline_id: str [, cause: Optional[StartUpdateCause], development: Optional[bool], full_refresh: Optional[bool], full_refresh_selection: Optional[List[str]], parameters: Optional[Dict[str, str]], refresh_selection: Optional[List[str]], replace_where_overrides: Optional[List[ReplaceWhereOverride]], reset_checkpoint_selection: Optional[List[str]], rewind_spec: Optional[RewindSpec], validate_only: Optional[bool]]) -> StartUpdateResponse
+    .. py:method:: start_update(pipeline_id: str [, cause: Optional[StartUpdateCause], development: Optional[bool], full_refresh: Optional[bool], full_refresh_selection: Optional[List[str]], full_refresh_selection_by_path: Optional[List[str]], parameters: Optional[Dict[str, str]], refresh_selection: Optional[List[str]], refresh_selection_by_path: Optional[List[str]], repair_requests: Optional[List[RepairRequest]], replace_where_overrides: Optional[List[ReplaceWhereOverride]], reset_checkpoint_selection: Optional[List[str]], rewind_spec: Optional[RewindSpec], test_only: Optional[bool], test_options: Optional[PipelineTestOptions], validate_only: Optional[bool]]) -> StartUpdateResponse
 
         Starts a new update for the pipeline. If there is already an active update for the pipeline, the
         request will fail and the active update will remain running.
 
         :param pipeline_id: str
+          The ID of the pipeline to start an update for.
         :param cause: :class:`StartUpdateCause` (optional)
+          What triggered this update, as recorded in the update's ``cause``. Defaults to ``API_CALL``.
         :param development: bool (optional)
           Whether the update is started in the development mode. This is recommended for interactive
           development and testing. Reuses compute for faster iteration and disables automatic retries. Not
@@ -481,12 +557,23 @@
           A list of tables to update with fullRefresh. If both refresh_selection and full_refresh_selection
           are empty, this is a full graph update. Full Refresh on a table means that the states of the table
           will be reset before the refresh.
+        :param full_refresh_selection_by_path: List[str] (optional)
+          A list of file paths that identify the tables to update with a full refresh.
         :param parameters: Dict[str,str] (optional)
           Key/value map of parameters to pass to the pipeline execution
         :param refresh_selection: List[str] (optional)
           A list of tables to update without fullRefresh. If both refresh_selection and full_refresh_selection
           are empty, this is a full graph update. Full Refresh on a table means that the states of the table
           will be reset before the refresh.
+        :param refresh_selection_by_path: List[str] (optional)
+          A list of file paths that identify the tables to update.
+        :param repair_requests: List[:class:`RepairRequest`] (optional)
+          A list of repair requests to fix broken destination tables in a CDC managed ingestion pipeline. Each
+          request specifies a repair action and the tables it applies to. When repair requests are specified,
+          ``full_refresh`` must be false and ``full_refresh_selection`` must be empty. ``refresh_selection``
+          can name tables to refresh or use ``"*"`` to refresh all tables. Other selection fields must be
+          empty. A table listed in both ``refresh_selection`` and ``tables_to_repair`` receives the requested
+          repair.
         :param replace_where_overrides: List[:class:`ReplaceWhereOverride`] (optional)
           A list of predicate overrides for replace_where flows in this update. Only replace_where flows may
           be specified. Flows not listed use their original predicate.
@@ -496,6 +583,17 @@
           and full_refresh_selection.
         :param rewind_spec: :class:`RewindSpec` (optional)
           The information about the requested rewind operation. If specified this is a rewind mode update.
+        :param test_only: bool (optional)
+          If true, this is a test-only update: it runs the pipeline's tests and does not update the pipeline's
+          datasets. Requires a triggered pipeline with ``testing.sources`` declared. A failing test does not
+          stop the other tests. The update is ``COMPLETED`` if at least one test is collected and no test
+          fails or errors (skipped tests count as collected). Otherwise the update is ``FAILED``, including
+          when no tests are collected. Cannot be combined with ``full_refresh``, ``refresh_selection``,
+          ``full_refresh_selection``, ``validate_only``, or ``explore_only``. Use
+          ``test_options.test_selection`` to select tests rather than pipeline tables.
+        :param test_options: :class:`PipelineTestOptions` (optional)
+          Options for selecting the tests that this test-only update runs. Requires ``test_only``. When
+          absent, every test in the pipeline's test sources runs.
         :param validate_only: bool (optional)
           If true, this update only validates the correctness of pipeline source code but does not materialize
           or publish any datasets.
@@ -509,6 +607,7 @@
         request is a no-op.
 
         :param pipeline_id: str
+          The ID of the pipeline to stop.
 
         :returns:
           Long-running operation waiter for :class:`GetPipelineResponse`.
@@ -518,7 +617,7 @@
     .. py:method:: stop_and_wait(pipeline_id: str, timeout: datetime.timedelta = 0:20:00) -> GetPipelineResponse
 
 
-    .. py:method:: update(pipeline_id: str [, allow_duplicate_names: Optional[bool], budget_policy_id: Optional[str], catalog: Optional[str], channel: Optional[str], clusters: Optional[List[PipelineCluster]], configuration: Optional[Dict[str, str]], continuous: Optional[bool], deployment: Optional[PipelineDeployment], development: Optional[bool], edition: Optional[str], environment: Optional[PipelinesEnvironment], event_log: Optional[EventLogSpec], expected_last_modified: Optional[int], filters: Optional[Filters], gateway_definition: Optional[IngestionGatewayPipelineDefinition], id: Optional[str], ingestion_definition: Optional[IngestionPipelineDefinition], libraries: Optional[List[PipelineLibrary]], name: Optional[str], notifications: Optional[List[Notifications]], parameters: Optional[Dict[str, str]], photon: Optional[bool], restart_window: Optional[RestartWindow], root_path: Optional[str], run_as: Optional[RunAs], schema: Optional[str], serverless: Optional[bool], serverless_compute_id: Optional[str], storage: Optional[str], tags: Optional[Dict[str, str]], target: Optional[str], trigger: Optional[PipelineTrigger], usage_policy_id: Optional[str]])
+    .. py:method:: update(pipeline_id: str [, allow_duplicate_names: Optional[bool], budget_policy_id: Optional[str], catalog: Optional[str], channel: Optional[str], clusters: Optional[List[PipelineCluster]], configuration: Optional[Dict[str, str]], continuous: Optional[bool], deployment: Optional[PipelineDeployment], development: Optional[bool], edition: Optional[str], environment: Optional[PipelinesEnvironment], event_log: Optional[EventLogSpec], expected_last_modified: Optional[int], filters: Optional[Filters], gateway_definition: Optional[IngestionGatewayPipelineDefinition], id: Optional[str], ingestion_definition: Optional[IngestionPipelineDefinition], libraries: Optional[List[PipelineLibrary]], name: Optional[str], notifications: Optional[List[Notifications]], parameters: Optional[Dict[str, str]], parent_path: Optional[str], photon: Optional[bool], restart_window: Optional[RestartWindow], root_path: Optional[str], run_as: Optional[RunAs], schema: Optional[str], serverless: Optional[bool], serverless_compute_id: Optional[str], storage: Optional[str], tags: Optional[Dict[str, str]], target: Optional[str], testing: Optional[PipelineTesting], trigger: Optional[PipelineTrigger], usage_policy_id: Optional[str]])
 
 
         Usage:
@@ -575,18 +674,24 @@
         :param pipeline_id: str
           Unique identifier for this pipeline.
         :param allow_duplicate_names: bool (optional)
-          If false, deployment will fail if name has changed and conflicts the name of another pipeline.
+          If false, deployment will fail if name has changed and conflicts with the name of another pipeline.
+
+          Ignored when the pipeline is in a workspace folder or the request sets ``parent_path``. Renaming or
+          moving such a pipeline fails if the target folder already contains an object with the same name.
         :param budget_policy_id: str (optional)
-          Budget policy of this pipeline.
+          ID (UUID) of the serverless budget policy applied to this pipeline. Only supported for serverless
+          pipelines.
         :param catalog: str (optional)
-          A catalog in Unity Catalog to publish data from this pipeline to. If ``target`` is specified, tables
-          in this pipeline are published to a ``target`` schema inside ``catalog`` (for example,
-          ``catalog``.``target``.``table``). If ``target`` is not specified, no data is published to Unity
-          Catalog.
+          A catalog in Unity Catalog to publish data from this pipeline to. Tables are published to the schema
+          set in ``schema`` (or the legacy ``target``) inside this catalog, for example
+          ``catalog``.``schema``.``table``; source code can also use fully qualified names to write to other
+          schemas and catalogs. If ``catalog`` is not specified, the pipeline uses the legacy Hive metastore.
         :param channel: str (optional)
-          SDP Release Channel that specifies which version to use.
+          Release channel that selects the pipeline runtime version: ``CURRENT`` (the default) or ``PREVIEW``,
+          which runs on the upcoming runtime release.
         :param clusters: List[:class:`PipelineCluster`] (optional)
-          Cluster settings for this pipeline deployment.
+          Cluster settings for this pipeline deployment. Applies to classic (non-serverless) pipelines. Omit
+          this field when ``serverless`` is ``true``.
         :param configuration: Dict[str,str] (optional)
           String-String configuration for this pipeline execution.
         :param continuous: bool (optional)
@@ -599,8 +704,11 @@
           Deployment type of this pipeline.
         :param development: bool (optional)
           Whether the pipeline is in Development mode. Defaults to false.
+
+          Deprecated: set development mode for each update instead.
         :param edition: str (optional)
-          Pipeline product edition.
+          Pipeline product edition: ``CORE``, ``PRO``, or ``ADVANCED``. Serverless pipelines require
+          ``ADVANCED``.
         :param environment: :class:`PipelinesEnvironment` (optional)
           Environment specification for this pipeline used to install dependencies.
         :param event_log: :class:`EventLogSpec` (optional)
@@ -626,6 +734,12 @@
         :param parameters: Dict[str,str] (optional)
           Key/value map of default parameters to use for pipeline execution. Maximum total size: 10k
           characters (JSON format)
+        :param parent_path: str (optional)
+          Path of the pipeline parent folder in workspace file tree.
+
+          If absent, the pipeline doesn't have a parent folder.
+
+          Example: /Workspace/Projects/my_project
         :param photon: bool (optional)
           Whether Photon is enabled for this pipeline.
         :param restart_window: :class:`RestartWindow` (optional)
@@ -635,12 +749,17 @@
           Databricks user interface and it is added to sys.path when executing Python sources during pipeline
           execution.
         :param run_as: :class:`RunAs` (optional)
+          The user or service principal that the pipeline runs as.
         :param schema: str (optional)
           The default schema (database) where tables are read from or published to.
         :param serverless: bool (optional)
-          Whether serverless compute is enabled for this pipeline.
+          Whether serverless compute is enabled for this pipeline. Serverless is the recommended compute for
+          new pipelines; set this to ``true`` to run the pipeline on serverless. For notebook/file pipelines,
+          omitting this field uses classic compute configured through the ``clusters`` field. When ``true``,
+          omit ``clusters``; Photon is always enabled.
         :param serverless_compute_id: str (optional)
-          Serverless compute ID specified by the user for serverless pipelines.
+          Serverless compute ID specified by the user for serverless pipelines. Use compute_policy_id instead.
+          Only one of these fields may be set.
         :param storage: str (optional)
           DBFS root directory for storing checkpoints and tables.
         :param tags: Dict[str,str] (optional)
@@ -650,6 +769,8 @@
           Target schema (database) to add tables in this pipeline to. Exactly one of ``schema`` or ``target``
           must be specified. To publish to Unity Catalog, also specify ``catalog``. This legacy field is
           deprecated for pipeline creation in favor of the ``schema`` field.
+        :param testing: :class:`PipelineTesting` (optional)
+          Test configuration for this pipeline. Used only by test-only updates.
         :param trigger: :class:`PipelineTrigger` (optional)
           Which pipeline trigger to use. Deprecated: Use ``continuous`` instead.
         :param usage_policy_id: str (optional)

@@ -6,12 +6,13 @@ import os
 import pathlib
 import re
 import urllib.parse
-from typing import Dict, Iterable, List, Optional
+from dataclasses import dataclass
+from typing import Callable, Dict, Iterable, List, Optional
 
 import requests
 
 from . import useragent
-from ._base_client import _BaseClient, _fix_host_if_needed
+from ._base_client import _BaseClient, _fix_host_if_needed, _parse_host
 from .client_types import ClientType, HostType
 from .clock import Clock, RealClock
 from .credentials_provider import CredentialsStrategy, DefaultCredentials, OAuthCredentialsProvider
@@ -25,6 +26,69 @@ from .oauth import (
 )
 
 logger = logging.getLogger("databricks.sdk")
+
+
+_ASCII_DIGITS_PATTERN = re.compile(r"[0-9]+")
+
+
+def _is_numeric_workspace_id(value: str) -> bool:
+    # Workspace IDs are never negative, so a sign is rejected (unlike Go's strconv.ParseInt). Python's int() also
+    # takes signs, spaces, underscores and non-ASCII digits, so the pattern is checked first.
+    return bool(_ASCII_DIGITS_PATTERN.fullmatch(value)) and int(value) <= 2**63 - 1
+
+
+def _workspace_id_from_host_query(host: Optional[str]) -> Optional[str]:
+    """Returns the workspace ID from ?w= or ?o= in a host URL copied from the Databricks UI, for example
+    https://acme.databricks.com/?o=123. Only these two parameters route a request to a workspace; others such as
+    ?workspace_id= or ?a= are ignored."""
+    if not host:
+        return None
+    # keep_blank_values=True: like Go's url.Values.Get, only the first value of a key counts.
+    query = urllib.parse.parse_qs(_parse_host(host).query, keep_blank_values=True)
+    # ?w= accepts every workspace identifier format the server understands, so it is not validated. The older ?o=
+    # only carries numeric IDs.
+    w = query.get("w", [""])[0]
+    if w:
+        return w
+    o = query.get("o", [""])[0]
+    if o and _is_numeric_workspace_id(o):
+        return o
+    return None
+
+
+_CLIENT_SECRET_ATTRIBUTES = ("client_secret", "azure_client_secret")
+
+
+@dataclass(frozen=True)
+class _SecretSource:
+    """Where Config found a client secret at load time. Exactly one of env_var or config_file is set."""
+
+    key: str
+    env_var: Optional[str] = None
+    config_file: Optional[str] = None
+    profile: Optional[str] = None
+
+
+def _read_secret_from_source(source: _SecretSource) -> Optional[str]:
+    """Reads the secret that the recorded source holds now. Returns None when it is missing, empty or unreadable.
+
+    This never changes Config: it only reports what the source says, and the caller decides what to do with it.
+    """
+    if source.env_var:
+        return os.environ.get(source.env_var) or None
+    try:
+        ini_file = configparser.ConfigParser()
+        ini_file.read(source.config_file)
+        # Same lookup as Config's file loader: a named profile sees only its own keys, not the DEFAULT section.
+        if source.profile == "DEFAULT":
+            values = ini_file.defaults()
+        else:
+            values = ini_file._sections.get(source.profile, {})
+        return values.get(source.key) or None
+    except Exception as e:
+        # configparser messages can quote raw lines, and those lines may hold the secret, so only the type is logged.
+        logger.debug("Could not re-read %s from config file: %s", source.key, type(e).__name__)
+        return None
 
 
 class ConfigAttribute:
@@ -51,6 +115,10 @@ class ConfigAttribute:
 
     def __set__(self, cfg: "Config", value: any):
         cfg._inner[self.name] = self.transform(value)
+        # A programmatic assignment replaces the value, so the source it was loaded from no longer describes it.
+        # Loaders assign first and record the source after, so their records survive this.
+        if self.name in _CLIENT_SECRET_ATTRIBUTES:
+            cfg.__dict__.get("_secret_sources", {}).pop(self.name, None)
 
     def __repr__(self) -> str:
         return f"<ConfigAttribute '{self.name}' {self.transform.__name__}>"
@@ -179,7 +247,7 @@ class Config:
     # File multipart upload/download parameters
     # ----------------------
 
-    # Minimal input stream size (bytes) to use multipart / resumable uploads.
+    # Minimal input stream size (bytes) to use multipart uploads.
     # For small files it's more efficient to make one single-shot upload request.
     # When uploading a file, SDK will initially buffer this many bytes from input stream.
     # This parameter can be less or bigger than multipart_upload_chunk_size.
@@ -247,12 +315,9 @@ class Config:
     # but a maximum time between consecutive data reception events (even 1 byte) from the server
     files_ext_network_transfer_inactivity_timeout_seconds: float = 60
 
-    # Cap on the number of custom retries during incremental uploads:
-    # 1) multipart: upload part URL is expired, so new upload URLs must be requested to continue upload
-    # 2) resumable: chunk upload produced a retryable response (or exception), so upload status must be
-    # retrieved to continue the upload.
-    # In these two cases standard SDK retries (which are capped by the `retry_timeout_seconds` option) are not used.
-    # Note that retry counter is reset when upload is successfully resumed.
+    # Cap on the number of custom retries during multipart uploads, when an upload part URL is expired and new
+    # upload URLs must be requested to continue the upload. Standard SDK retries (capped by the
+    # `retry_timeout_seconds` option) are not used in this case.
     files_ext_multipart_upload_max_retries = 3
 
     # Cap on the number of custom retries during parallel downloads.
@@ -263,9 +328,14 @@ class Config:
     # is hit first will stop the retry loop.
     experimental_files_ext_cloud_api_max_retries: int = 3
 
-    # Whether to enable the storage proxy for file operations.
-    # When enabled, the SDK will probe the storage proxy and use it if available.
+    # Deprecated and unused: the storage proxy is used when the workspace lists it, see
+    # experimental_files_ext_enable_endpoints_api.
     experimental_files_ext_enable_storage_proxy: bool = False
+
+    # Whether to ask the workspace which endpoints to use for file transfers (GET /api/2.0/fs/endpoints).
+    # When disabled, or when the server cannot answer, the SDK uses a built-in order: presigned URLs, then
+    # Files API 2.0 on the workspace host.
+    experimental_files_ext_enable_endpoints_api: bool = True
 
     def __init__(
         self,
@@ -277,6 +347,7 @@ class Config:
         product_version=None,
         clock: Optional[Clock] = None,
         custom_headers: Optional[Dict[str, str]] = None,
+        http_adapter: Optional[requests.adapters.BaseAdapter] = None,
         **kwargs,
     ):
         """Initialize a Config object.
@@ -291,12 +362,18 @@ class Config:
                 These headers will be automatically added to every request made by the client.
                 Request-specific headers passed to individual API calls will override these custom headers
                 if there is a conflict. Example: {"X-Request-ID": "123", "X-Custom-Header": "value"}
+            http_adapter: Optional requests transport adapter for HTTP and HTTPS API requests and host
+                metadata discovery. Authentication and SDK retries still apply. The adapter may be shared
+                by multiple sessions; the caller owns its lifetime. OAuth token requests use their own transport.
             **kwargs: Additional configuration parameters.
         """
         self._header_factory = None
         self._inner = {}
+        # Constructor arguments are not recorded, so a secret passed in code is never reloaded.
+        self._secret_sources: Dict[str, _SecretSource] = {}
         self._user_agent_other_info = []
         self._custom_headers = custom_headers or {}
+        self.http_adapter = http_adapter
         if credentials_strategy and credentials_provider:
             raise ValueError("When providing `credentials_strategy` field, `credential_provider` cannot be specified.")
         if credentials_provider:
@@ -318,8 +395,11 @@ class Config:
             self._set_inner_config(kwargs)
             self._load_from_env()
             self._known_file_config_loader()
+            # Read before _fix_host_if_needed removes the query, and use it last so that every other source wins.
+            host_query_workspace_id = _workspace_id_from_host_query(self.host)
             self._fix_host_if_needed()
             self._resolve_host_metadata()
+            self._fall_back_to_host_query_workspace_id(host_query_workspace_id)
             self._validate()
             self.init_auth()
             self._init_product(product, product_version)
@@ -629,6 +709,19 @@ class Config:
         cls._attributes = attrs
         return cls._attributes
 
+    def _secret_reader(self, attr_name: str) -> Optional[Callable[[], Optional[str]]]:
+        """Returns a callable that reads the current value of a client secret from the source Config loaded it
+        from, or None when Config did not load it from a source (for example, it was passed to the constructor).
+        The callable never changes Config."""
+        source = self.__dict__.get("_secret_sources", {}).get(attr_name)
+        if source is None:
+            return None
+        return lambda: _read_secret_from_source(source)
+
+    def _record_secret_source(self, attr_name: str, source: _SecretSource) -> None:
+        # setdefault: subclasses or copies may reach this before __init__ has created the dict.
+        self.__dict__.setdefault("_secret_sources", {})[attr_name] = source
+
     def _resolve_host_metadata(self) -> None:
         """Populate missing config fields from the host's
         /.well-known/databricks-config discovery endpoint.
@@ -646,6 +739,7 @@ class Config:
         client = _BaseClient(
             retry_timeout_seconds=self.retry_timeout_seconds,
             http_timeout_seconds=self.http_timeout_seconds,
+            http_adapter=self.http_adapter,
         )
         try:
             meta = get_host_metadata(self.host, client=client)
@@ -688,6 +782,12 @@ class Config:
         if updated_host:
             self.host = updated_host
 
+    def _fall_back_to_host_query_workspace_id(self, workspace_id: Optional[str]):
+        # Arguments, env vars, the config file and host metadata all take precedence over the host query.
+        if workspace_id and not self.workspace_id:
+            logger.debug(f"Resolved workspace_id from host query: {workspace_id}")
+            self.workspace_id = workspace_id
+
     def load_azure_tenant_id(self):
         """[Internal] Load the Azure tenant ID from the Azure Databricks login page.
 
@@ -729,15 +829,19 @@ class Config:
                 continue
             if attr.name in self._inner:
                 continue
+            env_var = attr.env
             value = os.environ.get(attr.env)
             if not value:
                 for alias in attr.env_aliases:
                     value = os.environ.get(alias)
                     if value:
+                        env_var = alias
                         break
             if not value:
                 continue
             self.__setattr__(attr.name, value)
+            if attr.name in _CLIENT_SECRET_ATTRIBUTES:
+                self._record_secret_source(attr.name, _SecretSource(key=attr.name, env_var=env_var))
             found = True
         if found:
             logger.debug("Loaded from environment")
@@ -811,6 +915,12 @@ class Config:
                 # don't overwrite a value previously set
                 continue
             self.__setattr__(k, v)
+            if k in _CLIENT_SECRET_ATTRIBUTES:
+                # Absolute but not resolved: a relative path must keep pointing at the file that was loaded, even
+                # after the working directory changes, and a symlink must keep its own name.
+                self._record_secret_source(
+                    k, _SecretSource(key=k, config_file=str(config_path.absolute()), profile=profile)
+                )
         if not is_fallback:
             self.profile = profile
 
@@ -872,9 +982,11 @@ class Config:
         All the copies share most of their internal state (ie, shared reference to fields such as credential_provider).
         Copies have their own instances of the following fields
             - `_user_agent_other_info`
+            - `_secret_sources`, so assigning a secret on a copy does not forget where the original loaded it from
         """
         cpy: Config = copy.copy(self)
         cpy._user_agent_other_info = copy.deepcopy(self._user_agent_other_info)
+        cpy._secret_sources = dict(self.__dict__.get("_secret_sources", {}))
         return cpy
 
     def deep_copy(self):

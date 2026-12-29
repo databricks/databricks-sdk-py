@@ -5,16 +5,20 @@
 
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Dict, List, Any, Optional
+from enum import Enum
+from typing import Dict, List, Any, Iterator, Optional
 
+from google.protobuf.timestamp_pb2 import Timestamp
 
 import logging
 
 from databricks.sdk.service._internal import (
+    _enum,
     _from_dict,
     _int64,
     _repeated_dict,
     _repeated_int64,
+    _timestamp,
 )
 
 
@@ -142,6 +146,159 @@ class AiClassifyResponseMetadata:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> AiClassifyResponseMetadata:
         """Deserializes the AiClassifyResponseMetadata from a dictionary."""
+        return cls(version=d.get("version", None))
+
+
+@dataclass
+class AiDecideOptions:
+    """ai_decide"""
+
+    version: Optional[str] = None
+    """Set to ``"2.0"``. If unset, the deprecated version 1.0 is used during the [migration
+    period](/api/ai-functions/v1#aidecide)."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AiDecideOptions into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.version is not None:
+            body["version"] = self.version
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AiDecideOptions into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.version is not None:
+            body["version"] = self.version
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AiDecideOptions:
+        """Deserializes the AiDecideOptions from a dictionary."""
+        return cls(version=d.get("version", None))
+
+
+@dataclass
+class AiDecideResponse:
+    metadata: Optional[AiDecideResponseMetadata] = None
+    """Metadata identifying the function API version used for this request."""
+
+    response: Optional[any] = None
+    """A JSON object containing an ``answers`` map with one answer for each question, keyed by the same
+    IDs as ``questions``.
+    
+    Each answer has a ``type`` matching its question and the following fields:
+    
+    - ``choice``: choice is the highest-probability option from ``criteria``. ``probabilities`` maps
+      every option name to its probability. ``confidence`` is a number from 0 to 1 indicating how
+      well the state supports the assessment. The ``probabilities`` values sum to 1. For example:
+    
+    .. code-block:: json
+    
+       {
+       "answers": {
+       "team": {
+       "type": "choice",
+       "choice": "billing",
+       "probabilities": {
+       "billing": 0.85,
+       "technical_support": 0.15
+       },
+       "confidence": 0.9
+       }
+       }
+       }
+    
+    - ``noul``: ``probability`` is a number from 0 to 1 estimating the probability that the answer
+      is true. For example:
+    
+    .. code-block:: json
+    
+       {
+       "answers": {
+       "escalate": {
+       "type": "noul",
+       "probability": 0.8
+       }
+       }
+       }
+    
+    - ``score``: score is a numeric rating on the zero-based scale defined by ``criteria``. It can
+      fall between levels, from 0 to the number of levels minus 1. ``probabilities`` maps each level
+      index to its probability, and ``legend`` maps each index to its original description. Both
+      maps use string keys such as "0", "1", and "2". ``confidence`` is a number from 0 to 1
+      indicating how well the state supports the assessment. The ``probabilities`` values sum to 1.
+      Depending on the model, ``score`` may be truncated and ``probabilities`` rounded to 2 decimal
+      places while preserving a sum of 1, so the score can differ slightly from the
+      probability-weighted mean computed from the returned probabilities. For example:
+    
+    .. code-block:: json
+    
+       {
+       "answers": {
+       "urgency": {
+       "type": "score",
+       "score": 1.6,
+       "probabilities": {
+       "0": 0.1,
+       "1": 0.2,
+       "2": 0.7
+       },
+       "legend": {
+       "0": "Routine: can wait a few days",
+       "1": "Time-sensitive: needs attention today",
+       "2": "Critical: needs immediate action"
+       },
+       "confidence": 0.85
+       }
+       }
+       }"""
+
+    def as_dict(self) -> dict:
+        """Serializes the AiDecideResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.metadata:
+            body["metadata"] = self.metadata.as_dict()
+        if self.response:
+            body["response"] = self.response
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AiDecideResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.metadata:
+            body["metadata"] = self.metadata
+        if self.response:
+            body["response"] = self.response
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AiDecideResponse:
+        """Deserializes the AiDecideResponse from a dictionary."""
+        return cls(metadata=_from_dict(d, "metadata", AiDecideResponseMetadata), response=d.get("response", None))
+
+
+@dataclass
+class AiDecideResponseMetadata:
+    version: Optional[str] = None
+    """The function API version used to evaluate the request."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AiDecideResponseMetadata into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.version is not None:
+            body["version"] = self.version
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AiDecideResponseMetadata into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.version is not None:
+            body["version"] = self.version
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AiDecideResponseMetadata:
+        """Deserializes the AiDecideResponseMetadata from a dictionary."""
         return cls(version=d.get("version", None))
 
 
@@ -623,8 +780,247 @@ class AiParseDocumentResponseMetadata:
         )
 
 
+@dataclass
+class Batch:
+    """The AI Functions Asynchronous API lets you process large volumes of requests as a batch in a
+    single call.
+
+    For examples, see
+    [``ai_parse_document``](/agents/agent-bricks/document-parsing#asynchronous-api),
+    [``ai_extract``](/agents/agent-bricks/info-extraction#asynchronous-api), and
+    [``ai_classify``](/agents/agent-bricks/classification#asynchronous-api)."""
+
+    endpoint: str
+    """The AI function: ``ai_classify``, ``ai_decide``, ``ai_extract``, or ``ai_parse_document``."""
+
+    input_ref: str
+    """Unity Catalog volume path of the JSONL input file (or a volume directory for
+    ``ai_parse_document``). Each line is one request in the form ``{"custom_id": ..., "body":
+    ...}``, up to 50,000 requests and 200 MiB.
+    
+    ``body`` holds per-request arguments under their SQL parameter names (see ``params``). Inline
+    binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal
+    media (for example, documents for ``ai_parse_document`` and image files for ``ai_decide``).
+    
+    For example, a line for ``ai_classify`` with per-row ``labels``:
+    
+    .. code-block:: json
+    
+       {"custom_id": "ticket-1", "body": {"content": "The mug arrived damaged.", "labels": ["refund", "support"]}}
+    
+    For example, a line for ``ai_decide`` with an image in a volume:
+    
+    .. code-block:: json
+    
+       {"custom_id": "ticket-1", "body": {"state": [{"type": "text", "text": "The mug arrived damaged."}, {"type": "image", "file": "/Volumes/main/default/batch/ticket-1.png"}]}}"""
+
+    output_ref: str
+    """Unity Catalog volume path to write the JSONL output file to. If the path is a directory, the
+    file is ``<path>/<name>_output.jsonl``. Each line is the result of one request, in the form
+    ``{"custom_id": ..., "response": ...}``, or ``{"custom_id": ..., "error": {"type": ...,
+    "message": ...}}`` for a request that failed or did not finish."""
+
+    create_time: Optional[Timestamp] = None
+    """Output only. The time when the batch was created."""
+
+    name: Optional[str] = None
+    """Output only. Unique identifier of the batch, returned by create. Format: ``batch_<id>``."""
+
+    params: Optional[Dict[str, any]] = None
+    """Parameters applied to every request in the batch, using each function's SQL parameter names. Put
+    function options, such as ``version``, in a nested ``options`` object.
+    
+    Argument placement follows each function's SQL signature:
+    
+    - **Constant literal parameters in SQL** (for example, ``schema``, ``questions``, or
+      ``options``): go in ``params`` only.
+    - **SQL expression parameters** (for example, ``content``, ``state``, or ``labels``): go in
+      every request's ``body``. Non-input expression parameters (such as ``labels``) can
+      alternatively go in ``params`` to share one value across the batch, never in both.
+    
+    For each function's parameters, see the SQL docs at [AI
+    Functions](/large-language-models/ai-functions)."""
+
+    percent_complete: Optional[float] = None
+    """Output only. The percentage of requests that are processed, from 0 to 100. Returned when you get
+    a batch, not when you list batches."""
+
+    request_counts: Optional[BatchRequestCounts] = None
+    """Output only. The number of requests in the batch, by result. Returned when you get a batch, not
+    when you list batches."""
+
+    status: Optional[BatchStatus] = None
+    """Output only. The status of the batch. A batch starts as ``PENDING``, runs as ``IN_PROGRESS``
+    until the output file is written, and ends as ``COMPLETED``. A running batch that is cancelled
+    is ``CANCELLING``, then ``CANCELLED``. A ``COMPLETED`` batch can include requests that failed,
+    and a ``FAILED`` batch has no ``output_ref``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Batch into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.create_time is not None:
+            body["create_time"] = self.create_time.ToJsonString()
+        if self.endpoint is not None:
+            body["endpoint"] = self.endpoint
+        if self.input_ref is not None:
+            body["input_ref"] = self.input_ref
+        if self.name is not None:
+            body["name"] = self.name
+        if self.output_ref is not None:
+            body["output_ref"] = self.output_ref
+        if self.params:
+            body["params"] = self.params
+        if self.percent_complete is not None:
+            body["percent_complete"] = self.percent_complete
+        if self.request_counts:
+            body["request_counts"] = self.request_counts.as_dict()
+        if self.status is not None:
+            body["status"] = self.status.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Batch into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.create_time is not None:
+            body["create_time"] = self.create_time
+        if self.endpoint is not None:
+            body["endpoint"] = self.endpoint
+        if self.input_ref is not None:
+            body["input_ref"] = self.input_ref
+        if self.name is not None:
+            body["name"] = self.name
+        if self.output_ref is not None:
+            body["output_ref"] = self.output_ref
+        if self.params:
+            body["params"] = self.params
+        if self.percent_complete is not None:
+            body["percent_complete"] = self.percent_complete
+        if self.request_counts:
+            body["request_counts"] = self.request_counts
+        if self.status is not None:
+            body["status"] = self.status
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Batch:
+        """Deserializes the Batch from a dictionary."""
+        return cls(
+            create_time=_timestamp(d, "create_time"),
+            endpoint=d.get("endpoint", None),
+            input_ref=d.get("input_ref", None),
+            name=d.get("name", None),
+            output_ref=d.get("output_ref", None),
+            params=d.get("params", None),
+            percent_complete=d.get("percent_complete", None),
+            request_counts=_from_dict(d, "request_counts", BatchRequestCounts),
+            status=_enum(d, "status", BatchStatus),
+        )
+
+
+@dataclass
+class BatchRequestCounts:
+    """Counts of the requests in a batch."""
+
+    failed: Optional[int] = None
+    """Output only. The number of requests that failed. The service does not retry them."""
+
+    succeeded: Optional[int] = None
+    """Output only. The number of requests that were processed successfully."""
+
+    total: Optional[int] = None
+    """Output only. The number of requests in the batch."""
+
+    def as_dict(self) -> dict:
+        """Serializes the BatchRequestCounts into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.failed is not None:
+            body["failed"] = self.failed
+        if self.succeeded is not None:
+            body["succeeded"] = self.succeeded
+        if self.total is not None:
+            body["total"] = self.total
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the BatchRequestCounts into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.failed is not None:
+            body["failed"] = self.failed
+        if self.succeeded is not None:
+            body["succeeded"] = self.succeeded
+        if self.total is not None:
+            body["total"] = self.total
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> BatchRequestCounts:
+        """Deserializes the BatchRequestCounts from a dictionary."""
+        return cls(failed=_int64(d, "failed"), succeeded=_int64(d, "succeeded"), total=_int64(d, "total"))
+
+
+class BatchStatus(Enum):
+    """The status of a batch."""
+
+    CANCELLED = "CANCELLED"
+    CANCELLING = "CANCELLING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    IN_PROGRESS = "IN_PROGRESS"
+    PENDING = "PENDING"
+
+
+@dataclass
+class CancelBatchResponse:
+    def as_dict(self) -> dict:
+        """Serializes the CancelBatchResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CancelBatchResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CancelBatchResponse:
+        """Deserializes the CancelBatchResponse from a dictionary."""
+        return cls()
+
+
+@dataclass
+class ListBatchesResponse:
+    batches: Optional[List[Batch]] = None
+    """The batches in this page."""
+
+    next_page_token: Optional[str] = None
+    """A token to get the next page. It is empty on the last page."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListBatchesResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.batches:
+            body["batches"] = [v.as_dict() for v in self.batches]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListBatchesResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.batches:
+            body["batches"] = self.batches
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListBatchesResponse:
+        """Deserializes the ListBatchesResponse from a dictionary."""
+        return cls(batches=_repeated_dict(d, "batches", Batch), next_page_token=d.get("next_page_token", None))
+
+
 class AiFunctionsAPI:
-    """Transform and enrich data with AI on Databricks."""
+    """Transform and enrich data with AI."""
 
     def __init__(self, api_client):
         self._api = api_client
@@ -632,9 +1028,8 @@ class AiFunctionsAPI:
     def ai_classify(
         self, content: any, labels: any, *, options: Optional[AiClassifyOptions] = None
     ) -> AiClassifyResponse:
-        """Classifies content according to a set of provided labels. For REST API requests, the default rate
-        limit is 1,200 requests per minute per workspace. Contact your Databricks account team to request a
-        higher limit.
+        """Classifies content according to a set of provided labels. The AI Classify REST API has a default rate
+        limit of 1,200 requests per minute per workspace. Contact your account team to request a higher limit.
 
         :param content: any
           The content to classify. It accepts a plain string or the response object of
@@ -642,7 +1037,8 @@ class AiFunctionsAPI:
         :param labels: any
           The label set to classify as. Either a JSON array of label strings (e.g. ["spam", "not_spam"]), or a
           JSON object mapping each label to a description (e.g. {"spam": "unsolicited bulk message",
-          "not_spam": "a legitimate message"}). Accepts 2 to 500 labels, each 1 to 100 characters.
+          "not_spam": "a legitimate message"}). Accepts 2 to 5000 labels, each 1 to 100 characters. When
+          multilabel is true, a single label is also accepted.
         :param options: :class:`AiClassifyOptions` (optional)
           Function options. Omitted fields fall back to their documented defaults.
 
@@ -668,10 +1064,137 @@ class AiFunctionsAPI:
         res = self._api.do("POST", "/api/2.0/ai-functions/ai-classify", body=body, headers=headers)
         return AiClassifyResponse.from_dict(res)
 
+    def ai_decide(self, state: any, questions: any, *, options: Optional[AiDecideOptions] = None) -> AiDecideResponse:
+        """Turn text and structured data into decisions your application can use. Define questions and criteria
+        to choose an option, estimate a probability, or assign a score given a provided state. The AI Decide
+        REST API has a default rate limit of 1,200 requests per minute per workspace. Contact your account
+        team to request a higher limit.
+
+        .. note::
+
+           **Note:** The v1 AI Decide syntax supporting strings and objects in ``state`` and objects and
+           arrays in ``instructions`` will no longer be supported starting February 1, 2027. To use AI Decide,
+           you must set ``options.version`` to ``"2.0"``, pass an array of typed content objects to ``state``,
+           and a nonblank string to ``instructions``.
+
+        :param state: any
+          A nonempty array of typed content objects shared by all questions. Set ``options.version`` to
+          ``"2.0"`` to use this format. Each content object accepts only ``type`` and the content field listed
+          below; other fields are rejected. Text and JSON content plus questions must fit within 32 KiB as
+          compact UTF-8 JSON, excluding image parts.
+
+          | type | Content field | Value | | --- | --- | --- | | ``text`` | ``text`` | A nonblank string. | |
+          ``json`` | ``data`` | A JSON object or array. | | ``image`` | ``image_url`` | An inline base64 PNG
+          or JPEG data URL: ``data:image/png;base64,<base64-encoded image bytes>`` or
+          ``data:image/jpeg;base64,<base64-encoded image bytes>``. HTTP URLs and file paths are not supported.
+          Each image must be at most 4 MiB after base64 decoding, with a resolution up to 1,568 × 1,568
+          pixels (or an equivalent pixel count). A request supports up to five images. Images are only
+          supported in `select regions
+          <https://docs.databricks.com/aws/en/resources/feature-region-support#ai-function-availability>`__. |
+        :param questions: any
+          A JSON object mapping up to 256 question IDs to their definitions. Each ID must be nonblank; its
+          answer is returned with the same ID in ``response.answers``.
+
+          Each definition is an object with the required fields ``type`` and ``instructions``. The
+          ``criteria`` field is optional for the type ``noul`` but is required for the types ``choice`` and
+          ``score``.
+
+          In AI Decide v2, ``instructions`` and each criteria description must be nonblank strings. Each
+          question may contain at most 20,000 characters across its ID, instructions, and criteria.
+
+          The ``type`` can be one of:
+
+          - ``choice``: Selects one option from a defined set. Requires ``criteria`` to be an object mapping 1
+            to 255 nonblank option names to nonblank string descriptions. For example:
+
+          .. code-block:: json
+
+             {
+             "team": {
+             "type": "choice",
+             "instructions": "Which team should handle this ticket?",
+             "criteria": {
+             "billing": "Payments, charges, and refunds",
+             "technical_support": "Product errors and troubleshooting"
+             }
+             }
+             }
+
+          - ``noul``: Estimates the probability that the answer to a true-or-false question is true.
+            ``criteria`` can take the fields ``true`` or ``false``, or both, with nonblank string
+            descriptions. Omit ``criteria`` to use the question alone. For example, both of the following are
+            valid:
+
+          .. code-block:: json
+
+             {
+             "escalate": {
+             "type": "noul",
+             "instructions": "Does this ticket need escalation?",
+             "criteria": {
+             "true": "Suspected fraud or an exception to standard policy",
+             "false": "A routine issue frontline support can resolve"
+             }
+             }
+             }
+
+          or
+
+          .. code-block:: json
+
+             {
+             "escalate": {
+             "type": "noul",
+             "instructions": "Does this ticket need escalation?"
+             }
+             }
+
+          - ``score``: Rates the state on an ordered scale. Requires ``criteria`` to be an array of 2 to 10
+            unique, nonblank string descriptions, ordered from low to high. Array positions define levels
+            starting at 0. For example:
+
+          .. code-block:: json
+
+             {
+             "urgency": {
+             "type": "score",
+             "instructions": "How urgent is this ticket?",
+             "criteria": [
+             "Routine: can wait a few days",
+             "Time-sensitive: needs attention today",
+             "Critical: needs immediate action"
+             ]
+             }
+             }
+        :param options: :class:`AiDecideOptions` (optional)
+          Function options. Omitted fields fall back to their documented defaults.
+
+        :returns: :class:`AiDecideResponse`
+        """
+
+        body = {}
+        if options is not None:
+            body["options"] = options.as_dict()
+        if questions is not None:
+            body["questions"] = questions
+        if state is not None:
+            body["state"] = state
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", "/api/2.0/ai-functions/ai-decide", body=body, headers=headers)
+        return AiDecideResponse.from_dict(res)
+
     def ai_extract(self, content: any, schema: any, *, options: Optional[AiExtractOptions] = None) -> AiExtractResponse:
-        """Extracts structured data from text and documents according to a provided schema. For REST API
-        requests, the default rate limit is 120 requests per minute per workspace. Contact your Databricks
-        account team to request a higher limit.
+        """Extracts structured data from text and documents according to a provided schema. The AI Extract REST
+        API has a default rate limit of 120 requests per minute per workspace. Contact your account team to
+        request a higher limit.
 
         :param content: any
           The text to extract from. It accepts a plain string or the response object of
@@ -679,9 +1202,11 @@ class AiFunctionsAPI:
         :param schema: any
           The extraction schema defining the fields to extract. Either a JSON array of field names, assumed to
           be strings (e.g. ["company", "valuation"]), or a JSON object mapping each field to its
-          type/description/nullability (e.g. {"company": {"type": "string", "description": "the company
-          name"}}). Accepts up to 256 fields, 12 levels of nesting, and 500 enum values. Supported field types
-          are string, integer, number, boolean, and enum.
+          type/description (e.g. {"company": {"type": "string", "description": "the company name"}}). Enum
+          fields list their values in "labels" (e.g. {"currency": {"type": "enum", "labels": ["USD",
+          "EUR"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of
+          nesting, and 500 enum values. Supported field types are string, integer, number, boolean, enum,
+          object (fields in "properties"), and array (element schema in "items").
         :param options: :class:`AiExtractOptions` (optional)
           Function options. Omitted fields fall back to their documented defaults.
 
@@ -710,13 +1235,14 @@ class AiFunctionsAPI:
     def ai_parse_document(
         self, content: str, *, options: Optional[AiParseDocumentOptions] = None
     ) -> AiParseDocumentResponse:
-        """Parse structured content from unstructured documents. For REST API requests, the default rate limit is
-        120 pages per minute per workspace. Contact your Databricks account team to request a higher limit.
+        """Parse structured content from unstructured documents.
 
         :param content: str
-          The document to parse, given as a Unity Catalog volume path to the source file (the REST API accepts
-          only a UC volume path, not inline binary data). Supported formats: PDF, DOCX, DOC, PPTX, PPT, JPG,
-          JPEG, PNG, TIFF. Accepts up to 100 pages and 100 MB per document.
+          The document to parse. The REST API accepts a Unity Catalog volume path to the source file or a
+          base64 data URL containing the file bytes (for example,
+          data:application/pdf;base64,<encoded-file-bytes> or data:image/jpeg;base64,<encoded-file-bytes>).
+          Supported formats: PDF, DOCX, DOC, PPTX, PPT, JPG, JPEG, PNG, TIFF. Accepts up to 100 pages and 100
+          MB per document.
         :param options: :class:`AiParseDocumentOptions` (optional)
           Function options. Omitted fields fall back to their documented defaults.
 
@@ -739,3 +1265,103 @@ class AiFunctionsAPI:
 
         res = self._api.do("POST", "/api/2.0/ai-functions/ai-parse-document", body=body, headers=headers)
         return AiParseDocumentResponse.from_dict(res)
+
+    def cancel_batch(self, name: str) -> CancelBatchResponse:
+        """Starts the asynchronous cancellation of a batch. Requests in progress are stopped, and the results of
+        the requests that finished are kept. Cancellation is best effort, so the batch can still complete.
+
+        :param name: str
+          Unique identifier of the batch. Format: ``batch_<id>``.
+
+        :returns: :class:`CancelBatchResponse`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/ai-functions/batches/{name}/cancel", body=body, headers=headers)
+        return CancelBatchResponse.from_dict(res)
+
+    def create_batch(self, batch: Batch) -> Batch:
+        """Creates a batch that runs an AI function on every request in a JSONL file on a Unity Catalog volume.
+        The batch runs asynchronously. To follow its progress, get the batch.
+
+        :param batch: :class:`Batch`
+          The batch to create.
+
+        :returns: :class:`Batch`
+        """
+
+        body = batch.as_dict()
+        query = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", "/api/2.0/ai-functions/batches", body=body, headers=headers)
+        return Batch.from_dict(res)
+
+    def get_batch(self, name: str) -> Batch:
+        """Gets the latest status and progress of a batch.
+
+        :param name: str
+          Unique identifier of the batch. Format: ``batch_<id>``.
+
+        :returns: :class:`Batch`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/ai-functions/batches/{name}", headers=headers)
+        return Batch.from_dict(res)
+
+    def list_batches(self, *, page_size: Optional[int] = None, page_token: Optional[str] = None) -> Iterator[Batch]:
+        """Lists the batches that the caller created in this workspace.
+
+        :param page_size: int (optional)
+          Maximum number of batches to return in one page.
+        :param page_token: str (optional)
+          A page token from a previous call to list batches. Omit it to get the first page.
+
+        :returns: Iterator over :class:`Batch`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do("GET", "/api/2.0/ai-functions/batches", query=query, headers=headers)
+            if "batches" in json:
+                for v in json["batches"]:
+                    yield Batch.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]

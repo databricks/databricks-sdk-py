@@ -10,6 +10,8 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: Entitlement
 
+   A permission to use part of a Databricks workspace.
+
    .. py:attribute:: ALLOW_CLUSTER_CREATE
       :value: "ALLOW_CLUSTER_CREATE"
 
@@ -27,6 +29,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: WORKSPACE_CONSUME
       :value: "WORKSPACE_CONSUME"
+
+.. autoclass:: ExactMatchRule
+   :members:
+   :undoc-members:
 
 .. autoclass:: ExternalGroup
    :members:
@@ -50,7 +56,7 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: GroupMembershipSource
 
-   The source of the group membership (internal or from identity provider).
+   Where a group membership comes from.
 
    .. py:attribute:: IDENTITY_PROVIDER
       :value: "IDENTITY_PROVIDER"
@@ -58,11 +64,23 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: INTERNAL
       :value: "INTERNAL"
 
+.. autoclass:: IdentityVisibilityFilter
+   :members:
+   :undoc-members:
+
 .. autoclass:: ListDirectGroupMembersResponse
    :members:
    :undoc-members:
 
 .. autoclass:: ListGroupsResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: ListIdentityVisibilityFiltersResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: ListMeTransitiveParentGroupsResponse
    :members:
    :undoc-members:
 
@@ -86,9 +104,21 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: Me
+   :members:
+   :undoc-members:
+
+.. autoclass:: MeTransitiveParentGroup
+   :members:
+   :undoc-members:
+
+.. autoclass:: PrefixMatchRule
+   :members:
+   :undoc-members:
+
 .. py:class:: PrincipalType
 
-   The type of the principal (user/sp/group).
+   The type of a principal.
 
    .. py:attribute:: GROUP
       :value: "GROUP"
@@ -98,6 +128,10 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
    .. py:attribute:: USER
       :value: "USER"
+
+.. autoclass:: RegexMatchRule
+   :members:
+   :undoc-members:
 
 .. autoclass:: ResolveGroupResponse
    :members:
@@ -117,7 +151,7 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: State
 
-   The activity status of a user or service principal in a Databricks account or workspace.
+   Whether a user or service principal is active in an account or workspace.
 
    .. py:attribute:: ACTIVE
       :value: "ACTIVE"
@@ -175,7 +209,7 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 
 .. py:class:: WorkspaceIdentityDetailAssignmentType
 
-   The type of assignment the principal has to the workspace.
+   How a principal has access to a workspace.
 
    .. py:attribute:: DIRECT
       :value: "DIRECT"

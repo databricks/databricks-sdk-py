@@ -1,5 +1,5 @@
-Vector Search
-=============
+AI Search (Vector Search API)
+=============================
 
 These dataclasses are used in the SDK to represent API requests and responses for services in the ``databricks.sdk.service.vectorsearch`` module.
 
@@ -67,6 +67,35 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: EndpointScalingInfoScalingDelayReason
+
+   Reason an in-progress scaling change is delayed.
+
+   .. py:attribute:: CAPACITY_UNAVAILABLE
+      :value: "CAPACITY_UNAVAILABLE"
+
+   .. py:attribute:: SCALE_DOWN_BLOCKED
+      :value: "SCALE_DOWN_BLOCKED"
+
+   .. py:attribute:: TAKING_LONGER_THAN_EXPECTED
+      :value: "TAKING_LONGER_THAN_EXPECTED"
+
+.. py:class:: EndpointScalingInfoScalingPhase
+
+   Phase of an in-progress scaling change.
+
+   .. py:attribute:: ADJUSTING_CAPACITY
+      :value: "ADJUSTING_CAPACITY"
+
+   .. py:attribute:: ESTIMATING
+      :value: "ESTIMATING"
+
+   .. py:attribute:: FINALIZING
+      :value: "FINALIZING"
+
+   .. py:attribute:: INITIALIZING_INDEX
+      :value: "INITIALIZING_INDEX"
+
 .. autoclass:: EndpointStatus
    :members:
    :undoc-members:
@@ -90,6 +119,15 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    .. py:attribute:: RED_STATE
       :value: "RED_STATE"
 
+   .. py:attribute:: STARTING
+      :value: "STARTING"
+
+   .. py:attribute:: STOPPED
+      :value: "STOPPED"
+
+   .. py:attribute:: STOPPING
+      :value: "STOPPING"
+
    .. py:attribute:: YELLOW_STATE
       :value: "YELLOW_STATE"
 
@@ -107,9 +145,62 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: FailedStatus
+   :members:
+   :undoc-members:
+
 .. autoclass:: GetVectorSearchEndpointPermissionLevelsResponse
    :members:
    :undoc-members:
+
+.. py:class:: IndexStatus
+
+   Lifecycle and ingestion state of an index.
+
+   .. py:attribute:: DOWNLOADING
+      :value: "DOWNLOADING"
+
+   .. py:attribute:: OFFLINE
+      :value: "OFFLINE"
+
+   .. py:attribute:: OFFLINE_FAILED
+      :value: "OFFLINE_FAILED"
+
+   .. py:attribute:: ONLINE
+      :value: "ONLINE"
+
+   .. py:attribute:: ONLINE_CONTINUOUS_UPDATE
+      :value: "ONLINE_CONTINUOUS_UPDATE"
+
+   .. py:attribute:: ONLINE_DIRECT_ACCESS
+      :value: "ONLINE_DIRECT_ACCESS"
+
+   .. py:attribute:: ONLINE_NO_PENDING_UPDATE
+      :value: "ONLINE_NO_PENDING_UPDATE"
+
+   .. py:attribute:: ONLINE_PIPELINE_FAILED
+      :value: "ONLINE_PIPELINE_FAILED"
+
+   .. py:attribute:: ONLINE_TRIGGERED_UPDATE
+      :value: "ONLINE_TRIGGERED_UPDATE"
+
+   .. py:attribute:: ONLINE_UPDATING_PIPELINE_RESOURCES
+      :value: "ONLINE_UPDATING_PIPELINE_RESOURCES"
+
+   .. py:attribute:: PROVISIONING
+      :value: "PROVISIONING"
+
+   .. py:attribute:: PROVISIONING_ENDPOINT
+      :value: "PROVISIONING_ENDPOINT"
+
+   .. py:attribute:: PROVISIONING_INDEX
+      :value: "PROVISIONING_INDEX"
+
+   .. py:attribute:: PROVISIONING_INITIAL_SNAPSHOT
+      :value: "PROVISIONING_INITIAL_SNAPSHOT"
+
+   .. py:attribute:: PROVISIONING_PIPELINE_RESOURCES
+      :value: "PROVISIONING_PIPELINE_RESOURCES"
 
 .. py:class:: IndexSubtype
 

@@ -6,6 +6,36 @@
 
     Service for managing bundle deployment metadata.
 
+    .. py:method:: batch_update_operations(parent: str, requests: List[UpdateOperationRequest]) -> BatchUpdateOperationsResponse
+
+        Updates between 1 and 20 operations belonging to the same in-progress version atomically.
+
+        Each request follows the update mask and sequence_id rules of UpdateOperation. Every operation must be
+        distinct and belong to parent. If any update fails, none of the operations or their resources are
+        changed. Updated operations are returned in the same order as the requests. Clients should keep the
+        total serialized request below 1 MiB.
+
+        :param parent: str
+          The parent version. Format: deployments/{deployment_id}/versions/{version_id}
+        :param requests: List[:class:`UpdateOperationRequest`]
+          Provide between 1 and 20 updates. Operations must be distinct and belong to parent. Clients should
+          keep the total serialized request size below 1 MiB.
+
+        :returns: :class:`BatchUpdateOperationsResponse`
+        
+
+    .. py:method:: check_enrollments(features: List[str]) -> CheckEnrollmentsResponse
+
+        Reports which of the requested features the calling workspace is enrolled in. If the call fails or the
+        method is not available, treat the workspace as not enrolled in any feature.
+
+        :param features: List[str]
+          Names of the features to check, for example ``record_history_auto``. Provide at least 1 and at most
+          100 names. Duplicates are ignored.
+
+        :returns: :class:`CheckEnrollmentsResponse`
+        
+
     .. py:method:: complete_version(name: str, completion_reason: VersionComplete [, force: Optional[bool]]) -> Version
 
         Marks a version as complete and releases the deployment lock.
@@ -20,11 +50,9 @@
         :param name: str
           The name of the version to complete. Format: deployments/{deployment_id}/versions/{version_id}
         :param completion_reason: :class:`VersionComplete`
-          The reason for completing the version. Must be a terminal reason: VERSION_COMPLETE_SUCCESS,
-          VERSION_COMPLETE_FAILURE, or VERSION_COMPLETE_FORCE_ABORT.
+          The reason for completing the version. Must be VERSION_COMPLETE_SUCCESS or VERSION_COMPLETE_FAILURE.
         :param force: bool (optional)
-          If true, force-completes the version even if the caller is not the original creator. The
-          completion_reason must be VERSION_COMPLETE_FORCE_ABORT when force is true.
+          If true, force-completes the version even if the caller is not the original creator.
 
         :returns: :class:`Version`
         
@@ -136,7 +164,7 @@
         :returns: :class:`HeartbeatResponse`
         
 
-    .. py:method:: list_deployments( [, page_size: Optional[int], page_token: Optional[str]]) -> Iterator[Deployment]
+    .. py:method:: list_deployments( [, page_size: Optional[int], page_token: Optional[str], show_deleted: Optional[bool]]) -> Iterator[Deployment]
 
         Lists deployments in the workspace.
 
@@ -147,6 +175,10 @@
         :param page_token: str (optional)
           A page token, received from a previous ``ListDeployments`` call. Provide this to retrieve the
           subsequent page.
+        :param show_deleted: bool (optional)
+          Whether to include soft-deleted deployments in the response. Defaults to false. When true, returns
+          both live and soft-deleted deployments visible to the caller, subject to the filter. Soft-deleted
+          deployments have status ``DEPLOYMENT_STATUS_DELETED``.
 
         :returns: Iterator over :class:`Deployment`
         
@@ -213,7 +245,8 @@
           carry the new values. All other fields are ignored.
         :param update_mask: FieldMask
           The fields to update; supported paths are ``display_name``, ``deployment_mode``, ``target_name``,
-          and ``workspace_info``. An empty mask or any other path returns INVALID_PARAMETER_VALUE.
+          ``workspace_info``, and ``sibling_targets``. An empty mask or any other path returns
+          INVALID_PARAMETER_VALUE.
 
         :returns: :class:`Deployment`
         
@@ -228,8 +261,8 @@
         value it last observed, and the server rejects the update with ``ABORTED`` if the operation has been
         modified since. On success the server increments ``sequence_id``; updates to ``state``,
         ``resource_id``, and ``dashboard_metadata`` are mirrored onto the corresponding deployment-level
-        resource. Listing ``state`` in ``update_mask`` with no value clears it, which removes the resource, so
-        a delete that is retried until it succeeds must clear ``state``. The parent version must be in
+        resource. Listing ``state`` in ``update_mask`` with no value clears it, which removes the tracked
+        resource, so a delete or unbind that succeeds must clear ``state``. The parent version must be in
         progress, and after the update is applied a succeeded operation cannot carry an ``error_message``. See
         the ``state`` and ``resource_id`` fields for the rest.
 
@@ -244,6 +277,16 @@
           The set of fields to update. Required; supported paths are ``state``, ``error_message``,
           ``resource_id``, ``status``, and ``dashboard_metadata``. An empty mask or any other path is rejected
           with INVALID_PARAMETER_VALUE.
+
+          The field mask must be a single string, with multiple fields separated by commas (no spaces). The
+          field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
+          ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
+          the entire collection field can be specified. Field names must exactly match the resource field
+          names.
+
+          A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
+          fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
+          API changes in the future.
 
         :returns: :class:`Operation`
         

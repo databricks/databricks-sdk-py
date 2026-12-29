@@ -1,8 +1,8 @@
 
-Vector Search
-=============
+AI Search (Vector Search API)
+=============================
 
-Create and query Vector Search indexes
+Create and query AI Search indexes through the Vector Search API
 
 .. toctree::
    :maxdepth: 1

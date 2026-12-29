@@ -11,7 +11,7 @@
     The API supports `Unity Catalog volumes
     <https://docs.databricks.com/en/connect/unity-catalog/volumes.html>`__, where files and directories to
     operate on are specified using their volume URI path, which follows the format
-    /Volumes/&lt;catalog_name&gt;/&lt;schema_name&gt;/&lt;volume_name&gt;/&lt;path_to_file&gt;.
+    /Volumes/<catalog_name>/<schema_name>/<volume_name>/<path_to_file>.
 
     The Files API has two distinct endpoints, one for working with files (``/fs/files``) and another one for
     working with directories (``/fs/directories``). Both endpoints use the standard HTTP methods GET, HEAD,
@@ -24,7 +24,8 @@
 
         Creates an empty directory. If necessary, also creates any parent directories of the new, empty
         directory (like the shell command ``mkdir -p``). If called on an existing directory, returns a success
-        response; this method is idempotent (it will succeed if the directory already exists).
+        response; this method is idempotent (it will succeed if the directory already exists). If the path
+        itself is an existing file, returns 409 RESOURCE_CONFLICT.
 
         :param directory_path: str
           The absolute path of a directory.
@@ -82,7 +83,8 @@
         :param file_path: str
           The remote path of the file, e.g. /Volumes/path/to/your/file
         :param destination: str
-          The local path where the file will be saved.
+          The local path where the file will be saved. A new file is written next to it and moved into place when the
+          download completes; an existing destination is written in place.
         :param overwrite: bool
           If true, an existing file will be overwritten. When not specified, defaults to True.
         :param use_parallel: bool

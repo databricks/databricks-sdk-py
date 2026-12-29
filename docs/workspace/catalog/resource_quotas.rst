@@ -8,7 +8,7 @@
     can be created. Quotas are expressed in terms of a resource type and a parent (for example, tables per
     metastore or schemas per catalog). The resource quota APIs enable you to monitor your current usage and
     limits. For more information on resource quotas see the `Unity Catalog documentation
-    <https://docs.databricks.com/en/data-governance/unity-catalog/index.html#resource-quotas>`__.
+    <https://docs.databricks.com/aws/en/resources/manage-resource-quotas>`__.
 
     .. py:method:: get_quota(parent_securable_type: str, parent_full_name: str, quota_name: str) -> GetQuotaResponse
 
@@ -17,11 +17,12 @@
         asynchronously. The updated count might not be returned in the first call.
 
         :param parent_securable_type: str
-          Securable type of the quota parent.
+          Securable type of the quota parent, in lowercase, such as schema or metastore.
         :param parent_full_name: str
           Full name of the parent resource. Provide the metastore ID if the parent is a metastore.
         :param quota_name: str
-          Name of the quota. Follows the pattern of the quota type, with "-quota" added as a suffix.
+          Name of the quota: the lowercase securable type followed by "-quota", such as table-quota or
+          schema-quota.
 
         :returns: :class:`GetQuotaResponse`
         
@@ -36,7 +37,8 @@
         which is the only indication that the end of results has been reached.
 
         :param max_results: int (optional)
-          The number of quotas to return.
+          The maximum number of quotas to return in one page. Defaults to 100 when not set, and the server
+          caps the page size at 500.
         :param page_token: str (optional)
           Opaque token for the next page of results.
 

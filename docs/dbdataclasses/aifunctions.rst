@@ -16,6 +16,18 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: AiDecideOptions
+   :members:
+   :undoc-members:
+
+.. autoclass:: AiDecideResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: AiDecideResponseMetadata
+   :members:
+   :undoc-members:
+
 .. autoclass:: AiExtractBbox
    :members:
    :undoc-members:
@@ -53,5 +65,43 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :undoc-members:
 
 .. autoclass:: AiParseDocumentResponseMetadata
+   :members:
+   :undoc-members:
+
+.. autoclass:: Batch
+   :members:
+   :undoc-members:
+
+.. autoclass:: BatchRequestCounts
+   :members:
+   :undoc-members:
+
+.. py:class:: BatchStatus
+
+   The status of a batch.
+
+   .. py:attribute:: CANCELLED
+      :value: "CANCELLED"
+
+   .. py:attribute:: CANCELLING
+      :value: "CANCELLING"
+
+   .. py:attribute:: COMPLETED
+      :value: "COMPLETED"
+
+   .. py:attribute:: FAILED
+      :value: "FAILED"
+
+   .. py:attribute:: IN_PROGRESS
+      :value: "IN_PROGRESS"
+
+   .. py:attribute:: PENDING
+      :value: "PENDING"
+
+.. autoclass:: CancelBatchResponse
+   :members:
+   :undoc-members:
+
+.. autoclass:: ListBatchesResponse
    :members:
    :undoc-members:

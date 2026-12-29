@@ -1,5 +1,716 @@
 # Version changelog
 
+## Release v0.180.0 (2026-12-22)
+
+### API Changes
+* Add `compute_type` and `effective_compute_type` fields for `databricks.sdk.service.apps.App`.
+* Add `detect_data_changes_column` and `incremental_refresh_datetime_column` fields for `databricks.sdk.service.jobs.PowerBiTable`.
+* Add `incremental_refresh_config` field for `databricks.sdk.service.jobs.PowerBiTask`.
+* Add `disable_domain_creation` field for `databricks.sdk.service.settings.RestrictWorkspaceAdminsMessage`.
+* Add `disable_domain_creation` field for `databricks.sdk.service.settingsv2.RestrictWorkspaceAdminsMessage`.
+* [Breaking] Remove `finalizing` enum value for `databricks.sdk.service.aifunctions.BatchStatus`.
+
+## Release v0.179.0 (2026-12-21)
+
+### API Changes
+* Add `databricks.sdk.service.knowledge` package.
+* Add [w.knowledge](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/knowledge/knowledge.html) workspace-level service.
+* Add `target_qps_increase` and `target_qps_recommendation` fields for `databricks.sdk.service.aisearch.EndpointGuidance`.
+* Add `include_warnings` and `include_target_qps_recommendation` fields for `databricks.sdk.service.aisearch.GetEndpointRequest`.
+* Add `scan_integrity_protected`, `scan_suppressed_findings_count` and `scan_vulnerability_db_update_time` fields for `databricks.sdk.service.apps.AppDeployment`.
+* Add `aliases`, `category`, `cvss_score`, `cvss_vector`, `fixed_version`, `installed_version`, `purl` and `suppressed_in_source` fields for `databricks.sdk.service.apps.AppDeploymentScanFinding`.
+* Add `serving_endpoint_ids` field for `databricks.sdk.service.dashboards.GetPublishedDashboardTokenInfoRequest`.
+* Add `effective_event_recovery_queue`, `effective_health_checks`, `event_recovery_queue` and `health_checks` fields for `databricks.sdk.service.lakewatch.Datasource`.
+* Add `managed_client_application` field for `databricks.sdk.service.settings.CustomerFacingIngressNetworkPolicyPublicRequestOrigin`.
+* Add `use_path` enum value for `databricks.sdk.service.catalog.Privilege`.
+* Add `cost_optimized` enum value for `databricks.sdk.service.jobs.PerformanceTarget`.
+* [Breaking] Change `state` field for `databricks.sdk.service.sharing.AssetGlobalDistributionStatus` to type `databricks.sdk.service.sharing.AssetGlobalDistributionStatusState` dataclass.
+* [Breaking] Change `state` field for `databricks.sdk.service.sharing.ProviderShareAssetGlobalDistributionStatus` to type `databricks.sdk.service.sharing.AssetGlobalDistributionStatusState` dataclass.
+* [Breaking] Change `run_as` field for `databricks.sdk.service.zeroops.ZeroOpsAgent` to no longer be required.
+* Change `run_as` field for `databricks.sdk.service.zeroops.ZeroOpsAgent` to no longer be required.
+
+### Bug Fixes
+* Close failed sandbox command handles. `execute_command` and `connect_command` now raise `ValueError` for `stdout=StreamMode.STDOUT` before opening a channel.
+* OAuth M2M and Azure client-secret authentication now pick up a rotated client secret without recreating the client. When the token endpoint rejects the secret with `invalid_client`, the SDK re-reads the secret from the same environment variable or config file profile that supplied it, and retries once if the value changed.
+
+## Release v0.178.0 (2026-12-17)
+
+### API Changes
+* Add `rollback()` method for [w.apps](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/apps/apps.html) workspace-level service.
+* Add `warnings` field for `databricks.sdk.service.aisearch.Endpoint`.
+* Add `source` field for `databricks.sdk.service.bundledeployments.Version`.
+* Add `overrides` field for `databricks.sdk.service.jobs.TriggerConfiguration`.
+* Add `refresh_cutoff_offset` field for `databricks.sdk.service.ml.SawtoothWindow`.
+* Add `cross_workspace_policy` field for `databricks.sdk.service.settings.AccountNetworkPolicy`.
+* [Breaking] Remove `release_notes` and `revision` fields for `databricks.sdk.service.lakewatch.ContentLibraryRule`.
+
+### Bug Fixes
+* Concurrent first calls to a data-plane method, such as `w.serving_endpoints_data_plane.query(...)`, now share one control-plane lookup of the endpoint instead of each sending their own. Failures are not cached: if the lookup fails, the next waiting call looks the endpoint up again. A call that waits more than 5 minutes for a lookup sends its own.
+
+## Release v0.177.0 (2026-12-16)
+
+### New Features and Improvements
+* Run sandbox commands in a pseudo-terminal with `execute_command(..., pty=PtySize(cols, rows))`, and resize them with `CommandProcess.resize()`.
+
+### API Changes
+* Add `databricks.sdk.service.zeroops` package.
+* Add [w.zero_ops](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/zeroops/zero_ops.html) workspace-level service.
+* Add `metrics_endpoint()` method for [w.ai_search](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/aisearch/ai_search.html) workspace-level service.
+* Add `refresh_asset_replication_config()` method for [a.disaster_recovery](https://databricks-sdk-py.readthedocs.io/en/latest/account/disasterrecovery/disaster_recovery.html) account-level service.
+* Add `get_content_library_rule()` and `list_content_library_rules()` methods for [w.lakewatch](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/lakewatch/lakewatch.html) workspace-level service.
+* Add `list_provider_share_asset_global_distribution_statuses()` method for [w.providers](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/sharing/providers.html) workspace-level service.
+* Add `list_asset_global_distribution_statuses()`, `list_share_global_distribution_regions()` and `refresh_global_distribution()` methods for [w.shares](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/sharing/shares.html) workspace-level service.
+* Add `guidance` field for `databricks.sdk.service.aisearch.Endpoint`.
+* Add `clean_room_secure_connect_enablement` and `delta_sharing_secure_connect_enablement` fields for `databricks.sdk.service.catalog.GetMetastoreSummaryResponse`.
+* Add `clean_room_secure_connect_enablement` and `delta_sharing_secure_connect_enablement` fields for `databricks.sdk.service.catalog.MetastoreInfo`.
+* Add `clean_room_secure_connect_enablement` and `delta_sharing_secure_connect_enablement` fields for `databricks.sdk.service.catalog.UpdateAccountsMetastore`.
+* Add `clean_room_secure_connect_enablement` and `delta_sharing_secure_connect_enablement` fields for `databricks.sdk.service.catalog.UpdateMetastore`.
+* Add `attachment`, `custom_subject` and `filters` fields for `databricks.sdk.service.dashboards.Schedule`.
+* Add `max_rows_per_second` field for `databricks.sdk.service.ml.StreamingMode`.
+* Add `repair_requests` field for `databricks.sdk.service.pipelines.StartUpdate`.
+* Add `identity` field for `databricks.sdk.service.sandbox.SandboxSpec`.
+* Add `allowed_acceptance_types`, `allowed_data_recipient_global_metastore_ids`, `email` and `secure_connect_enablement` fields for `databricks.sdk.service.sharing.CreateRecipient`.
+* Add `parent_recipient_name` field for `databricks.sdk.service.sharing.ListRecipientsRequest`.
+* Add `effective_secure_connect_enablement` field for `databricks.sdk.service.sharing.ProviderInfo`.
+* Add `allowed_acceptance_types`, `allowed_data_recipient_global_metastore_ids`, `email` and `secure_connect_enablement` fields for `databricks.sdk.service.sharing.RecipientInfo`.
+* Add `secure_connect_enablement` field for `databricks.sdk.service.sharing.UpdateRecipient`.
+* Add `email` enum value for `databricks.sdk.service.sharing.AuthenticationType`.
+* [Breaking] Remove `internet_access` field for `databricks.sdk.service.sandbox.NetworkSpec`.
+
+## Release v0.176.0 (2026-12-14)
+
+### API Changes
+* Add `get_me_proxy()`, `get_me_transitive_parent_group_proxy()` and `list_me_transitive_parent_groups_proxy()` methods for [w.workspace_iam_v2](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/iamv2/workspace_iam_v2.html) workspace-level service.
+* Add `list_graph_elements()` method for [w.pipelines](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/pipelines/pipelines.html) workspace-level service.
+* Add `update_synced_table()` method for [w.postgres](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/postgres/postgres.html) workspace-level service.
+* Add `cribl` field for `databricks.sdk.service.lakewatch.Envelope`.
+* Add `ingest_historical_data` field for `databricks.sdk.service.lakewatch.UnityCatalogConnection`.
+* Add `adobe_analytics_options` field for `databricks.sdk.service.pipelines.ConnectorOptions`.
+* Add `adobe_analytics` enum value for `databricks.sdk.service.pipelines.IngestionSourceType`.
+* Change `job_id` field for `databricks.sdk.service.jobs.JobCompletionTriggerConfigurationMonitoredJob` to no longer be required.
+* [Breaking] Change `job_id` field for `databricks.sdk.service.jobs.JobCompletionTriggerConfigurationMonitoredJob` to no longer be required.
+* [Breaking] Change `path` field for `databricks.sdk.service.lakewatch.JsonArrayEnvelope` to no longer be required.
+* Change `path` field for `databricks.sdk.service.lakewatch.JsonArrayEnvelope` to no longer be required.
+* [Breaking] Remove `slack` field for `databricks.sdk.service.lakewatch.ExportConfig`.
+
+### Bug Fixes
+* Retry the data-plane token exchange when the token endpoint answers 429 or 503, or the connection fails or times out. The SDK makes at most 3 attempts within about 30 seconds. Before a retry it waits a random time of up to 1 second for the first retry, and up to 2 seconds for the second. When the answer has a `Retry-After` header, given in seconds or as an HTTP date, the SDK waits at least that long. A `Retry-After` of 0, a date in the past, or a value that cannot be parsed does not change the wait. If the wait would not fit in the 30 seconds, the SDK gives up at once. Retries reuse the control-plane token of the first attempt, so a retry does not wait for a control-plane token refresh. If that token comes within 40 seconds of its expiry while the SDK waits to retry, the SDK gives up. A 429 or 503 answer is retried even when it has no `Content-Type` header or its JSON error body cannot be parsed. When the SDK gives up on such an answer, it now raises a `ValueError` whose message is the raw error body, instead of a `KeyError`, `JSONDecodeError` or `AttributeError`.
+* Each data-plane token exchange request times out when what remains of the 30 seconds is used up, after at least 1 second. `Config.http_timeout_seconds` does not change this timeout, because other token requests never time out sooner than 60 seconds, which is longer than the 30 seconds.
+* If the SDK gives up after a 429 or 503 answer, or after a connection failure or timeout, later requests that need the same data-plane token fail immediately instead of each retrying in turn. This lasts for the `Retry-After` time of the last failure, at most 30 seconds. When the last failure has no `Retry-After`, or one of 0 or a past date, it lasts as long as the longest wait of the retry the SDK did not make: 4 seconds after the third attempt, or 1 or 2 seconds when the SDK skips the first or second retry. If the SDK gives up after it has already waited, later requests make a new attempt. While a current data-plane token is still in use, the fail-fast ends no later than 40 seconds before that token expires, so the refresh that replaces that token makes a new attempt. Other failures, such as a 400 answer or a TLS error, are not retried and do not make later requests fail immediately.
+
+## Release v0.175.0 (2026-12-10)
+
+### API Changes
+* Add `databricks.sdk.service.workspacefilesv2` package.
+* Add [w.workspace_files_v2](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/workspacefilesv2/workspace_files_v2.html) workspace-level service.
+* Add `file_arrival` field for `databricks.sdk.service.lakewatch.Schedule`.
+* Add `effective_step_duration`, `step_duration` and `step_policy` fields for `databricks.sdk.service.ml.SawtoothWindow`.
+
+### Bug Fixes
+* Fix WorkspaceClient.files.download, download_to, and uploads of large files failing on a SPOG hostname.
+
+## Release v0.174.0 (2026-12-09)
+
+### API Changes
+* Add `client_secret_expire_time` and `principal_id` fields for `databricks.sdk.service.oauth2.CreateCustomAppIntegrationOutput`.
+* Add `principal_id` field for `databricks.sdk.service.oauth2.GetCustomAppIntegrationOutput`.
+* Add `can_edit` enum value for `databricks.sdk.service.jobs.JobPermissionLevel`.
+* Add `can_edit` enum value for `databricks.sdk.service.pipelines.PipelinePermissionLevel`.
+* [Breaking] Remove `step` field for `databricks.sdk.service.ml.SawtoothWindow`.
+
+### Bug Fixes
+* Reject values with a trailing newline in `useragent.with_product()`, `useragent.with_extra()`, `SemVer.parse()`, and error `retry_delay` durations, which were previously accepted.
+
+## Release v0.173.0 (2026-12-07)
+
+### New Features and Improvements
+* Add the TLS library and version loaded by Python's `ssl` module to the User-Agent header, for example `openssl/3.0.13`.
+
+### API Changes
+* Add `get_me()`, `get_me_transitive_parent_group()` and `list_me_transitive_parent_groups()` methods for [a.account_iam_v2](https://databricks-sdk-py.readthedocs.io/en/latest/account/iamv2/account_iam_v2.html) account-level service.
+* Add `cancel_issue_detection_run()`, `delete_issue()`, `detect_issues()` and `get_issue_detection_run()` methods for [w.experiments](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/ml/experiments.html) workspace-level service.
+* Add `secret_storage` field for `databricks.sdk.service.catalog.CreateSchema`.
+* Add `service` field for `databricks.sdk.service.catalog.PolicyInfo`.
+* Add `secret_storage` field for `databricks.sdk.service.catalog.SchemaInfo`.
+* Add `secret_storage` field for `databricks.sdk.service.catalog.UpdateSchema`.
+* Add `skill_selection` field for `databricks.sdk.service.geniemigrate.ConvertProjectFilesRequest`.
+* Add `applied_skills` field for `databricks.sdk.service.geniemigrate.ProjectFile`.
+* Add `accelerator_pool_id` field for `databricks.sdk.service.jobs.ComputeSpec`.
+* Add `file` field for `databricks.sdk.service.jobs.SqlConditionConfiguration`.
+* Add `date_partition` field for `databricks.sdk.service.ml.DeltaTableSource`.
+* Add `date_partition` field for `databricks.sdk.service.ml.IcebergTableSource`.
+* Add `on_duration_warning` field for `databricks.sdk.service.ml.MaterializationNotifications`.
+* Add `serving_optimizations` field for `databricks.sdk.service.ml.OnlineStoreConfig`.
+* Add `step` field for `databricks.sdk.service.ml.SawtoothWindow`.
+* Add `date_partition` field for `databricks.sdk.service.ml.SdpSource`.
+* Add `date_partition` field for `databricks.sdk.service.ml.StreamSource`.
+* Add `materialization_time` field for `databricks.sdk.service.ml.TriggerMaterializationSetRequest`.
+* Add `max_replicas` and `min_replicas` fields for `databricks.sdk.service.serving.ServedEntityInput`.
+* Add `max_replicas` and `min_replicas` fields for `databricks.sdk.service.serving.ServedEntityOutput`.
+* Add `event_bridge` field for `databricks.sdk.service.settings.Config`.
+* Add `disable_autoscoping` field for `databricks.sdk.service.settings.CreateOboTokenRequest`.
+* Add `disable_autoscoping` field for `databricks.sdk.service.settings.CreateTokenRequest`.
+* Add `disable_autoscoping` and `effective_scopes` fields for `databricks.sdk.service.settings.PublicTokenInfo`.
+* Add `disable_autoscoping` and `effective_scopes` fields for `databricks.sdk.service.settings.TokenInfo`.
+* Add `disable_autoscoping` field for `databricks.sdk.service.settings.UpdateTokenManagementRequest`.
+* Add `disable_autoscoping` field for `databricks.sdk.service.settings.UpdateTokenRequest`.
+* Add `dbt_platform` enum value for `databricks.sdk.service.catalog.ConnectionType`.
+* Add `policy_type_service` enum value for `databricks.sdk.service.catalog.PolicyType`.
+* Add `gpu_1x_rtx6000` enum value for `databricks.sdk.service.jobs.ComputeSpecAcceleratorType`.
+* Add `outlook` enum value for `databricks.sdk.service.pipelines.IngestionSourceType`.
+* Add `event_bridge` enum value for `databricks.sdk.service.settings.DestinationType`.
+* [Breaking] Change `source_dialect` field for `databricks.sdk.service.geniemigrate.ProjectConfig` to be required.
+* Change `source_dialect` field for `databricks.sdk.service.geniemigrate.ProjectConfig` to be required.
+* [Breaking] Remove `sharing_policy` field for `databricks.sdk.service.apps.Space`.
+* [Breaking] Remove `skill_paths` field for `databricks.sdk.service.geniemigrate.ConvertProjectFilesRequest`.
+* [Breaking] Remove `can_build` enum value for `databricks.sdk.service.apps.AppPermissionLevel`.
+* [Breaking] Remove `can_build` enum value for `databricks.sdk.service.iam.PermissionLevel`.
+
+### Bug Fixes
+* OAuth token requests now time out instead of waiting indefinitely. The access token requests of the `oauth-m2m`, `runtime-oauth`, `azure-client-secret`, `env-oidc`, `file-oidc`, `github-oidc`, `azure-devops-oidc` and `github-oidc-azure` authentication types, and of `ApiClient.get_oauth_token`, use `Config.http_timeout_seconds`, but never less than 60 seconds. Without `http_timeout_seconds`, they use 60 seconds. The token requests of the `external-browser` flow, and token requests that set no timeout, such as the data-plane token exchange, use 60 seconds. A caller that waits for one of these requests gets `requests.Timeout` when it times out. While the client is built, a timeout of the `external-browser` login, or of the `azure-client-secret` token request made while finding the workspace URL from `azure_workspace_resource_id`, raises `ValueError` instead. If refreshing a cached `external-browser` session times out while the client is built, the SDK raises this `ValueError` and does not start a new browser login, which could sign in as a different user. Inside an API call, the API request has not been sent yet, so the SDK retries the call for every HTTP method, including `POST`, and the call can raise `TimeoutError` once `Config.retry_timeout_seconds` has passed.
+* A retried API call now rewinds the streams it uploads in `files` before each attempt, as it already did for `data`. Before, the retry uploaded the rest of the stream, which is empty once the first attempt has read it. A stream in `data` or `files` can be rewound when its `seek` and `tell` methods work and its `seekable` method, if it has one, returns true, even if it is not an `io.IOBase`. A call that uploads a stream in `data` or `files` that cannot be rewound is not retried after any error, including a 429 or 503 response, a connection error and a token request timeout. Before, the SDK could retry a call with such a stream in `files`, and the retry uploaded an empty file.
+* Requests for the GitHub Actions and Azure DevOps OIDC ID tokens now time out after 60 seconds. If one of these requests times out while the SDK selects the authentication method, building the client raises `ValueError` with the timeout. The SDK does not try the next method, because it could authenticate as a different identity. This holds for `github-oidc`, `github-oidc-azure` and `azure-devops-oidc`, whether `auth_type` names the method or not. After `github-oidc` or `azure-devops-oidc` is selected, it requests a new ID token each time it builds the headers of a request. A timeout of that request raises `requests.Timeout`, and inside an API call the SDK retries the call as for other token requests.
+* Fix `WorkspaceClient.files.download` and `WorkspaceClient.files.download_to` decompressing files stored with a `Content-Encoding` such as `gzip`. They now return the stored bytes. Before, such downloads over presigned URLs or Files API 3.0 failed with "The download went past byte N" or `ContentDecodingError`, or returned the decompressed contents without an error.
+* Fix Files API downloads of files served as `application/json` failing or returning an empty stream when SDK debug logging is enabled.
+
+## Release v0.172.0 (2026-12-02)
+
+### New Features and Improvements
+* Read the workspace ID from `?w=` or `?o=` in the host URL, and keep only the scheme and the host in `Config.host`. The path, the query and the fragment are removed. Before, requests were sent to a wrong URL. The URL is the last fallback: arguments, environment variables, the config file and host metadata take precedence.
+* `WorkspaceClient.get_workspace_id()` no longer raises `ValueError` when `Config.workspace_id` is not numeric (for example, from `?w=`). It asks the server for the numeric workspace ID and caches it on the client.
+* The `:443` port is now removed only from `https://` hosts, and IPv6 hosts and hosts with user info keep a valid URL when it is removed.
+
+### API Changes
+* Add `batch_update_operations()` and `check_enrollments()` methods for [w.bundle_deployments](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/bundledeployments/bundle_deployments.html) workspace-level service.
+* Add `sharing_policy` and `space_type` fields for `databricks.sdk.service.apps.Space`.
+* Add `disabled` field for `databricks.sdk.service.catalog.InferenceTableConfig`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.FirstDistinctFunction`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.FirstFunction`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.FirstNFunction`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.LastDistinctFunction`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.LastFunction`.
+* Add `ignore_nulls` field for `databricks.sdk.service.ml.LastNFunction`.
+* Add `cpu` and `memory_mib` fields for `databricks.sdk.service.sandbox.ComputeSpec`.
+* Add `storage` field for `databricks.sdk.service.sandbox.SandboxSpec`.
+* Add `asana` and `service_now` fields for `databricks.sdk.service.settings.Config`.
+* Add `effective_repo_allowlist_permission` and `repo_allowlist_permission` fields for `databricks.sdk.service.settingsv2.Setting`.
+* Add `can_build` enum value for `databricks.sdk.service.apps.AppPermissionLevel`.
+* Add `can_build` enum value for `databricks.sdk.service.iam.PermissionLevel`.
+* Add `asana` and `service_now` enum values for `databricks.sdk.service.settings.DestinationType`.
+* [Breaking] Remove `final_attempt_only` field for `databricks.sdk.service.ml.MaterializationFailureNotification`.
+* [Breaking] Remove `destination_kind_designer_file` enum value for `databricks.sdk.service.geniemigrate.DestinationKind`.
+* [Breaking] Remove `source_dialect_informatica`, `source_dialect_ssis` and `source_dialect_alteryx` enum values for `databricks.sdk.service.geniemigrate.SourceDialect`.
+* [Breaking] Remove `target_framework_spark_declarative_pipelines` and `target_framework_designer` enum values for `databricks.sdk.service.geniemigrate.TargetFramework`.
+
+## Release v0.171.0 (2026-11-25)
+
+### API Changes
+* Add `databricks.sdk.service.geniemigrate` package.
+* Add [w.genie_migrate](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/geniemigrate/genie_migrate.html) workspace-level service.
+* Add `resources` field for `databricks.sdk.service.genieagents.GenieAgentDefinition`.
+* Add `text_instruction` field for `databricks.sdk.service.genieagents.GenieAgentInstructions`.
+* Add `asset_type_metric_view` and `asset_type_agent_skill` enum values for `databricks.sdk.service.marketplace.AssetType`.
+* [Breaking] Remove `data_sources` field for `databricks.sdk.service.genieagents.GenieAgentDefinition`.
+* [Breaking] Remove `sql_functions` and `text_instructions` fields for `databricks.sdk.service.genieagents.GenieAgentInstructions`.
+* [Breaking] Remove `notifications` field for `databricks.sdk.service.ml.MaterializationSet`.
+
+## Release v0.170.0 (2026-11-23)
+
+### API Changes
+* Add `create_compute_policy()`, `delete_compute_policy()`, `get_compute_policy()` and `update_compute_policy()` methods for [w.serverless_compute_service](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/compute/serverless_compute_service.html) workspace-level service.
+* Add `rescan_catalog()` method for [w.data_classification](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/dataclassification/data_classification.html) workspace-level service.
+* Add `url_configuration` field for `databricks.sdk.service.catalog.AccessRequestDestinations`.
+* Add `streaming` field for `databricks.sdk.service.lakewatch.Rule`.
+* Add `lookup` and `secondary_keys` fields for `databricks.sdk.service.ml.Function`.
+* Add `compute_policy_id` field for `databricks.sdk.service.postgres.ProjectStatus`.
+* Add `network` field for `databricks.sdk.service.sandbox.SandboxSpec`.
+* Add `finalizing` enum value for `databricks.sdk.service.aisearch.EndpointScalingInfoPhase`.
+* Add `google_ads` enum value for `databricks.sdk.service.catalog.ConnectionType`.
+* Add `preemptable` enum value for `databricks.sdk.service.jobs.AiRuntimeTaskPriorityClass`.
+* Add `finalizing` enum value for `databricks.sdk.service.vectorsearch.EndpointScalingInfoScalingPhase`.
+* Change `schedule` field for `databricks.sdk.service.lakewatch.Rule` to no longer be required.
+* [Breaking] Change `schedule` field for `databricks.sdk.service.lakewatch.Rule` to no longer be required.
+
+## Release v0.169.0 (2026-11-19)
+
+### API Changes
+* Add `delete_software_artifact()` and `delete_software_artifact_version()` methods for [w.software_artifacts](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/softwareartifacts/software_artifacts.html) workspace-level service.
+* Add `high` enum value for `databricks.sdk.service.jobs.AiRuntimeTaskPriorityClass`.
+* [Breaking] Remove `best_effort` enum value for `databricks.sdk.service.jobs.AiRuntimeTaskPriorityClass`.
+
+## Release v0.168.0 (2026-11-18)
+
+### API Changes
+* Add `create_parser()`, `create_parser_version()`, `delete_parser()`, `delete_parser_version()`, `get_builtin_parser()`, `get_builtin_parser_version()`, `get_parser()`, `get_parser_version()`, `list_builtin_parser_versions()`, `list_builtin_parsers()`, `list_parser_versions()` and `list_parsers()` methods for [w.lakewatch](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/lakewatch/lakewatch.html) workspace-level service.
+* Add `detailed_state` field for `databricks.sdk.service.aisearch.IndexStatus`.
+* Add `operations` field for `databricks.sdk.service.ml.MaterializedFeature`.
+* Add `skill_max_results` field for `databricks.sdk.service.sharing.ListProviderShareAssetsRequest`.
+* Add `skills` field for `databricks.sdk.service.sharing.ListProviderShareAssetsResponse`.
+* Add `detailed_state` and `failed_status` fields for `databricks.sdk.service.vectorsearch.VectorIndexStatus`.
+* Add `google_ads` enum value for `databricks.sdk.service.pipelines.IngestionSourceType`.
+* Add `skill` enum value for `databricks.sdk.service.sharing.SharedDataObjectDataObjectType`.
+* Change `sql_query_id` field for `databricks.sdk.service.jobs.SqlConditionConfiguration` to no longer be required.
+* [Breaking] Change `sql_query_id` field for `databricks.sdk.service.jobs.SqlConditionConfiguration` to no longer be required.
+* [Breaking] Remove `migration_type_online` enum value for `databricks.sdk.service.postgres.MigrationType`.
+
+## Release v0.167.0 (2026-11-16)
+
+### New Features and Improvements
+* Add `http_adapter` configuration for custom HTTP transports, including mutual TLS, on API requests and the initial request to the host's `/.well-known/databricks-config` endpoint to discover settings.
+
+### API Changes
+* Add `databricks.sdk.service.statementexecutionv2` package.
+* Add [w.statement_execution_v2](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/statementexecutionv2/statement_execution_v2.html) workspace-level service.
+* Add `get_app_deployment_scan_finding()`, `list_app_deployment_scan_findings()` and `update_app_deployment_scan_finding()` methods for [w.apps](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/apps/apps.html) workspace-level service.
+* Add `scan_omitted_count_is_lower_bound`, `scan_omitted_findings_count` and `scan_status` fields for `databricks.sdk.service.apps.AppDeployment`.
+* Add `image_uri` field for `databricks.sdk.service.compute.Environment`.
+* Add `iceberg_table_source` field for `databricks.sdk.service.ml.DataSource`.
+* Add `testing` field for `databricks.sdk.service.pipelines.ClonePipelineRequest`.
+* Add `testing` field for `databricks.sdk.service.pipelines.CreatePipeline`.
+* Add `testing` field for `databricks.sdk.service.pipelines.EditPipeline`.
+* Add `testing` field for `databricks.sdk.service.pipelines.PipelineSpec`.
+* Add `test_only` and `test_options` fields for `databricks.sdk.service.pipelines.StartUpdate`.
+* Add `test_only` field for `databricks.sdk.service.pipelines.UpdateInfo`.
+* Add `overwrite` field for `databricks.sdk.service.sandbox.UploadFileRequest`.
+* Add `day` enum value for `databricks.sdk.service.billing.AlertConfigurationTimePeriod`.
+
+## Release v0.166.0 (2026-11-12)
+
+### API Changes
+* Add [w.assume_group](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/iam/assume_group.html) workspace-level service.
+* Add `effective_resources` field for `databricks.sdk.service.apps.App`.
+* Change `output_ref` field for `databricks.sdk.service.aifunctions.Batch` to be required.
+* [Breaking] Change `output_ref` field for `databricks.sdk.service.aifunctions.Batch` to be required.
+* [Breaking] Remove `continuous` field for `databricks.sdk.service.lakewatch.RuleSchedule`.
+* [Breaking] Remove `expired` enum value for `databricks.sdk.service.aifunctions.BatchStatus`.
+
+### Bug Fixes
+* `WorkspaceClient.files` now sends the SDK User-Agent on Files API requests made outside the API client: endpoint discovery, multipart complete and abort, and Files API 3.0 data transfers.
+
+## Release v0.165.0 (2026-11-11)
+
+### API Changes
+* Add `pt_term` field for `databricks.sdk.service.serving.PtServedModel`.
+* [Breaking] Remove `custom_content_pack_path` and `custom_presets_path` fields for `databricks.sdk.service.lakewatch.CommonConfig`.
+
+## Release v0.164.0 (2026-11-10)
+
+### API Changes
+* Add `output_type_text` field for `databricks.sdk.service.ml.Feature`.
+* Add `service_principal` field for `databricks.sdk.service.postgres.CdfConfig`.
+* Add `group_name` field for `databricks.sdk.service.postgres.GenerateDatabaseCredentialRequest`.
+* [Breaking] Change `notebook_content` field for `databricks.sdk.service.cleanrooms.CleanRoomAssetNotebook` to no longer be required.
+* Change `notebook_content` field for `databricks.sdk.service.cleanrooms.CleanRoomAssetNotebook` to no longer be required.
+
+## Release v0.163.0 (2026-11-09)
+
+### New Features and Improvements
+* `experimental_files_ext_enable_endpoints_api` is now enabled by default: `WorkspaceClient.files` follows the transfer endpoints the workspace lists, and keeps the built-in order when the workspace has no usable answer. To always use the built-in order, set `config.experimental_files_ext_enable_endpoints_api = False` on the `Config` before creating the `WorkspaceClient`; it can't be passed to the `Config` constructor.
+
+### API Changes
+* Add `databricks.sdk.service.softwareartifacts` package.
+* Add [w.serverless_compute_service](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/compute/serverless_compute_service.html) workspace-level service.
+* Add [w.software_artifacts](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/softwareartifacts/software_artifacts.html) workspace-level service.
+* Add `trigger_materialization_set()` method for [w.feature_engineering](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/ml/feature_engineering.html) workspace-level service.
+* Add `acknowledge_assessment_warnings()`, `assess_migration()`, `create_migration()`, `delete_migration()`, `get_assessment()`, `get_migration()`, `list_assessments()`, `list_migrations()`, `start_migration()`, `undelete_migration()` and `update_migration()` methods for [w.postgres](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/postgres/postgres.html) workspace-level service.
+* Add `delayed_reason`, `estimated_completion_time`, `index_initialization_percentage`, `phase` and `target_qps_change_allowed_after_time` fields for `databricks.sdk.service.aisearch.EndpointScalingInfo`.
+* Add `delta_table` field for `databricks.sdk.service.jobs.ResolvedValuesAiFunctionTaskResolvedValues`.
+* Add `paused` field for `databricks.sdk.service.ml.CronSchedule`.
+* Add `external_trigger` field for `databricks.sdk.service.ml.MaterializedFeature`.
+* Add `paused` field for `databricks.sdk.service.ml.TableTrigger`.
+* Add `effective_workspace_dashboard_theme` and `workspace_dashboard_theme` fields for `databricks.sdk.service.settingsv2.Setting`.
+* Add `delayed_reason`, `estimated_completion_timestamp`, `index_initialization_percentage`, `phase` and `target_qps_change_allowed_after_timestamp` fields for `databricks.sdk.service.vectorsearch.EndpointScalingInfo`.
+* [Breaking] Change `warehouse_id` field for `databricks.sdk.service.lakewatch.Datasource` to no longer be required.
+* Change `warehouse_id` field for `databricks.sdk.service.lakewatch.Datasource` to no longer be required.
+
+### Bug Fixes
+* `POST` requests are no longer retried after a read timeout, because the server may have already executed them. Other methods and connect timeouts keep retrying.
+
+## Release v0.162.0 (2026-11-05)
+
+### API Changes
+* Add `undrop_metastore_by_id()` method for [w.metastores](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/catalog/metastores.html) workspace-level service.
+
+## Release v0.161.0 (2026-11-04)
+
+### New Features and Improvements
+* `WorkspaceClient.files` uploads and downloads move to the next transfer endpoint whenever an attempt fails before any data was committed: presigned URLs, then the Files API on the workspace. Once data was committed, the transfer stays on its endpoint and raises. Before commit, a failure is retried only on the last endpoint.
+* With the experimental `experimental_files_ext_enable_endpoints_api` config option, `WorkspaceClient.files` follows the transfer endpoints the workspace lists (`GET /api/2.0/fs/endpoints`), including the storage proxy and Files API 3.0 endpoints.
+* `experimental_files_ext_enable_storage_proxy` is deprecated and has no effect: the storage proxy is used when the workspace lists it, with `experimental_files_ext_enable_endpoints_api`.
+* `WorkspaceClient.files.download_to` writes a new file through a temp file next to it, so a failed download leaves no partial file. An existing destination (a file, a symlink, a pipe or a device) is written in place as before, and a parallel download to anything other than a regular file is sequential.
+
+### API Changes
+* Add `databricks.sdk.service.lakewatch` package.
+* Add [w.lakewatch](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/lakewatch/lakewatch.html) workspace-level service.
+* Add `cancel_batch()`, `create_batch()`, `get_batch()` and `list_batches()` methods for [w.ai_functions](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/aifunctions/ai_functions.html) workspace-level service.
+* Add `create_feature_spec()`, `delete_feature_spec()` and `get_feature_spec()` methods for [w.feature_engineering](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/ml/feature_engineering.html) workspace-level service.
+* [Breaking] Remove `critical` enum value for `databricks.sdk.service.jobs.AiRuntimeTaskPriorityClass`.
+
+## Release v0.160.0 (2026-11-03)
+
+### API Changes
+* Add `view_name` field for `databricks.sdk.service.ml.IngestionDestination`.
+* Add `notifications` field for `databricks.sdk.service.ml.MaterializationSet`.
+
+## Release v0.159.0 (2026-11-02)
+
+### API Changes
+* Add `databricks.sdk.service.computemigrations` and `databricks.sdk.service.genieagents` packages.
+* Add [w.compute_migrations](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/computemigrations/compute_migrations.html) workspace-level service.
+* Add [w.genie_agents](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/genieagents/genie_agents.html) workspace-level service.
+* Add `download_file()` and `upload_file()` methods for [w.sandbox](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/sandbox/sandbox.html) workspace-level service.
+* Add `update_network_connectivity_config()` method for [a.network_connectivity](https://databricks-sdk-py.readthedocs.io/en/latest/account/settings/network_connectivity.html) account-level service.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.CreateDirectGroupMemberProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.CreateDirectGroupMemberRequest`.
+* Add `parent` field for `databricks.sdk.service.iamv2.CreateGroupProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.CreateGroupRequest`.
+* Add `parent` field for `databricks.sdk.service.iamv2.CreateServicePrincipalProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.CreateServicePrincipalRequest`.
+* Add `parent` field for `databricks.sdk.service.iamv2.CreateUserProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.CreateUserRequest`.
+* Add `parent` field for `databricks.sdk.service.iamv2.CreateWorkspaceAssignmentProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.CreateWorkspaceAssignmentRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.DeleteDirectGroupMemberProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.DeleteDirectGroupMemberRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.DeleteGroupProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.DeleteGroupRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.DeleteServicePrincipalProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.DeleteServicePrincipalRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.DeleteUserProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.DeleteUserRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.DeleteWorkspaceAssignmentProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.DeleteWorkspaceAssignmentRequest`.
+* Add `name` and `parent` fields for `databricks.sdk.service.iamv2.DirectGroupMember`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetDirectGroupMemberProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetDirectGroupMemberRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetGroupProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetGroupRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetServicePrincipalProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetServicePrincipalRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetUserProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetUserRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetWorkspaceAccessDetailLocalRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetWorkspaceAccessDetailRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetWorkspaceAssignmentProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetWorkspaceAssignmentRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.GetWorkspaceIdentityDetailRequest`.
+* Add `name` and `parent` fields for `databricks.sdk.service.iamv2.Group`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.ListDirectGroupMembersProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.ListDirectGroupMembersRequest`.
+* Add `parent` field for `databricks.sdk.service.iamv2.ListGroupsProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.ListGroupsRequest`.
+* Add `parent` field for `databricks.sdk.service.iamv2.ListServicePrincipalsProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.ListServicePrincipalsRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.ListTransitiveParentGroupsProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.ListTransitiveParentGroupsRequest`.
+* Add `parent` field for `databricks.sdk.service.iamv2.ListUsersProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.ListUsersRequest`.
+* Add `parent` field for `databricks.sdk.service.iamv2.ListWorkspaceAssignmentsProxyRequest`.
+* [Breaking] Add `parent` field for `databricks.sdk.service.iamv2.ListWorkspaceAssignmentsRequest`.
+* Add `name` and `parent` fields for `databricks.sdk.service.iamv2.ServicePrincipal`.
+* Add `name` field for `databricks.sdk.service.iamv2.TransitiveParentGroup`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.UpdateGroupProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.UpdateGroupRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.UpdateServicePrincipalProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.UpdateServicePrincipalRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.UpdateUserProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.UpdateUserRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.UpdateWorkspaceAssignmentProxyRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.UpdateWorkspaceAssignmentRequest`.
+* [Breaking] Add `name` field for `databricks.sdk.service.iamv2.UpdateWorkspaceIdentityDetailRequest`.
+* Add `name` and `parent` fields for `databricks.sdk.service.iamv2.User`.
+* Add `name` field for `databricks.sdk.service.iamv2.WorkspaceAccessDetail`.
+* Add `name` and `parent` fields for `databricks.sdk.service.iamv2.WorkspaceAssignment`.
+* Add `name` field for `databricks.sdk.service.iamv2.WorkspaceIdentityDetail`.
+* Add `serverless_compute` field for `databricks.sdk.service.jobs.JobCluster`.
+* Add `job_completion` field for `databricks.sdk.service.jobs.PerTriggerState`.
+* Add `ai_function_task` field for `databricks.sdk.service.jobs.ResolvedValues`.
+* Add `ai_function_task_output` field for `databricks.sdk.service.jobs.RunOutput`.
+* Add `ai_function_task` field for `databricks.sdk.service.jobs.RunTask`.
+* Add `ai_function_task` field for `databricks.sdk.service.jobs.SubmitTask`.
+* Add `ai_function_task` field for `databricks.sdk.service.jobs.Task`.
+* Add `job_completion` field for `databricks.sdk.service.jobs.TriggerConfiguration`.
+* Add `job_completion` field for `databricks.sdk.service.jobs.TriggerInfo`.
+* Add `job_completion` field for `databricks.sdk.service.jobs.TriggerSettings`.
+* Add `job_completion` field for `databricks.sdk.service.jobs.TriggerStateProto`.
+* Add `billing_workspace_id` field for `databricks.sdk.service.settings.NetworkConnectivityConfiguration`.
+* Add `create_feature` and `read_feature` enum values for `databricks.sdk.service.catalog.Privilege`.
+* Add `feature` enum value for `databricks.sdk.service.catalog.SecurableType`.
+* Add `job_completion` enum value for `databricks.sdk.service.jobs.TriggerType`.
+* [Breaking] Change `create_direct_group_member()`, `create_group()`, `create_service_principal()`, `create_user()`, `create_workspace_assignment()`, `delete_direct_group_member()`, `delete_group()`, `delete_service_principal()`, `delete_user()`, `delete_workspace_assignment()`, `get_direct_group_member()`, `get_group()`, `get_service_principal()`, `get_user()`, `get_workspace_access_detail()`, `get_workspace_assignment()`, `list_direct_group_members()`, `list_groups()`, `list_service_principals()`, `list_transitive_parent_groups()`, `list_users()`, `list_workspace_assignments()`, `update_group()`, `update_service_principal()`, `update_user()` and `update_workspace_assignment()` methods for [a.account_iam_v2](https://databricks-sdk-py.readthedocs.io/en/latest/account/iamv2/account_iam_v2.html) account-level service with new required argument order.
+* [Breaking] Change `create_direct_group_member()`, `create_group()`, `create_service_principal()`, `create_user()`, `create_workspace_assignment()`, `delete_direct_group_member()`, `delete_group()`, `delete_service_principal()`, `delete_user()`, `delete_workspace_assignment()`, `get_direct_group_member()`, `get_group()`, `get_service_principal()`, `get_user()`, `get_workspace_access_detail()`, `get_workspace_assignment()`, `list_direct_group_members()`, `list_groups()`, `list_service_principals()`, `list_transitive_parent_groups()`, `list_users()`, `list_workspace_assignments()`, `update_group()`, `update_service_principal()`, `update_user()` and `update_workspace_assignment()` methods for [a.account_iam_v2](https://databricks-sdk-py.readthedocs.io/en/latest/account/iamv2/account_iam_v2.html) account-level service. Method path has changed.
+* [Breaking] Change `create_direct_group_member_proxy()`, `delete_direct_group_member_proxy()`, `delete_group_proxy()`, `delete_service_principal_proxy()`, `delete_user_proxy()`, `delete_workspace_assignment_proxy()`, `get_direct_group_member_proxy()`, `get_group_proxy()`, `get_service_principal_proxy()`, `get_user_proxy()`, `get_workspace_access_detail_local()`, `get_workspace_assignment_proxy()`, `get_workspace_identity_detail()`, `list_direct_group_members_proxy()`, `list_transitive_parent_groups_proxy()`, `update_group_proxy()`, `update_service_principal_proxy()`, `update_user_proxy()`, `update_workspace_assignment_proxy()` and `update_workspace_identity_detail()` methods for [w.workspace_iam_v2](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/iamv2/workspace_iam_v2.html) workspace-level service. Method path has changed.
+* [Breaking] Change `create_direct_group_member_proxy()`, `delete_direct_group_member_proxy()`, `delete_group_proxy()`, `delete_service_principal_proxy()`, `delete_user_proxy()`, `delete_workspace_assignment_proxy()`, `get_direct_group_member_proxy()`, `get_group_proxy()`, `get_service_principal_proxy()`, `get_user_proxy()`, `get_workspace_access_detail_local()`, `get_workspace_assignment_proxy()`, `get_workspace_identity_detail()`, `list_direct_group_members_proxy()`, `list_transitive_parent_groups_proxy()`, `update_group_proxy()`, `update_service_principal_proxy()`, `update_user_proxy()`, `update_workspace_assignment_proxy()` and `update_workspace_identity_detail()` methods for [w.workspace_iam_v2](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/iamv2/workspace_iam_v2.html) workspace-level service with new required argument order.
+* [Breaking] Remove `group_id` field for `databricks.sdk.service.iamv2.CreateDirectGroupMemberProxyRequest`.
+* [Breaking] Remove `account_id` and `group_id` fields for `databricks.sdk.service.iamv2.CreateDirectGroupMemberRequest`.
+* [Breaking] Remove `account_id` field for `databricks.sdk.service.iamv2.CreateGroupRequest`.
+* [Breaking] Remove `account_id` field for `databricks.sdk.service.iamv2.CreateServicePrincipalRequest`.
+* [Breaking] Remove `account_id` field for `databricks.sdk.service.iamv2.CreateUserRequest`.
+* [Breaking] Remove `account_id` and `workspace_id` fields for `databricks.sdk.service.iamv2.CreateWorkspaceAssignmentRequest`.
+* [Breaking] Remove `group_id` and `principal_id` fields for `databricks.sdk.service.iamv2.DeleteDirectGroupMemberProxyRequest`.
+* [Breaking] Remove `account_id`, `group_id` and `principal_id` fields for `databricks.sdk.service.iamv2.DeleteDirectGroupMemberRequest`.
+* [Breaking] Remove `group_id` field for `databricks.sdk.service.iamv2.DeleteGroupProxyRequest`.
+* [Breaking] Remove `account_id` and `group_id` fields for `databricks.sdk.service.iamv2.DeleteGroupRequest`.
+* [Breaking] Remove `service_principal_id` field for `databricks.sdk.service.iamv2.DeleteServicePrincipalProxyRequest`.
+* [Breaking] Remove `account_id` and `service_principal_id` fields for `databricks.sdk.service.iamv2.DeleteServicePrincipalRequest`.
+* [Breaking] Remove `user_id` field for `databricks.sdk.service.iamv2.DeleteUserProxyRequest`.
+* [Breaking] Remove `account_id` and `user_id` fields for `databricks.sdk.service.iamv2.DeleteUserRequest`.
+* [Breaking] Remove `principal_id` field for `databricks.sdk.service.iamv2.DeleteWorkspaceAssignmentProxyRequest`.
+* [Breaking] Remove `account_id`, `workspace_id` and `principal_id` fields for `databricks.sdk.service.iamv2.DeleteWorkspaceAssignmentRequest`.
+* [Breaking] Remove `group_id` and `principal_id` fields for `databricks.sdk.service.iamv2.GetDirectGroupMemberProxyRequest`.
+* [Breaking] Remove `account_id`, `group_id` and `principal_id` fields for `databricks.sdk.service.iamv2.GetDirectGroupMemberRequest`.
+* [Breaking] Remove `group_id` field for `databricks.sdk.service.iamv2.GetGroupProxyRequest`.
+* [Breaking] Remove `account_id` and `group_id` fields for `databricks.sdk.service.iamv2.GetGroupRequest`.
+* [Breaking] Remove `service_principal_id` field for `databricks.sdk.service.iamv2.GetServicePrincipalProxyRequest`.
+* [Breaking] Remove `account_id` and `service_principal_id` fields for `databricks.sdk.service.iamv2.GetServicePrincipalRequest`.
+* [Breaking] Remove `user_id` field for `databricks.sdk.service.iamv2.GetUserProxyRequest`.
+* [Breaking] Remove `account_id` and `user_id` fields for `databricks.sdk.service.iamv2.GetUserRequest`.
+* [Breaking] Remove `principal_id` field for `databricks.sdk.service.iamv2.GetWorkspaceAccessDetailLocalRequest`.
+* [Breaking] Remove `account_id`, `workspace_id` and `principal_id` fields for `databricks.sdk.service.iamv2.GetWorkspaceAccessDetailRequest`.
+* [Breaking] Remove `principal_id` field for `databricks.sdk.service.iamv2.GetWorkspaceAssignmentProxyRequest`.
+* [Breaking] Remove `account_id`, `workspace_id` and `principal_id` fields for `databricks.sdk.service.iamv2.GetWorkspaceAssignmentRequest`.
+* [Breaking] Remove `principal_id` field for `databricks.sdk.service.iamv2.GetWorkspaceIdentityDetailRequest`.
+* [Breaking] Remove `group_id` field for `databricks.sdk.service.iamv2.ListDirectGroupMembersProxyRequest`.
+* [Breaking] Remove `account_id` and `group_id` fields for `databricks.sdk.service.iamv2.ListDirectGroupMembersRequest`.
+* [Breaking] Remove `account_id` field for `databricks.sdk.service.iamv2.ListGroupsRequest`.
+* [Breaking] Remove `account_id` field for `databricks.sdk.service.iamv2.ListServicePrincipalsRequest`.
+* [Breaking] Remove `principal_id` field for `databricks.sdk.service.iamv2.ListTransitiveParentGroupsProxyRequest`.
+* [Breaking] Remove `account_id` and `principal_id` fields for `databricks.sdk.service.iamv2.ListTransitiveParentGroupsRequest`.
+* [Breaking] Remove `account_id` field for `databricks.sdk.service.iamv2.ListUsersRequest`.
+* [Breaking] Remove `account_id` and `workspace_id` fields for `databricks.sdk.service.iamv2.ListWorkspaceAssignmentsRequest`.
+* [Breaking] Remove `group_id` field for `databricks.sdk.service.iamv2.UpdateGroupProxyRequest`.
+* [Breaking] Remove `account_id` and `group_id` fields for `databricks.sdk.service.iamv2.UpdateGroupRequest`.
+* [Breaking] Remove `service_principal_id` field for `databricks.sdk.service.iamv2.UpdateServicePrincipalProxyRequest`.
+* [Breaking] Remove `account_id` and `service_principal_id` fields for `databricks.sdk.service.iamv2.UpdateServicePrincipalRequest`.
+* [Breaking] Remove `user_id` field for `databricks.sdk.service.iamv2.UpdateUserProxyRequest`.
+* [Breaking] Remove `account_id` and `user_id` fields for `databricks.sdk.service.iamv2.UpdateUserRequest`.
+* [Breaking] Remove `principal_id` field for `databricks.sdk.service.iamv2.UpdateWorkspaceAssignmentProxyRequest`.
+* [Breaking] Remove `account_id`, `workspace_id` and `principal_id` fields for `databricks.sdk.service.iamv2.UpdateWorkspaceAssignmentRequest`.
+* [Breaking] Remove `principal_id` field for `databricks.sdk.service.iamv2.UpdateWorkspaceIdentityDetailRequest`.
+
+## Release v0.158.0 (2026-10-29)
+
+### API Changes
+* Add `get_budget_spend_status()` and `list_budget_spend_statuses()` methods for [a.budgets](https://databricks-sdk-py.readthedocs.io/en/latest/account/billing/budgets.html) account-level service.
+
+### Bug Fixes
+* Fix `WorkspaceClient.files.download_to` with `use_parallel=True` always falling back to the Files API for files above the parallel download threshold, instead of downloading byte ranges from presigned URLs (or from the storage proxy when `experimental_files_ext_enable_storage_proxy` is set). A byte range that fails after another range was received now raises, and expired GCP presigned URLs are refreshed like AWS and Azure ones.
+* Fix `WorkspaceClient.files.download_to` with `use_parallel=True` requesting the wrong path from the Files API when the file path contains characters such as `#`, `?` or `%`.
+* Fix Databricks CLI authentication rejecting small wrappers around the CLI (e.g. launcher scripts or version manager shims) as the legacy Python CLI. Small files found in `PATH` are now only rejected if they are the entry point pip installs for the legacy Python CLI.
+
+## Release v0.157.0 (2026-10-24)
+
+### API Changes
+* Add `get_memory_store_permission()`, `get_session_store_permission()`, `grant_memory_store_permission()`, `grant_session_store_permission()`, `list_memory_store_permissions()`, `list_session_store_permissions()`, `revoke_memory_store_permission()` and `revoke_session_store_permission()` methods for [w.agent_kit](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/agentkit/agent_kit.html) workspace-level service.
+* Add `create_materialization_set()`, `delete_materialization_set()`, `get_materialization_set()` and `update_materialization_set()` methods for [w.feature_engineering](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/ml/feature_engineering.html) workspace-level service.
+* Add `notification_settings` field for `databricks.sdk.service.dataquality.AnomalyDetectionConfig`.
+* Add `destination_ids` and `destination_user_ids` fields for `databricks.sdk.service.dataquality.NotificationDestination`.
+* Add `on_unhealthy_table` field for `databricks.sdk.service.dataquality.NotificationSettings`.
+* Add `file_output` field for `databricks.sdk.service.jobs.SqlOutput`.
+* Add `materialization_set_id` field for `databricks.sdk.service.ml.MaterializedFeature`.
+* Add `delete_rows` field for `databricks.sdk.service.ml.PurgeFeatureEntitiesRequest`.
+* Add `full_refresh_selection_by_path` and `refresh_selection_by_path` fields for `databricks.sdk.service.pipelines.StartUpdate`.
+* Add `full_refresh_selection_by_path` and `refresh_selection_by_path` fields for `databricks.sdk.service.pipelines.UpdateInfo`.
+* Add `metadata` field for `databricks.sdk.service.sandbox.Sandbox`.
+
+### Security
+* Require certifi 2026.10.19 or newer to use an updated CA trust bundle.
+
+## Release v0.156.0 (2026-10-22)
+
+### API Changes
+* Add `start_endpoint()` and `stop_endpoint()` methods for [w.vector_search_endpoints](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/vectorsearch/vector_search_endpoints.html) workspace-level service.
+* Add `include_external_spend` field for `databricks.sdk.service.billing.BudgetConfiguration`.
+* Add `include_external_spend` field for `databricks.sdk.service.billing.CreateBudgetConfigurationBudget`.
+* Add `include_external_spend` field for `databricks.sdk.service.billing.UpdateBudgetConfigurationBudget`.
+* Add `regex` field for `databricks.sdk.service.iamv2.IdentityVisibilityFilter`.
+* Add `relative_error` field for `databricks.sdk.service.ml.ApproxCountDistinctFunction`.
+* Add `relative_error` field for `databricks.sdk.service.ml.ApproxPercentileFunction`.
+* Add `condition`, `min_time_between_triggers` and `wait_after_last_change` fields for `databricks.sdk.service.ml.TableTrigger`.
+* Add `onedrive_options` field for `databricks.sdk.service.pipelines.ConnectorOptions`.
+* Add `stopping`, `stopped` and `starting` enum values for `databricks.sdk.service.aisearch.EndpointStatusState`.
+* Add `operation_action_type_unbind` enum value for `databricks.sdk.service.bundledeployments.OperationActionType`.
+* Add `onedrive` enum value for `databricks.sdk.service.pipelines.IngestionSourceType`.
+* Add `stopping`, `stopped` and `starting` enum values for `databricks.sdk.service.vectorsearch.EndpointStatusState`.
+
+## Release v0.155.0 (2026-10-21)
+
+### API Changes
+* Add `sdp_source` field for `databricks.sdk.service.ml.DataSource`.
+* Add `customer_version_label`, `max_dbu` and `reyden_cluster_size_multiplier` fields for `databricks.sdk.service.sql.CreateWarehouseRequest`.
+* Add `customer_version_label`, `max_dbu` and `reyden_cluster_size_multiplier` fields for `databricks.sdk.service.sql.EditWarehouseRequest`.
+* Add `customer_version_label`, `max_dbu` and `reyden_cluster_size_multiplier` fields for `databricks.sdk.service.sql.EndpointInfo`.
+* Add `customer_version_label`, `max_dbu` and `reyden_cluster_size_multiplier` fields for `databricks.sdk.service.sql.GetWarehouseResponse`.
+* [Breaking] Remove `replication_config` field for `databricks.sdk.service.sharing.CreateShare`.
+* [Breaking] Remove `replication_config` field for `databricks.sdk.service.sharing.ShareInfo`.
+
+## Release v0.154.0 (2026-10-19)
+
+### API Changes
+* Add `create_directory()`, `delete_path()`, `get_metadata()`, `list_directory_contents()` and `rename_path()` methods for [w.sandbox](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/sandbox/sandbox.html) workspace-level service.
+* Add `secrets` field for `databricks.sdk.service.catalog.ConnectionInfo`.
+* Add `secrets` field for `databricks.sdk.service.catalog.CreateConnection`.
+* Add `governed_tags` field for `databricks.sdk.service.catalog.PolicyInfo`.
+* Add `secrets` field for `databricks.sdk.service.catalog.UpdateConnection`.
+* Add `has_replication_point_blocking_errors` and `initial_replication_progress` fields for `databricks.sdk.service.disasterrecovery.FailoverGroup`.
+* Add `duration_target` field for `databricks.sdk.service.jobs.BaseRun`.
+* Add `duration_target` field for `databricks.sdk.service.jobs.CreateJob`.
+* Add `duration_target` field for `databricks.sdk.service.jobs.JobSettings`.
+* Add `duration_target` field for `databricks.sdk.service.jobs.RepairRun`.
+* Add `duration_target` field for `databricks.sdk.service.jobs.Run`.
+* Add `duration_target` field for `databricks.sdk.service.jobs.RunNow`.
+* Add `duration_target` field for `databricks.sdk.service.jobs.SubmitRun`.
+
+## Release v0.153.0 (2026-10-15)
+
+### API Changes
+* Add `create_issue()`, `get_issue()`, `search_issues()` and `update_issue()` methods for [w.experiments](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/ml/experiments.html) workspace-level service.
+* Add `reveal_role_password()` method for [w.postgres](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/postgres/postgres.html) workspace-level service.
+* Add `attachment` field for `databricks.sdk.service.jobs.Subscription`.
+* Add `replication_config` field for `databricks.sdk.service.sharing.CreateShare`.
+* Add `replication_config` field for `databricks.sdk.service.sharing.ShareInfo`.
+* Add `realtime` enum value for `databricks.sdk.service.sql.CreateWarehouseRequestWarehouseType`.
+* Add `realtime` enum value for `databricks.sdk.service.sql.EditWarehouseRequestWarehouseType`.
+* Add `realtime` enum value for `databricks.sdk.service.sql.EndpointInfoWarehouseType`.
+* Add `realtime` enum value for `databricks.sdk.service.sql.GetWarehouseResponseWarehouseType`.
+* Add `realtime` enum value for `databricks.sdk.service.sql.WarehouseTypePairWarehouseType`.
+* [Breaking] Remove `effective_serverless_compute_id` field for `databricks.sdk.service.jobs.RunTask`.
+
+### Bug Fixes
+* Allow protobuf 7.x in the core SDK and sandbox extra to support current gRPC packages.
+
+## Release v0.152.0 (2026-10-13)
+
+### API Changes
+* Add `view` field for `databricks.sdk.service.agentkit.GetManagedMemoryEntryRequest`.
+* Add `view` field for `databricks.sdk.service.agentkit.ListManagedMemoryEntriesRequest`.
+* Add `view` field for `databricks.sdk.service.agentkit.SearchManagedMemoryEntriesRequest`.
+* Add `show_deleted` field for `databricks.sdk.service.bundledeployments.ListDeploymentsRequest`.
+* Add `scopes` field for `databricks.sdk.service.oauth2.CreateServicePrincipalSecretRequest`.
+* Add `scopes` field for `databricks.sdk.service.oauth2.CreateServicePrincipalSecretResponse`.
+* Add `scopes` field for `databricks.sdk.service.oauth2.SecretInfo`.
+* Add `databricks_app_slack` and `databricks_app_teams` fields for `databricks.sdk.service.settings.Config`.
+* Add `databricks_app_slack` and `databricks_app_teams` enum values for `databricks.sdk.service.settings.DestinationType`.
+* [Breaking] Remove `read_mask` field for `databricks.sdk.service.agentkit.GetManagedMemoryEntryRequest`.
+* [Breaking] Remove `read_mask` field for `databricks.sdk.service.agentkit.ListManagedMemoryEntriesRequest`.
+* [Breaking] Remove `read_mask` field for `databricks.sdk.service.agentkit.SearchManagedMemoryEntriesRequest`.
+
+## Release v0.151.0 (2026-10-10)
+
+### API Changes
+* Add `model_service` enum value for `databricks.sdk.service.apps.AppManifestAppResourceUcSecurableSpecUcSecurableType`.
+* Add `model_service` enum value for `databricks.sdk.service.apps.AppResourceUcSecurableUcSecurableType`.
+
+## Release v0.150.0 (2026-10-09)
+
+### API Changes
+* Add `bedrock_mantle` and `pricing` fields for `databricks.sdk.service.catalog.ModelProviderServiceConfig`.
+* Add `external_model_provider_type_bedrock_mantle` enum value for `databricks.sdk.service.catalog.ModelProviderServiceConfigExternalModelProviderType`.
+
+## Release v0.149.0 (2026-10-08)
+
+### API Changes
+* Add `databricks.sdk.service.agentkit` package.
+* Add [w.agent_kit](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/agentkit/agent_kit.html) workspace-level service.
+* Add `create_identity_visibility_filter()`, `delete_identity_visibility_filter()`, `get_identity_visibility_filter()` and `list_identity_visibility_filters()` methods for [a.account_iam_v2](https://databricks-sdk-py.readthedocs.io/en/latest/account/iamv2/account_iam_v2.html) account-level service.
+* Add `endpoint_route` field for `databricks.sdk.service.catalog.ModelProviderServiceConfigModelTargetConfig`.
+* Add `notifications` field for `databricks.sdk.service.ml.MaterializedFeature`.
+* Add `shuffle_partitions` field for `databricks.sdk.service.ml.StreamingMode`.
+* Add `parent_path` field for `databricks.sdk.service.pipelines.ClonePipelineRequest`.
+* Add `parent_path` field for `databricks.sdk.service.pipelines.CreatePipeline`.
+* Add `parent_path` field for `databricks.sdk.service.pipelines.EditPipeline`.
+* Add `parent_path` field for `databricks.sdk.service.pipelines.PipelineSpec`.
+* Add `custom_template_format` field for `databricks.sdk.service.sql.AlertV2`.
+* Add `statement_timeout` field for `databricks.sdk.service.sql.CreateWarehouseRequest`.
+* Add `statement_timeout` field for `databricks.sdk.service.sql.EditWarehouseRequest`.
+* Add `statement_timeout` field for `databricks.sdk.service.sql.EndpointInfo`.
+* Add `statement_timeout` field for `databricks.sdk.service.sql.GetWarehouseResponse`.
+* [Breaking] Remove `databricks.sdk.service.mason` package.
+* [Breaking] Remove [w.mason](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/mason/mason.html) workspace-level service.
+
+## Release v0.148.0 (2026-10-07)
+
+### API Changes
+* Add `health_check` field for `databricks.sdk.service.apps.AppDeployment`.
+
+## Release v0.147.0 (2026-10-06)
+
+### API Changes
+* Add [a.private_network_gateways](https://databricks-sdk-py.readthedocs.io/en/latest/account/networking/private_network_gateways.html) account-level service.
+* Add `project_environment` field for `databricks.sdk.service.compute.Environment`.
+* Add `dataframe_schema` field for `databricks.sdk.service.ml.RequestSource`.
+
+## Release v0.146.0 (2026-10-02)
+
+### API Changes
+* Add `environment` field for `databricks.sdk.service.sandbox.SandboxSpec`.
+* Add `table_foreign_delta_deltasharing` enum value for `databricks.sdk.service.catalog.SecurableKind`.
+* [Breaking] Change `environment_variables_key` field for `databricks.sdk.service.jobs.JobEnvironmentVariables` to be required.
+* Change `environment_variables_key` field for `databricks.sdk.service.jobs.JobEnvironmentVariables` to be required.
+
+## Release v0.145.0 (2026-10-01)
+
+### API Changes
+* Add `list_commands()` method for [w.sandbox](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/sandbox/sandbox.html) workspace-level service.
+
+## Release v0.144.0 (2026-09-30)
+
+### API Changes
+* Add `ai_decide()` method for [w.ai_functions](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/aifunctions/ai_functions.html) workspace-level service.
+* Add `environment_variables` field for `databricks.sdk.service.jobs.BaseRun`.
+* Add `environment_variables` field for `databricks.sdk.service.jobs.CreateJob`.
+* Add `environment_variables` field for `databricks.sdk.service.jobs.JobSettings`.
+* Add `environment_variables` field for `databricks.sdk.service.jobs.Run`.
+* Add `environment_variables_key` field for `databricks.sdk.service.jobs.RunTask`.
+* Add `environment_variables` field for `databricks.sdk.service.jobs.SubmitRun`.
+* Add `environment_variables_key` field for `databricks.sdk.service.jobs.SubmitTask`.
+* Add `environment_variables_key` field for `databricks.sdk.service.jobs.Task`.
+* [Breaking] Change `command_path` field for `databricks.sdk.service.jobs.DeploymentSpec` to no longer be required.
+* Change `command_path` field for `databricks.sdk.service.jobs.DeploymentSpec` to no longer be required.
+* Change `api_secret_ref` field for `databricks.sdk.service.ml.SchemaRegistryConfig` to no longer be required.
+* [Breaking] Change `api_secret_ref` field for `databricks.sdk.service.ml.SchemaRegistryConfig` to no longer be required.
+
+## Release v0.143.0 (2026-09-26)
+
+### API Changes
+* Add `job_id` and `pipeline_id` fields for `databricks.sdk.service.ml.MaterializedFeature`.
+
+### Bug Fixes
+* Don't configure the root logger when importing `databricks.sdk.runtime`. Its import-time notebook-globals initialization logged through root-level `logging` helpers, which install a handler on the root logger when it has none. This also happened transitively through `WorkspaceClient` and `dbutils`, and made a later `logging.basicConfig()` a silent no-op. These messages now go through the SDK's `databricks.sdk` logger.
+
+## Release v0.142.0 (2026-09-25)
+
+### API Changes
+* Add `create_skill()`, `delete_skill()`, `finalize_skill()`, `get_skill()`, `list_skills()` and `update_skill()` methods for [w.ai_gateway](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/catalog/ai_gateway.html) workspace-level service.
+
+## Release v0.141.0 (2026-09-23)
+
+### API Changes
+* Add `databricks.sdk.service.mason` package.
+* Add [w.mason](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/mason/mason.html) workspace-level service.
+* Add `service_credential` field for `databricks.sdk.service.catalog.ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig`.
+* Add `secret_reference` field for `databricks.sdk.service.catalog.ModelProviderServiceConfigProviderSecret`.
+
+## Release v0.140.0 (2026-09-19)
+
+### API Changes
+* Add `create_mcp_service_user_mapped_credential()`, `delete_mcp_service_user_mapped_credential()` and `get_mcp_service_user_mapped_credential()` methods for [w.ai_gateway](https://databricks-sdk-py.readthedocs.io/en/latest/workspace/catalog/ai_gateway.html) workspace-level service.
+* Add `telemetry_export_destinations` field for `databricks.sdk.service.apps.AppUpdate`.
+* Add `options` field for `databricks.sdk.service.catalog.McpServiceConfigSourceConnection`.
+* Add `header_auth` field for `databricks.sdk.service.catalog.ModelProviderServiceConfigCustomProviderDirectConfig`.
+* Add `on_maintenance_complete` and `on_maintenance_start` fields for `databricks.sdk.service.jobs.JobEmailNotifications`.
+* Add `on_maintenance_complete` and `on_maintenance_start` fields for `databricks.sdk.service.jobs.TaskEmailNotifications`.
+* Add `on_maintenance_complete` and `on_maintenance_start` fields for `databricks.sdk.service.jobs.WebhookNotifications`.
+* Add `budget_policy_id` and `tags` fields for `databricks.sdk.service.ml.BackfillFeaturesRequest`.
+* Add `timezone_id` field for `databricks.sdk.service.ml.CronSchedule`.
+* Add `budget_policy_id` and `tags` fields for `databricks.sdk.service.ml.PurgeFeatureEntitiesRequest`.
+* Add `group_name` field for `databricks.sdk.service.pipelines.RunAs`.
+* Add `avro_options` and `protobuf_options` fields for `databricks.sdk.service.pipelines.Transformer`.
+* Add `tiktok_ads` enum value for `databricks.sdk.service.catalog.ConnectionType`.
+* Add `agent_service` and `skill` enum values for `databricks.sdk.service.catalog.SecurableType`.
+* Add `tiktok_ads` and `smartsheet` enum values for `databricks.sdk.service.pipelines.IngestionSourceType`.
+* Add `avro` and `protobuf` enum values for `databricks.sdk.service.pipelines.TransformerFormat`.
+
 ## Release v0.139.0 (2026-09-13)
 
 ### API Changes

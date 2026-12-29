@@ -9,6 +9,7 @@ from datetime import timedelta
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Callable, Optional
 
+from google.protobuf.duration_pb2 import Duration
 from google.protobuf.timestamp_pb2 import Timestamp
 
 import time
@@ -17,6 +18,7 @@ import logging
 
 from ..errors import OperationFailed
 from databricks.sdk.service._internal import (
+    _duration,
     _enum,
     _from_dict,
     _int64,
@@ -37,6 +39,10 @@ _LOG = logging.getLogger("databricks.sdk")
 
 @dataclass
 class App:
+    """An app that runs on Databricks Apps. The app runs on managed compute in the workspace and is
+    deployed from a workspace folder or a Git repository. Each app acts as its own dedicated service
+    principal."""
+
     name: str
     """The name of the app. The name must contain only lowercase alphanumeric characters and hyphens.
     It must be unique within the workspace."""
@@ -46,21 +52,39 @@ class App:
     the app compute."""
 
     app_status: Optional[ApplicationStatus] = None
+    """Status of the application process on the app compute, as reported by the app runtime."""
 
     budget_policy_id: Optional[str] = None
+    """ID of the serverless budget policy that the app's compute usage is attributed to. Budget
+    policies and usage policies are alternatives: set at most one of ``budget_policy_id`` and
+    ``usage_policy_id``."""
 
     compute_max_instances: Optional[int] = None
-    """Maximum number of app instances. Must be set together with ``compute_min_instances``."""
+    """Maximum number of app instances the app is configured to run. Must be set together with
+    ``compute_min_instances``."""
 
     compute_min_instances: Optional[int] = None
-    """Minimum number of app instances. Must be set together with ``compute_max_instances``."""
+    """Minimum number of app instances the app is configured to run. Must be set together with
+    ``compute_max_instances``."""
 
     compute_size: Optional[ComputeSize] = None
+    """Size of the compute instances the app runs on. Defaults to MEDIUM. Larger sizes provide more CPU
+    and memory at a higher hourly cost. Leave unset for an app in a space: apps in a space always
+    run on space compute and reject any other size. See
+    https://docs.databricks.com/aws/en/dev-tools/databricks-apps/compute-size."""
 
     compute_status: Optional[ComputeStatus] = None
+    """Status of the compute that runs the app."""
+
+    compute_type: Optional[AppComputeType] = None
+    """The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available outside
+    a space and is the default there. Omitting this field in a space creates a micro app. The kind
+    of compute can't change after the app is created. This field returns the last value the client
+    set and is omitted if the client never set it; effective_compute_type has the kind of compute
+    the app runs on."""
 
     create_time: Optional[str] = None
-    """The creation time of the app. Formatted timestamp in ISO 6801."""
+    """The creation time of the app. Formatted timestamp in ISO 8601."""
 
     creator: Optional[str] = None
     """The email of the user that created the app."""
@@ -78,8 +102,17 @@ class App:
     """The description of the app."""
 
     effective_budget_policy_id: Optional[str] = None
+    """ID of the budget policy in effect for the app, after Databricks applies any defaults."""
+
+    effective_compute_type: Optional[AppComputeType] = None
+    """The kind of compute the app runs on. Omitted for a micro app created without compute_type."""
+
+    effective_resources: Optional[List[AppResource]] = None
+    """Resources added to the app, plus the resources it inherits from its space. Empty for apps that
+    are not in a space."""
 
     effective_usage_policy_id: Optional[str] = None
+    """ID of the usage policy in effect for the app, after Databricks applies any defaults."""
 
     effective_user_api_scopes: Optional[List[str]] = None
     """The effective api scopes granted to the user access token."""
@@ -100,34 +133,48 @@ class App:
     """The unique identifier of the app."""
 
     oauth2_app_client_id: Optional[str] = None
+    """OAuth client ID of the app integration that signs in the app's users."""
 
     oauth2_app_integration_id: Optional[str] = None
+    """ID of the OAuth app integration that Databricks creates for the app to sign in its users."""
 
     pending_deployment: Optional[AppDeployment] = None
     """The pending deployment of the app. A deployment is considered pending when it is being prepared
     for deployment to the app compute."""
 
     resources: Optional[List[AppResource]] = None
-    """Resources for the app."""
+    """Databricks resources the app depends on. Each entry grants the app's service principal the
+    listed permission on one resource and makes that resource available to the app under the entry's
+    name."""
 
     service_principal_client_id: Optional[str] = None
+    """OAuth client ID of the app's service principal. The app runtime exposes it to the app as the
+    DATABRICKS_CLIENT_ID environment variable."""
 
     service_principal_id: Optional[int] = None
+    """Numeric ID of the service principal the app runs as. Databricks creates a dedicated service
+    principal for each app and deletes it with the app. Apps in some older spaces run as the space's
+    shared service principal instead."""
 
     service_principal_name: Optional[str] = None
+    """Display name of the app's service principal."""
 
     source_code_path: Optional[str] = None
+    """Workspace file system path of the app source code. On create, the app is deployed from this
+    path. Alternative to ``git_source``."""
 
     space: Optional[str] = None
     """Name of the space this app belongs to."""
 
     telemetry_export_destinations: Optional[List[TelemetryExportDestination]] = None
+    """Destinations that receive the app's OpenTelemetry logs, metrics and traces. Changes take effect
+    when the app is next deployed."""
 
     thumbnail_url: Optional[str] = None
     """The URL of the thumbnail image for the app."""
 
     update_time: Optional[str] = None
-    """The update time of the app. Formatted timestamp in ISO 6801."""
+    """The update time of the app. Formatted timestamp in ISO 8601."""
 
     updater: Optional[str] = None
     """The email of the user that last updated the app."""
@@ -136,8 +183,15 @@ class App:
     """The URL of the app once it is deployed."""
 
     usage_policy_id: Optional[str] = None
+    """ID of the usage policy that the app's compute usage is attributed to. Alternative to
+    ``budget_policy_id``."""
 
     user_api_scopes: Optional[List[str]] = None
+    """API scopes the app requests for user authorization. The user access token that Databricks
+    forwards to the app is limited to these scopes plus the default identity scopes, so the app can
+    act on the user's behalf only within them. Workspace admins can restrict which scopes apps in
+    the workspace may request. See
+    https://docs.databricks.com/aws/en/dev-tools/databricks-apps/auth."""
 
     def as_dict(self) -> dict:
         """Serializes the App into a dictionary suitable for use as a JSON request body."""
@@ -156,6 +210,8 @@ class App:
             body["compute_size"] = self.compute_size.value
         if self.compute_status:
             body["compute_status"] = self.compute_status.as_dict()
+        if self.compute_type is not None:
+            body["compute_type"] = self.compute_type.value
         if self.create_time is not None:
             body["create_time"] = self.create_time
         if self.creator is not None:
@@ -168,6 +224,10 @@ class App:
             body["description"] = self.description
         if self.effective_budget_policy_id is not None:
             body["effective_budget_policy_id"] = self.effective_budget_policy_id
+        if self.effective_compute_type is not None:
+            body["effective_compute_type"] = self.effective_compute_type.value
+        if self.effective_resources:
+            body["effective_resources"] = [v.as_dict() for v in self.effective_resources]
         if self.effective_usage_policy_id is not None:
             body["effective_usage_policy_id"] = self.effective_usage_policy_id
         if self.effective_user_api_scopes:
@@ -233,6 +293,8 @@ class App:
             body["compute_size"] = self.compute_size
         if self.compute_status:
             body["compute_status"] = self.compute_status
+        if self.compute_type is not None:
+            body["compute_type"] = self.compute_type
         if self.create_time is not None:
             body["create_time"] = self.create_time
         if self.creator is not None:
@@ -245,6 +307,10 @@ class App:
             body["description"] = self.description
         if self.effective_budget_policy_id is not None:
             body["effective_budget_policy_id"] = self.effective_budget_policy_id
+        if self.effective_compute_type is not None:
+            body["effective_compute_type"] = self.effective_compute_type
+        if self.effective_resources:
+            body["effective_resources"] = self.effective_resources
         if self.effective_usage_policy_id is not None:
             body["effective_usage_policy_id"] = self.effective_usage_policy_id
         if self.effective_user_api_scopes:
@@ -304,12 +370,15 @@ class App:
             compute_min_instances=d.get("compute_min_instances", None),
             compute_size=_enum(d, "compute_size", ComputeSize),
             compute_status=_from_dict(d, "compute_status", ComputeStatus),
+            compute_type=_enum(d, "compute_type", AppComputeType),
             create_time=d.get("create_time", None),
             creator=d.get("creator", None),
             default_git_source=_from_dict(d, "default_git_source", GitSource),
             default_source_code_path=d.get("default_source_code_path", None),
             description=d.get("description", None),
             effective_budget_policy_id=d.get("effective_budget_policy_id", None),
+            effective_compute_type=_enum(d, "effective_compute_type", AppComputeType),
+            effective_resources=_repeated_dict(d, "effective_resources", AppResource),
             effective_usage_policy_id=d.get("effective_usage_policy_id", None),
             effective_user_api_scopes=d.get("effective_user_api_scopes", None),
             forward_user_access_token=d.get("forward_user_access_token", None),
@@ -447,46 +516,91 @@ class AppAccessControlResponse:
         )
 
 
+class AppComputeType(Enum):
+    """The kind of compute an app runs on."""
+
+    LIQUID = "LIQUID"
+    PROVISIONED = "PROVISIONED"
+
+
 @dataclass
 class AppDeployment:
+    """A deployment of an app's source code, taken from a workspace path or a Git reference. When a
+    deployment succeeds, it becomes the app's active deployment. See
+    https://docs.databricks.com/aws/en/dev-tools/databricks-apps/deploy."""
+
     command: Optional[List[str]] = None
     """The command with which to run the app. This will override the command specified in the app.yaml
     file."""
 
     create_time: Optional[str] = None
-    """The creation time of the deployment. Formatted timestamp in ISO 6801."""
+    """The creation time of the deployment. Formatted timestamp in ISO 8601."""
 
     creator: Optional[str] = None
-    """The email of the user creates the deployment."""
+    """The email of the user that created the deployment."""
 
     deployment_artifacts: Optional[AppDeploymentArtifacts] = None
     """The deployment artifacts for an app."""
 
     deployment_id: Optional[str] = None
-    """The unique id of the deployment."""
+    """The unique ID of the deployment. Databricks generates the ID when the deployment is created."""
 
     env_vars: Optional[List[EnvVar]] = None
     """The environment variables to set in the app runtime environment. This will override the
-    environment variables specified in the app.yaml file."""
+    environment variables specified in the app.yaml file. Responses return only the variable names,
+    not their values."""
 
     git_source: Optional[GitSource] = None
-    """Git repository to use as the source for the app deployment."""
+    """Git repository to use as the source for the app deployment. The repository itself is configured
+    on the app, so set only the branch, tag or commit here, and optionally ``source_code_path``."""
+
+    health_check: Optional[AppHealthCheck] = None
+    """Deploy-time health check for the app. Verifies the app is responding to HTTP requests before
+    considering the deployment successful."""
 
     mode: Optional[AppDeploymentMode] = None
-    """The mode of which the deployment will manage the source code."""
+    """The mode in which the deployment manages the source code. The mode defaults to ``SNAPSHOT``,
+    which is the only supported mode."""
+
+    scan_integrity_protected: Optional[bool] = None
+    """Whether the scan ran where app code could not tamper with its results: false when the scan ran
+    in the app's own environment (a classic app's pod), true in the secure sandbox."""
+
+    scan_omitted_count_is_lower_bound: Optional[bool] = None
+    """Whether ``scan_omitted_findings_count`` is a lower bound rather than an exact count, because the
+    scanner itself stopped counting."""
+
+    scan_omitted_findings_count: Optional[int] = None
+    """The number of findings the scan reported but did not store, because the deployment hit the
+    per-deployment findings cap. Non-zero means the listed findings are incomplete."""
+
+    scan_status: Optional[AppDeploymentScanStatus] = None
+    """The security scan outcome for this deployment. Unset means no scan result has been recorded: the
+    scan may still be in flight, or it ended without recording one, so don't wait indefinitely for
+    it to change. The other values are terminal."""
+
+    scan_suppressed_findings_count: Optional[int] = None
+    """The total number of findings the scan found suppressed inline in the app's source code, counted
+    before the per-deployment findings cap. It can exceed the number of listed findings with
+    ``suppressed_in_source`` set. Unset when suppressed findings aren't reported for the workspace."""
+
+    scan_vulnerability_db_update_time: Optional[Timestamp] = None
+    """When the vulnerability database the dependency scan used was built. Unset when the scan did not
+    use one."""
 
     source_code_path: Optional[str] = None
     """The workspace file system path of the source code used to create the app deployment. This is
     different from ``deployment_artifacts.source_code_path``, which is the path used by the deployed
     app. The former refers to the original source code location of the app in the workspace during
     deployment creation, whereas the latter provides a system generated stable snapshotted source
-    code path used by the deployment."""
+    code path used by the deployment. Set either ``source_code_path`` or ``git_source``, not both.
+    If neither is set, the deployment reuses the source of the app's active deployment."""
 
     status: Optional[AppDeploymentStatus] = None
-    """Status and status message of the deployment"""
+    """The current state of the deployment and a message that describes its progress or failure."""
 
     update_time: Optional[str] = None
-    """The update time of the deployment. Formatted timestamp in ISO 6801."""
+    """The update time of the deployment. Formatted timestamp in ISO 8601."""
 
     def as_dict(self) -> dict:
         """Serializes the AppDeployment into a dictionary suitable for use as a JSON request body."""
@@ -505,8 +619,22 @@ class AppDeployment:
             body["env_vars"] = [v.as_dict() for v in self.env_vars]
         if self.git_source:
             body["git_source"] = self.git_source.as_dict()
+        if self.health_check:
+            body["health_check"] = self.health_check.as_dict()
         if self.mode is not None:
             body["mode"] = self.mode.value
+        if self.scan_integrity_protected is not None:
+            body["scan_integrity_protected"] = self.scan_integrity_protected
+        if self.scan_omitted_count_is_lower_bound is not None:
+            body["scan_omitted_count_is_lower_bound"] = self.scan_omitted_count_is_lower_bound
+        if self.scan_omitted_findings_count is not None:
+            body["scan_omitted_findings_count"] = self.scan_omitted_findings_count
+        if self.scan_status is not None:
+            body["scan_status"] = self.scan_status.value
+        if self.scan_suppressed_findings_count is not None:
+            body["scan_suppressed_findings_count"] = self.scan_suppressed_findings_count
+        if self.scan_vulnerability_db_update_time is not None:
+            body["scan_vulnerability_db_update_time"] = self.scan_vulnerability_db_update_time.ToJsonString()
         if self.source_code_path is not None:
             body["source_code_path"] = self.source_code_path
         if self.status:
@@ -532,8 +660,22 @@ class AppDeployment:
             body["env_vars"] = self.env_vars
         if self.git_source:
             body["git_source"] = self.git_source
+        if self.health_check:
+            body["health_check"] = self.health_check
         if self.mode is not None:
             body["mode"] = self.mode
+        if self.scan_integrity_protected is not None:
+            body["scan_integrity_protected"] = self.scan_integrity_protected
+        if self.scan_omitted_count_is_lower_bound is not None:
+            body["scan_omitted_count_is_lower_bound"] = self.scan_omitted_count_is_lower_bound
+        if self.scan_omitted_findings_count is not None:
+            body["scan_omitted_findings_count"] = self.scan_omitted_findings_count
+        if self.scan_status is not None:
+            body["scan_status"] = self.scan_status
+        if self.scan_suppressed_findings_count is not None:
+            body["scan_suppressed_findings_count"] = self.scan_suppressed_findings_count
+        if self.scan_vulnerability_db_update_time is not None:
+            body["scan_vulnerability_db_update_time"] = self.scan_vulnerability_db_update_time
         if self.source_code_path is not None:
             body["source_code_path"] = self.source_code_path
         if self.status:
@@ -553,7 +695,14 @@ class AppDeployment:
             deployment_id=d.get("deployment_id", None),
             env_vars=_repeated_dict(d, "env_vars", EnvVar),
             git_source=_from_dict(d, "git_source", GitSource),
+            health_check=_from_dict(d, "health_check", AppHealthCheck),
             mode=_enum(d, "mode", AppDeploymentMode),
+            scan_integrity_protected=d.get("scan_integrity_protected", None),
+            scan_omitted_count_is_lower_bound=d.get("scan_omitted_count_is_lower_bound", None),
+            scan_omitted_findings_count=d.get("scan_omitted_findings_count", None),
+            scan_status=_enum(d, "scan_status", AppDeploymentScanStatus),
+            scan_suppressed_findings_count=d.get("scan_suppressed_findings_count", None),
+            scan_vulnerability_db_update_time=_timestamp(d, "scan_vulnerability_db_update_time"),
             source_code_path=d.get("source_code_path", None),
             status=_from_dict(d, "status", AppDeploymentStatus),
             update_time=d.get("update_time", None),
@@ -590,6 +739,187 @@ class AppDeploymentMode(Enum):
     SNAPSHOT = "SNAPSHOT"
 
 
+@dataclass
+class AppDeploymentScanFinding:
+    """A single security scan finding for an app deployment. Findings are produced when a deployment's
+    source code is scanned, and their triage ``status`` is preserved across re-scans of the same
+    deployment."""
+
+    name: str
+    """The resource name of the finding, in the form
+    ``apps/{app}/deployments/{deployment}/scanFindings/{finding_id}``."""
+
+    aliases: Optional[List[str]] = None
+    """Other IDs of the same vulnerability (for example, the GHSA for a CVE). Set only for dependency
+    findings."""
+
+    category: Optional[ScanFindingCategory] = None
+    """The category of the finding. Unset when the category is not recognized."""
+
+    cvss_score: Optional[float] = None
+    """The CVSS base score, from 0 to 10. Set only for dependency findings with a known score."""
+
+    cvss_vector: Optional[str] = None
+    """The CVSS base vector the score was computed from, for example
+    ``CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H``. Set only for dependency findings."""
+
+    file_path: Optional[str] = None
+    """The app-relative path of the file the finding was reported in."""
+
+    finding_id: Optional[str] = None
+    """The stable ID of the finding (the last segment of ``name``). Code and secret IDs are derived
+    from the rule, file and line; dependency IDs use the rule, lockfile and full versioned package
+    URL. A dependency version change creates a new finding and does not carry over triage."""
+
+    fixed_version: Optional[str] = None
+    """The first version that fixes the vulnerability, when one is known. Set only for dependency
+    findings."""
+
+    installed_version: Optional[str] = None
+    """The version of the package the app locks. Set only for dependency findings."""
+
+    line: Optional[int] = None
+    """The line number the finding was reported at."""
+
+    message: Optional[str] = None
+    """A human-readable description of the finding."""
+
+    purl: Optional[str] = None
+    """The package URL of the vulnerable package. Set only for dependency findings."""
+
+    rule_id: Optional[str] = None
+    """The scanner rule that produced the finding."""
+
+    scanner_type: Optional[ScanFindingScannerType] = None
+    """Deprecated: use ``category``. Set to ``SCAN_FINDING_SCANNER_TYPE_SEMGREP`` only for
+    code-analysis findings; unset for other categories."""
+
+    severity: Optional[ScanFindingSeverity] = None
+    """The severity reported by the scanner. Unset when the scanner did not report a recognized
+    severity."""
+
+    status: Optional[ScanFindingStatus] = None
+    """The triage status of the finding. This is the only client-writable field; set it to resolve or
+    ignore a finding."""
+
+    suppressed_in_source: Optional[bool] = None
+    """Whether the app's source code suppresses this finding inline, for example with a ``# noscan`` or
+    ``# nosemgrep`` comment. When suppressed findings are reported for the workspace, they're listed
+    with this set so that the suppression is visible, and their ``status`` can still be updated like
+    any other finding. Otherwise they aren't listed."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AppDeploymentScanFinding into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.aliases:
+            body["aliases"] = [v for v in self.aliases]
+        if self.category is not None:
+            body["category"] = self.category.value
+        if self.cvss_score is not None:
+            body["cvss_score"] = self.cvss_score
+        if self.cvss_vector is not None:
+            body["cvss_vector"] = self.cvss_vector
+        if self.file_path is not None:
+            body["file_path"] = self.file_path
+        if self.finding_id is not None:
+            body["finding_id"] = self.finding_id
+        if self.fixed_version is not None:
+            body["fixed_version"] = self.fixed_version
+        if self.installed_version is not None:
+            body["installed_version"] = self.installed_version
+        if self.line is not None:
+            body["line"] = self.line
+        if self.message is not None:
+            body["message"] = self.message
+        if self.name is not None:
+            body["name"] = self.name
+        if self.purl is not None:
+            body["purl"] = self.purl
+        if self.rule_id is not None:
+            body["rule_id"] = self.rule_id
+        if self.scanner_type is not None:
+            body["scanner_type"] = self.scanner_type.value
+        if self.severity is not None:
+            body["severity"] = self.severity.value
+        if self.status is not None:
+            body["status"] = self.status.value
+        if self.suppressed_in_source is not None:
+            body["suppressed_in_source"] = self.suppressed_in_source
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AppDeploymentScanFinding into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.aliases:
+            body["aliases"] = self.aliases
+        if self.category is not None:
+            body["category"] = self.category
+        if self.cvss_score is not None:
+            body["cvss_score"] = self.cvss_score
+        if self.cvss_vector is not None:
+            body["cvss_vector"] = self.cvss_vector
+        if self.file_path is not None:
+            body["file_path"] = self.file_path
+        if self.finding_id is not None:
+            body["finding_id"] = self.finding_id
+        if self.fixed_version is not None:
+            body["fixed_version"] = self.fixed_version
+        if self.installed_version is not None:
+            body["installed_version"] = self.installed_version
+        if self.line is not None:
+            body["line"] = self.line
+        if self.message is not None:
+            body["message"] = self.message
+        if self.name is not None:
+            body["name"] = self.name
+        if self.purl is not None:
+            body["purl"] = self.purl
+        if self.rule_id is not None:
+            body["rule_id"] = self.rule_id
+        if self.scanner_type is not None:
+            body["scanner_type"] = self.scanner_type
+        if self.severity is not None:
+            body["severity"] = self.severity
+        if self.status is not None:
+            body["status"] = self.status
+        if self.suppressed_in_source is not None:
+            body["suppressed_in_source"] = self.suppressed_in_source
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AppDeploymentScanFinding:
+        """Deserializes the AppDeploymentScanFinding from a dictionary."""
+        return cls(
+            aliases=d.get("aliases", None),
+            category=_enum(d, "category", ScanFindingCategory),
+            cvss_score=d.get("cvss_score", None),
+            cvss_vector=d.get("cvss_vector", None),
+            file_path=d.get("file_path", None),
+            finding_id=d.get("finding_id", None),
+            fixed_version=d.get("fixed_version", None),
+            installed_version=d.get("installed_version", None),
+            line=d.get("line", None),
+            message=d.get("message", None),
+            name=d.get("name", None),
+            purl=d.get("purl", None),
+            rule_id=d.get("rule_id", None),
+            scanner_type=_enum(d, "scanner_type", ScanFindingScannerType),
+            severity=_enum(d, "severity", ScanFindingSeverity),
+            status=_enum(d, "status", ScanFindingStatus),
+            suppressed_in_source=d.get("suppressed_in_source", None),
+        )
+
+
+class AppDeploymentScanStatus(Enum):
+    """The security scan outcome for an app deployment, mirrored from the durable scan record."""
+
+    APP_DEPLOYMENT_SCAN_STATUS_CLEAN = "APP_DEPLOYMENT_SCAN_STATUS_CLEAN"
+    APP_DEPLOYMENT_SCAN_STATUS_FINDINGS = "APP_DEPLOYMENT_SCAN_STATUS_FINDINGS"
+    APP_DEPLOYMENT_SCAN_STATUS_NOT_SCANNED = "APP_DEPLOYMENT_SCAN_STATUS_NOT_SCANNED"
+    APP_DEPLOYMENT_SCAN_STATUS_PARTIAL = "APP_DEPLOYMENT_SCAN_STATUS_PARTIAL"
+    APP_DEPLOYMENT_SCAN_STATUS_UNAVAILABLE = "APP_DEPLOYMENT_SCAN_STATUS_UNAVAILABLE"
+
+
 class AppDeploymentState(Enum):
     CANCELLED = "CANCELLED"
     FAILED = "FAILED"
@@ -603,7 +933,8 @@ class AppDeploymentStatus:
     """Message corresponding with the deployment state."""
 
     state: Optional[AppDeploymentState] = None
-    """State of the deployment."""
+    """State of the deployment. A deployment starts in ``IN_PROGRESS`` and ends in ``SUCCEEDED``,
+    ``FAILED`` or ``CANCELLED``."""
 
     def as_dict(self) -> dict:
         """Serializes the AppDeploymentStatus into a dictionary suitable for use as a JSON request body."""
@@ -627,6 +958,41 @@ class AppDeploymentStatus:
     def from_dict(cls, d: Dict[str, Any]) -> AppDeploymentStatus:
         """Deserializes the AppDeploymentStatus from a dictionary."""
         return cls(message=d.get("message", None), state=_enum(d, "state", AppDeploymentState))
+
+
+@dataclass
+class AppHealthCheck:
+    """Deploy-time HTTP health check configuration for an app deployment."""
+
+    path: Optional[str] = None
+    """HTTP path to probe, e.g. "/health" or "/api/status"."""
+
+    timeout: Optional[Duration] = None
+    """Timeout to wait for the health check to pass before failing the deployment. If not set, a
+    default timeout is used."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AppHealthCheck into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.path is not None:
+            body["path"] = self.path
+        if self.timeout is not None:
+            body["timeout"] = self.timeout.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AppHealthCheck into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.path is not None:
+            body["path"] = self.path
+        if self.timeout is not None:
+            body["timeout"] = self.timeout
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AppHealthCheck:
+        """Deserializes the AppHealthCheck from a dictionary."""
+        return cls(path=d.get("path", None), timeout=_duration(d, "timeout"))
 
 
 @dataclass
@@ -969,6 +1335,7 @@ class AppManifestAppResourceUcSecurableSpecUcSecurablePermission(Enum):
 class AppManifestAppResourceUcSecurableSpecUcSecurableType(Enum):
     CONNECTION = "CONNECTION"
     FUNCTION = "FUNCTION"
+    MODEL_SERVICE = "MODEL_SERVICE"
     TABLE = "TABLE"
     VOLUME = "VOLUME"
 
@@ -1095,30 +1462,42 @@ class AppPermissionsDescription:
 @dataclass
 class AppResource:
     name: str
-    """Name of the App Resource."""
+    """Key that identifies the resource within the app. The app configuration (app.yaml) references the
+    resource by this key."""
 
     app: Optional[AppResourceApp] = None
+    """Another app in the workspace that this app is granted access to."""
 
     database: Optional[AppResourceDatabase] = None
+    """Lakebase Provisioned database the app is granted access to."""
 
     description: Optional[str] = None
     """Description of the App Resource."""
 
     experiment: Optional[AppResourceExperiment] = None
+    """MLflow experiment the app is granted access to."""
 
     genie_space: Optional[AppResourceGenieSpace] = None
+    """Genie space the app is granted access to."""
 
     job: Optional[AppResourceJob] = None
+    """Lakeflow job the app is granted access to."""
 
     postgres: Optional[AppResourcePostgres] = None
+    """Lakebase Autoscaling Postgres database the app is granted access to."""
 
     secret: Optional[AppResourceSecret] = None
+    """Secret the app is granted access to."""
 
     serving_endpoint: Optional[AppResourceServingEndpoint] = None
+    """Model serving endpoint the app is granted access to."""
 
     sql_warehouse: Optional[AppResourceSqlWarehouse] = None
+    """SQL warehouse the app is granted access to."""
 
     uc_securable: Optional[AppResourceUcSecurable] = None
+    """Unity Catalog securable (volume, table, function, connection or model service) the app is
+    granted a privilege on."""
 
     def as_dict(self) -> dict:
         """Serializes the AppResource into a dictionary suitable for use as a JSON request body."""
@@ -1200,8 +1579,10 @@ class AppResource:
 @dataclass
 class AppResourceApp:
     name: Optional[str] = None
+    """Name of the app to grant access to."""
 
     permission: Optional[AppResourceAppAppPermission] = None
+    """Permission to grant on that app."""
 
     def as_dict(self) -> dict:
         """Serializes the AppResourceApp into a dictionary suitable for use as a JSON request body."""
@@ -1234,10 +1615,13 @@ class AppResourceAppAppPermission(Enum):
 @dataclass
 class AppResourceDatabase:
     instance_name: str
+    """Name of the Lakebase database instance."""
 
     database_name: str
+    """Name of the database within the instance."""
 
     permission: AppResourceDatabaseDatabasePermission
+    """Permission to grant the app on the database."""
 
     def as_dict(self) -> dict:
         """Serializes the AppResourceDatabase into a dictionary suitable for use as a JSON request body."""
@@ -1278,8 +1662,10 @@ class AppResourceDatabaseDatabasePermission(Enum):
 @dataclass
 class AppResourceExperiment:
     experiment_id: str
+    """ID of the MLflow experiment."""
 
     permission: AppResourceExperimentExperimentPermission
+    """Permission to grant the app on the experiment."""
 
     def as_dict(self) -> dict:
         """Serializes the AppResourceExperiment into a dictionary suitable for use as a JSON request body."""
@@ -1319,8 +1705,10 @@ class AppResourceGenieSpace:
     name: str
 
     space_id: str
+    """ID of the Genie space."""
 
     permission: AppResourceGenieSpaceGenieSpacePermission
+    """Permission to grant the app on the Genie space."""
 
     def as_dict(self) -> dict:
         """Serializes the AppResourceGenieSpace into a dictionary suitable for use as a JSON request body."""
@@ -1404,10 +1792,15 @@ class AppResourceJobJobPermission(Enum):
 @dataclass
 class AppResourcePostgres:
     branch: Optional[str] = None
+    """Resource name of the Lakebase Autoscaling branch, in the form
+    ``projects/{project}/branches/{branch}``."""
 
     database: Optional[str] = None
+    """Resource name of the database within the branch, in the form
+    ``projects/{project}/branches/{branch}/databases/{database}``."""
 
     permission: Optional[AppResourcePostgresPostgresPermission] = None
+    """Permission to grant the app on the database."""
 
     def as_dict(self) -> dict:
         """Serializes the AppResourcePostgres into a dictionary suitable for use as a JSON request body."""
@@ -1583,10 +1976,15 @@ class AppResourceSqlWarehouseSqlWarehousePermission(Enum):
 @dataclass
 class AppResourceUcSecurable:
     securable_full_name: str
+    """Full name of the Unity Catalog securable. For volumes, tables and functions this is the
+    three-level catalog.schema.object name."""
 
     securable_type: AppResourceUcSecurableUcSecurableType
+    """Kind of Unity Catalog securable that ``securable_full_name`` refers to."""
 
     permission: AppResourceUcSecurableUcSecurablePermission
+    """Privilege to grant the app on the securable. The privilege must be valid for the securable type,
+    such as READ_VOLUME for a volume or SELECT for a table."""
 
     securable_kind: Optional[str] = None
     """The securable kind from Unity Catalog. See
@@ -1641,6 +2039,7 @@ class AppResourceUcSecurableUcSecurablePermission(Enum):
 class AppResourceUcSecurableUcSecurableType(Enum):
     CONNECTION = "CONNECTION"
     FUNCTION = "FUNCTION"
+    MODEL_SERVICE = "MODEL_SERVICE"
     TABLE = "TABLE"
     VOLUME = "VOLUME"
 
@@ -1650,7 +2049,9 @@ class AppThumbnail:
     """The thumbnail for an app."""
 
     thumbnail: Optional[str] = None
-    """The thumbnail image bytes."""
+    """The thumbnail image file, such as a PNG or JPEG image. In JSON the bytes are base64-encoded. An
+    update request must include a non-empty image. The service stores the image as a PNG of at most
+    320x180 pixels and crops an image that is not 16:9, so use a 16:9 image."""
 
     def as_dict(self) -> dict:
         """Serializes the AppThumbnail into a dictionary suitable for use as a JSON request body."""
@@ -1674,31 +2075,47 @@ class AppThumbnail:
 
 @dataclass
 class AppUpdate:
+    """Progress of an app update started by AsyncUpdateApp, together with the values the update
+    requested."""
+
     budget_policy_id: Optional[str] = None
+    """Budget policy ID requested by the update."""
 
     compute_max_instances: Optional[int] = None
-    """Maximum number of app instances. Must be set together with ``compute_min_instances``."""
+    """Maximum number of app instances the app is configured to run. Must be set together with
+    ``compute_min_instances``."""
 
     compute_min_instances: Optional[int] = None
-    """Minimum number of app instances. Must be set together with ``compute_max_instances``."""
+    """Minimum number of app instances the app is configured to run. Must be set together with
+    ``compute_max_instances``."""
 
     compute_size: Optional[ComputeSize] = None
+    """Compute size requested by the update."""
 
     description: Optional[str] = None
+    """Description requested by the update."""
 
     forward_user_access_token: Optional[bool] = None
     """Forward the user's access token to the app. Requires stopping and starting app compute to take
     effect."""
 
     git_repository: Optional[GitRepository] = None
+    """Git repository configuration requested by the update."""
 
     resources: Optional[List[AppResource]] = None
+    """Resources requested by the update."""
 
     status: Optional[AppUpdateUpdateStatus] = None
+    """Progress of the update."""
+
+    telemetry_export_destinations: Optional[List[TelemetryExportDestination]] = None
+    """Telemetry export destinations requested by the update."""
 
     usage_policy_id: Optional[str] = None
+    """Usage policy ID requested by the update."""
 
     user_api_scopes: Optional[List[str]] = None
+    """User API scopes requested by the update."""
 
     def as_dict(self) -> dict:
         """Serializes the AppUpdate into a dictionary suitable for use as a JSON request body."""
@@ -1721,6 +2138,8 @@ class AppUpdate:
             body["resources"] = [v.as_dict() for v in self.resources]
         if self.status:
             body["status"] = self.status.as_dict()
+        if self.telemetry_export_destinations:
+            body["telemetry_export_destinations"] = [v.as_dict() for v in self.telemetry_export_destinations]
         if self.usage_policy_id is not None:
             body["usage_policy_id"] = self.usage_policy_id
         if self.user_api_scopes:
@@ -1748,6 +2167,8 @@ class AppUpdate:
             body["resources"] = self.resources
         if self.status:
             body["status"] = self.status
+        if self.telemetry_export_destinations:
+            body["telemetry_export_destinations"] = self.telemetry_export_destinations
         if self.usage_policy_id is not None:
             body["usage_policy_id"] = self.usage_policy_id
         if self.user_api_scopes:
@@ -1767,6 +2188,9 @@ class AppUpdate:
             git_repository=_from_dict(d, "git_repository", GitRepository),
             resources=_repeated_dict(d, "resources", AppResource),
             status=_from_dict(d, "status", AppUpdateUpdateStatus),
+            telemetry_export_destinations=_repeated_dict(
+                d, "telemetry_export_destinations", TelemetryExportDestination
+            ),
             usage_policy_id=d.get("usage_policy_id", None),
             user_api_scopes=d.get("user_api_scopes", None),
         )
@@ -1775,8 +2199,10 @@ class AppUpdate:
 @dataclass
 class AppUpdateUpdateStatus:
     message: Optional[str] = None
+    """Human-readable detail about the update state."""
 
     state: Optional[AppUpdateUpdateStatusUpdateState] = None
+    """State of the update."""
 
     def as_dict(self) -> dict:
         """Serializes the AppUpdateUpdateStatus into a dictionary suitable for use as a JSON request body."""
@@ -1819,10 +2245,10 @@ class ApplicationState(Enum):
 @dataclass
 class ApplicationStatus:
     message: Optional[str] = None
-    """Application status message"""
+    """Human-readable detail about the application state."""
 
     running_instances: Optional[int] = None
-    """The number of running instances of this application."""
+    """The number of app instances whose application process is running."""
 
     state: Optional[ApplicationState] = None
     """State of the application."""
@@ -1878,11 +2304,10 @@ class ComputeState(Enum):
 @dataclass
 class ComputeStatus:
     active_instances: Optional[int] = None
-    """The number of compute instances currently serving requests for this application. An instance is
-    considered active if it is reachable and ready to handle requests."""
+    """The number of active compute instances currently used and billed for this application."""
 
     message: Optional[str] = None
-    """Compute status message"""
+    """Human-readable detail about the compute state."""
 
     state: Optional[ComputeState] = None
     """State of the app compute."""
@@ -2324,12 +2749,49 @@ class GitSource:
 
 
 @dataclass
-class ListAppDeploymentsResponse:
-    app_deployments: Optional[List[AppDeployment]] = None
-    """Deployment history of the app."""
+class ListAppDeploymentScanFindingsResponse:
+    """Response message for ListAppDeploymentScanFindings."""
+
+    app_deployment_scan_findings: Optional[List[AppDeploymentScanFinding]] = None
+    """The scan findings for the deployment."""
 
     next_page_token: Optional[str] = None
-    """Pagination token to request the next page of apps."""
+    """Pagination token to request the next page of findings."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListAppDeploymentScanFindingsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.app_deployment_scan_findings:
+            body["app_deployment_scan_findings"] = [v.as_dict() for v in self.app_deployment_scan_findings]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListAppDeploymentScanFindingsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.app_deployment_scan_findings:
+            body["app_deployment_scan_findings"] = self.app_deployment_scan_findings
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListAppDeploymentScanFindingsResponse:
+        """Deserializes the ListAppDeploymentScanFindingsResponse from a dictionary."""
+        return cls(
+            app_deployment_scan_findings=_repeated_dict(d, "app_deployment_scan_findings", AppDeploymentScanFinding),
+            next_page_token=d.get("next_page_token", None),
+        )
+
+
+@dataclass
+class ListAppDeploymentsResponse:
+    app_deployments: Optional[List[AppDeployment]] = None
+    """Deployment history of the app, most recent deployment first."""
+
+    next_page_token: Optional[str] = None
+    """Pagination token to request the next page of deployments."""
 
     def as_dict(self) -> dict:
         """Serializes the ListAppDeploymentsResponse into a dictionary suitable for use as a JSON request body."""
@@ -2360,10 +2822,12 @@ class ListAppDeploymentsResponse:
 
 @dataclass
 class ListAppsResponse:
+    """A page of apps. ListApps does not return a total count."""
+
     apps: Optional[List[App]] = None
 
     next_page_token: Optional[str] = None
-    """Pagination token to request the next page of apps."""
+    """Opaque token to request the next page of apps."""
 
     def as_dict(self) -> dict:
         """Serializes the ListAppsResponse into a dictionary suitable for use as a JSON request body."""
@@ -2519,11 +2983,46 @@ class Operation:
         )
 
 
+class ScanFindingCategory(Enum):
+    """The category of a scan finding."""
+
+    SCAN_FINDING_CATEGORY_CODE_ANALYSIS = "SCAN_FINDING_CATEGORY_CODE_ANALYSIS"
+    SCAN_FINDING_CATEGORY_DEPENDENCIES = "SCAN_FINDING_CATEGORY_DEPENDENCIES"
+    SCAN_FINDING_CATEGORY_SECRETS = "SCAN_FINDING_CATEGORY_SECRETS"
+
+
+class ScanFindingScannerType(Enum):
+    """The scanner that produced a finding."""
+
+    SCAN_FINDING_SCANNER_TYPE_SEMGREP = "SCAN_FINDING_SCANNER_TYPE_SEMGREP"
+
+
+class ScanFindingSeverity(Enum):
+    """Severity of a scan finding, as reported by the scanner."""
+
+    SCAN_FINDING_SEVERITY_ERROR = "SCAN_FINDING_SEVERITY_ERROR"
+    SCAN_FINDING_SEVERITY_INFO = "SCAN_FINDING_SEVERITY_INFO"
+    SCAN_FINDING_SEVERITY_WARNING = "SCAN_FINDING_SEVERITY_WARNING"
+
+
+class ScanFindingStatus(Enum):
+    """User triage state for a single scan finding."""
+
+    SCAN_FINDING_STATUS_IGNORED = "SCAN_FINDING_STATUS_IGNORED"
+    SCAN_FINDING_STATUS_IN_PROGRESS = "SCAN_FINDING_STATUS_IN_PROGRESS"
+    SCAN_FINDING_STATUS_RESOLVED = "SCAN_FINDING_STATUS_RESOLVED"
+
+
 @dataclass
 class Space:
+    """An app space groups Databricks apps and shares configuration across them. Resources, user API
+    scopes and the usage policy configured on a space apply to every app in the space. See
+    https://docs.databricks.com/aws/en/dev-tools/databricks-apps/app-spaces."""
+
     name: str
     """The name of the app space. The name must contain only lowercase alphanumeric characters and
-    hyphens. It must be unique within the workspace."""
+    hyphens. It must be unique within the workspace. It can't start or end with a hyphen, and it
+    can't be changed after the space is created."""
 
     assume_group_id: Optional[str] = None
     """The group whose permissions users assume via Role Authorization for apps in this space. When
@@ -2531,7 +3030,7 @@ class Space:
     Set only at space creation."""
 
     create_time: Optional[Timestamp] = None
-    """The creation time of the app space. Formatted timestamp in ISO 6801."""
+    """The creation time of the app space. Formatted timestamp in ISO 8601."""
 
     creator: Optional[str] = None
     """The email of the user that created the app space."""
@@ -2553,19 +3052,23 @@ class Space:
     in the space."""
 
     service_principal_client_id: Optional[str] = None
-    """The service principal client ID for the app space."""
+    """OAuth client ID of the app space's service principal."""
 
     service_principal_id: Optional[int] = None
-    """The service principal ID for the app space."""
+    """Numeric ID of the app space's service principal."""
 
     service_principal_name: Optional[str] = None
-    """The service principal name for the app space."""
+    """Display name of the app space's service principal."""
+
+    space_type: Optional[SpaceType] = None
+    """The kind of app space. A default space is available to every workspace user and can't be updated
+    or deleted."""
 
     status: Optional[SpaceStatus] = None
     """The status of the app space."""
 
     update_time: Optional[Timestamp] = None
-    """The update time of the app space. Formatted timestamp in ISO 6801."""
+    """The update time of the app space. Formatted timestamp in ISO 8601."""
 
     updater: Optional[str] = None
     """The email of the user that last updated the app space."""
@@ -2574,7 +3077,8 @@ class Space:
     """The usage policy ID for managing cost at the space level."""
 
     user_api_scopes: Optional[List[str]] = None
-    """OAuth scopes for apps in the space."""
+    """API scopes that apps in the space can request for user authorization. See
+    https://docs.databricks.com/aws/en/dev-tools/databricks-apps/auth."""
 
     def as_dict(self) -> dict:
         """Serializes the Space into a dictionary suitable for use as a JSON request body."""
@@ -2603,6 +3107,8 @@ class Space:
             body["service_principal_id"] = self.service_principal_id
         if self.service_principal_name is not None:
             body["service_principal_name"] = self.service_principal_name
+        if self.space_type is not None:
+            body["space_type"] = self.space_type.value
         if self.status:
             body["status"] = self.status.as_dict()
         if self.update_time is not None:
@@ -2642,6 +3148,8 @@ class Space:
             body["service_principal_id"] = self.service_principal_id
         if self.service_principal_name is not None:
             body["service_principal_name"] = self.service_principal_name
+        if self.space_type is not None:
+            body["space_type"] = self.space_type
         if self.status:
             body["status"] = self.status
         if self.update_time is not None:
@@ -2670,6 +3178,7 @@ class Space:
             service_principal_client_id=d.get("service_principal_client_id", None),
             service_principal_id=_int64(d, "service_principal_id"),
             service_principal_name=d.get("service_principal_name", None),
+            space_type=_enum(d, "space_type", SpaceType),
             status=_from_dict(d, "status", SpaceStatus),
             update_time=_timestamp(d, "update_time"),
             updater=d.get("updater", None),
@@ -2717,6 +3226,13 @@ class SpaceStatusSpaceState(Enum):
     SPACE_DELETING = "SPACE_DELETING"
     SPACE_ERROR = "SPACE_ERROR"
     SPACE_UPDATING = "SPACE_UPDATING"
+
+
+class SpaceType(Enum):
+    """The kind of app space."""
+
+    SPACE_TYPE_DEFAULT = "SPACE_TYPE_DEFAULT"
+    SPACE_TYPE_STANDARD = "SPACE_TYPE_STANDARD"
 
 
 @dataclass
@@ -2819,6 +3335,7 @@ class TelemetryExportDestination:
     """A single telemetry export destination with its configuration and status."""
 
     unity_catalog: Optional[UnityCatalog] = None
+    """Unity Catalog tables that receive the telemetry."""
 
     def as_dict(self) -> dict:
         """Serializes the TelemetryExportDestination into a dictionary suitable for use as a JSON request body."""
@@ -2845,13 +3362,16 @@ class UnityCatalog:
     """Unity Catalog Destinations for OTEL telemetry export."""
 
     logs_table: str
-    """Unity Catalog table for OTEL logs."""
+    """Three-level name of the Unity Catalog table that receives OpenTelemetry logs. The table is
+    created if it does not exist."""
 
     metrics_table: str
-    """Unity Catalog table for OTEL metrics."""
+    """Three-level name of the Unity Catalog table that receives OpenTelemetry metrics. The table is
+    created if it does not exist."""
 
     traces_table: str
-    """Unity Catalog table for OTEL traces (spans)."""
+    """Three-level name of the Unity Catalog table that receives OpenTelemetry traces (spans). The
+    table is created if it does not exist."""
 
     def as_dict(self) -> dict:
         """Serializes the UnityCatalog into a dictionary suitable for use as a JSON request body."""
@@ -3082,7 +3602,14 @@ class AppsAPI:
         of the update can be checked with the GetAppUpdate method.
 
         :param app_name: str
+          The name of the app to update.
         :param update_mask: str
+          Comma-separated names of the ``app`` fields to update, such as ``description`` or ``resources``. A
+          field named in the mask but absent from ``app`` is cleared, except ``compute_size``, which resets to
+          ``MEDIUM``. Sent in the request body together with ``app``. Name ``custom_domains`` explicitly to
+          update it; a ``*`` mask excludes it. Apps in a space can update ``description`` and, when supported
+          by the space, ``resources``.
+
           The field mask must be a single string, with multiple fields separated by commas (no spaces). The
           field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
           ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
@@ -3093,6 +3620,8 @@ class AppsAPI:
           fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
           API changes in the future.
         :param app: :class:`App` (optional)
+          The new values for the app. Only the fields named in ``update_mask`` are applied; the others must
+          still be valid.
 
         :returns:
           Long-running operation waiter for :class:`AppUpdate`.
@@ -3122,7 +3651,7 @@ class AppsAPI:
         return self.create_update(app=app, app_name=app_name, update_mask=update_mask).result(timeout=timeout)
 
     def delete(self, name: str) -> App:
-        """Deletes an app.
+        """Deletes an app and the dedicated service principal created for it.
 
         :param name: str
           The name of the app.
@@ -3142,7 +3671,7 @@ class AppsAPI:
         return App.from_dict(res)
 
     def delete_app_thumbnail(self, name: str):
-        """Deletes the thumbnail for an app.
+        """Deletes the thumbnail for an app. Requires the CAN MANAGE permission on the app.
 
         :param name: str
           The name of the app.
@@ -3161,7 +3690,8 @@ class AppsAPI:
         self._api.do("DELETE", f"/api/2.0/apps/{name}/thumbnail", headers=headers)
 
     def delete_space(self, name: str) -> DeleteSpaceOperation:
-        """Deletes an app space.
+        """Deletes the app space with the supplied name. Spaces are identified by name, not by id. The
+        workspace's default space can't be deleted.
 
         :param name: str
           The name of the app space.
@@ -3182,7 +3712,9 @@ class AppsAPI:
         return DeleteSpaceOperation(self, operation)
 
     def deploy(self, app_name: str, app_deployment: AppDeployment) -> Wait[AppDeployment]:
-        """Creates an app deployment for the app with the supplied name.
+        """Creates an app deployment for the app with the supplied name. The call returns while the deployment is
+        still ``IN_PROGRESS``; poll the deployment until it reaches a terminal state. The request fails with
+        RESOURCE_CONFLICT if another deployment of the same app is still pending and has not timed out.
 
         :param app_name: str
           The name of the app.
@@ -3237,6 +3769,27 @@ class AppsAPI:
 
         res = self._api.do("GET", f"/api/2.0/apps/{name}", headers=headers)
         return App.from_dict(res)
+
+    def get_app_deployment_scan_finding(self, name: str) -> AppDeploymentScanFinding:
+        """Retrieves a single security scan finding for an app deployment.
+
+        :param name: str
+          The resource name of the finding, in the form
+          ``apps/{app}/deployments/{deployment}/scanFindings/{finding_id}``.
+
+        :returns: :class:`AppDeploymentScanFinding`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/{name}", headers=headers)
+        return AppDeploymentScanFinding.from_dict(res)
 
     def get_deployment(self, app_name: str, deployment_id: str) -> AppDeployment:
         """Retrieves information for the app deployment with the supplied name and deployment id.
@@ -3301,7 +3854,8 @@ class AppsAPI:
         return AppPermissions.from_dict(res)
 
     def get_space(self, name: str) -> Space:
-        """Retrieves information for the app space with the supplied name.
+        """Retrieves information for the app space with the supplied name. Spaces are identified by name, not by
+        id.
 
         :param name: str
           The name of the app space.
@@ -3368,7 +3922,8 @@ class AppsAPI:
         :param page_size: int (optional)
           Upper bound for items returned.
         :param page_token: str (optional)
-          Pagination token to go to the next page of apps. Requests first page if absent.
+          Opaque token from a previous response. Omit it to request the first page. If a token is rejected,
+          restart the listing without it.
         :param space: str (optional)
           Filter apps by app space name. When specified, only apps belonging to this space are returned.
 
@@ -3399,17 +3954,55 @@ class AppsAPI:
                 return
             query["page_token"] = json["next_page_token"]
 
+    def list_app_deployment_scan_findings(
+        self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> Iterator[AppDeploymentScanFinding]:
+        """Lists the security scan findings for an app deployment.
+
+        :param parent: str
+          The parent deployment whose findings to list, in the form ``apps/{app}/deployments/{deployment}``.
+        :param page_size: int (optional)
+          Upper bound for the number of findings returned.
+        :param page_token: str (optional)
+          Pagination token to request the next page. Requests the first page if absent.
+
+        :returns: Iterator over :class:`AppDeploymentScanFinding`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do("GET", f"/api/2.0/{parent}/scanFindings", query=query, headers=headers)
+            if "app_deployment_scan_findings" in json:
+                for v in json["app_deployment_scan_findings"]:
+                    yield AppDeploymentScanFinding.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
+
     def list_deployments(
         self, app_name: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> Iterator[AppDeployment]:
-        """Lists all app deployments for the app with the supplied name.
+        """Lists all app deployments for the app with the supplied name. The history holds only the app's most
+        recent deployments.
 
         :param app_name: str
           The name of the app.
         :param page_size: int (optional)
-          Upper bound for items returned.
+          Upper bound for items returned. The default is 100 and the maximum is 1000.
         :param page_token: str (optional)
-          Pagination token to go to the next page of apps. Requests first page if absent.
+          Pagination token to go to the next page of deployments. Requests first page if absent.
 
         :returns: Iterator over :class:`AppDeployment`
         """
@@ -3468,6 +4061,44 @@ class AppsAPI:
             if "next_page_token" not in json or not json["next_page_token"]:
                 return
             query["page_token"] = json["next_page_token"]
+
+    def rollback(self, name: str, deployment_id: str) -> Wait[AppDeployment]:
+        """Rolls back an app to a previously succeeded deployment. For scalable/container apps this relaunches
+        the image the target deployment already built, skipping the source download and build phases, so a
+        rollback is significantly faster than a fresh deployment.
+
+        :param name: str
+          The name of the app to roll back.
+        :param deployment_id: str
+          The id of the succeeded deployment to roll back to.
+
+        :returns:
+          Long-running operation waiter for :class:`AppDeployment`.
+          See :method:wait_get_deployment_app_succeeded for more details.
+        """
+
+        body = {}
+        if deployment_id is not None:
+            body["deployment_id"] = deployment_id
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        op_response = self._api.do("POST", f"/api/2.0/apps/{name}/rollback", body=body, headers=headers)
+        return Wait(
+            self.wait_get_deployment_app_succeeded,
+            response=AppDeployment.from_dict(op_response),
+            app_name=name,
+            deployment_id=op_response["deployment_id"],
+        )
+
+    def rollback_and_wait(self, name: str, deployment_id: str, timeout=timedelta(minutes=20)) -> AppDeployment:
+        return self.rollback(deployment_id=deployment_id, name=name).result(timeout=timeout)
 
     def set_permissions(
         self, app_name: str, *, access_control_list: Optional[List[AppAccessControlRequest]] = None
@@ -3552,7 +4183,12 @@ class AppsAPI:
         return self.stop(name=name).result(timeout=timeout)
 
     def update(self, name: str, app: App) -> App:
-        """Updates the app with the supplied name.
+        """Updates the app with the supplied name. Omitted ``description``, ``resources``, ``user_api_scopes``,
+        ``telemetry_export_destinations``, and ``git_repository`` are cleared. Include their current values to
+        preserve them. Clearing ``git_repository`` also resets the default git source and source code path,
+        and the request is rejected when git-backed apps are enforced for the workspace. Omission behavior for
+        other fields is field-specific. For partial updates, use the Create an app update API (``POST
+        /api/2.0/apps/{app_name}/update``) with an explicit ``update_mask``.
 
         :param name: str
           The name of the app. The name must contain only lowercase alphanumeric characters and hyphens. It
@@ -3576,8 +4212,41 @@ class AppsAPI:
         res = self._api.do("PATCH", f"/api/2.0/apps/{name}", body=body, headers=headers)
         return App.from_dict(res)
 
+    def update_app_deployment_scan_finding(
+        self, name: str, app_deployment_scan_finding: AppDeploymentScanFinding, update_mask: FieldMask
+    ) -> AppDeploymentScanFinding:
+        """Updates the triage status (resolved / ignored / in-progress) of a single scan finding.
+
+        :param name: str
+          The resource name of the finding, in the form
+          ``apps/{app}/deployments/{deployment}/scanFindings/{finding_id}``.
+        :param app_deployment_scan_finding: :class:`AppDeploymentScanFinding`
+          The finding to update. ``name`` identifies the finding and ``status`` is the new triage status.
+        :param update_mask: FieldMask
+          The fields to update. Must be exactly ``status``, the only updatable field on a scan finding.
+
+        :returns: :class:`AppDeploymentScanFinding`
+        """
+
+        body = app_deployment_scan_finding.as_dict()
+        query = {}
+        if update_mask is not None:
+            query["update_mask"] = update_mask.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("PATCH", f"/api/2.0/{name}", query=query, body=body, headers=headers)
+        return AppDeploymentScanFinding.from_dict(res)
+
     def update_app_thumbnail(self, name: str, *, app_thumbnail: Optional[AppThumbnail] = None) -> AppThumbnail:
-        """Updates the thumbnail for an app.
+        """Sets or replaces the thumbnail for an app. Requires the CAN MANAGE permission on the app. The response
+        is an empty object and does not include the stored image.
 
         :param name: str
           The name of the app.
@@ -3630,23 +4299,19 @@ class AppsAPI:
         return AppPermissions.from_dict(res)
 
     def update_space(self, name: str, space: Space, update_mask: FieldMask) -> UpdateSpaceOperation:
-        """Updates an app space. The update process is asynchronous and the status of the update can be checked
-        with the GetSpaceOperation method.
+        """Updates the app space with the supplied name. Spaces are identified by name, not by id. The
+        workspace's default space can't be updated. The update process is asynchronous and the status of the
+        update can be checked with the GetSpaceOperation method.
 
         :param name: str
           The name of the app space. The name must contain only lowercase alphanumeric characters and hyphens.
-          It must be unique within the workspace.
+          It must be unique within the workspace. It can't start or end with a hyphen, and it can't be changed
+          after the space is created.
         :param space: :class:`Space`
         :param update_mask: FieldMask
-          The field mask must be a single string, with multiple fields separated by commas (no spaces). The
-          field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
-          ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
-          the entire collection field can be specified. Field names must exactly match the resource field
-          names.
-
-          A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
-          fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
-          API changes in the future.
+          Comma-separated names of the ``space`` fields to update, such as ``description`` or ``resources``. A
+          field named in the mask but absent from ``space`` is cleared. Sent as a query parameter, not in the
+          ``space`` body.
 
         :returns: :class:`Operation`
         """

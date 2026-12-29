@@ -29,15 +29,16 @@ _LOG = logging.getLogger("databricks.sdk")
 @dataclass
 class AccessControlRequest:
     group_name: Optional[str] = None
-    """name of the group"""
+    """Display name of the group."""
 
     permission_level: Optional[PermissionLevel] = None
+    """Permission level to grant to the principal."""
 
     service_principal_name: Optional[str] = None
-    """application ID of a service principal"""
+    """Application ID of the service principal."""
 
     user_name: Optional[str] = None
-    """name of the user"""
+    """Username of the user, which is the user's email address."""
 
     def as_dict(self) -> dict:
         """Serializes the AccessControlRequest into a dictionary suitable for use as a JSON request body."""
@@ -79,19 +80,19 @@ class AccessControlRequest:
 @dataclass
 class AccessControlResponse:
     all_permissions: Optional[List[Permission]] = None
-    """All permissions."""
+    """Permission levels the principal holds on the object, both granted directly and inherited."""
 
     display_name: Optional[str] = None
     """Display name of the user or service principal."""
 
     group_name: Optional[str] = None
-    """name of the group"""
+    """Display name of the group."""
 
     service_principal_name: Optional[str] = None
-    """Name of the service principal."""
+    """Application ID of the service principal."""
 
     user_name: Optional[str] = None
-    """name of the user"""
+    """Username of the user, which is the user's email address."""
 
     def as_dict(self) -> dict:
         """Serializes the AccessControlResponse into a dictionary suitable for use as a JSON request body."""
@@ -137,25 +138,33 @@ class AccessControlResponse:
 
 @dataclass
 class AccountGroup:
+    """Represents a group of users, service principals and other groups in the Databricks account.
+    Members inherit the permissions that are granted to the group."""
+
     account_id: Optional[str] = None
-    """Databricks account ID"""
+    """Identifies the Databricks account that the group belongs to."""
 
     display_name: Optional[str] = None
-    """String that represents a human-readable group name"""
+    """Identifies the group by a human-readable name. The name must be unique within the account and
+    must not exceed 255 characters."""
 
     external_id: Optional[str] = None
-    """external_id should be unique for identifying groups"""
+    """Identifies the group in an external identity provider. Identity providers use it to match the
+    groups they manage to Databricks groups, so it should be unique among the groups in the account."""
 
     id: Optional[str] = None
-    """Databricks group ID"""
+    """Identifies the group within Databricks. Databricks generates the ID when the group is created."""
 
     members: Optional[List[ComplexValue]] = None
+    """Lists the members of the group. Each entry identifies a user, service principal or group in the
+    account by its ID in the value sub-attribute."""
 
     meta: Optional[ResourceMeta] = None
     """Container for the group identifier. Workspace local versus account."""
 
     roles: Optional[List[ComplexValue]] = None
-    """Indicates if the group has the admin role."""
+    """Lists the account roles that are assigned to the group. The only supported role value is
+    ``account_admin``."""
 
     def as_dict(self) -> dict:
         """Serializes the AccountGroup into a dictionary suitable for use as a JSON request body."""
@@ -211,25 +220,35 @@ class AccountGroup:
 
 @dataclass
 class AccountServicePrincipal:
+    """Represents a service principal in the Databricks account. Service principals are identities for
+    jobs, automated tools and systems such as scripts, apps and CI/CD platforms."""
+
     account_id: Optional[str] = None
-    """Databricks account ID"""
+    """Identifies the Databricks account that the service principal belongs to."""
 
     active: Optional[bool] = None
-    """If this user is active"""
+    """Indicates whether the service principal is active. A deactivated service principal cannot
+    authenticate or access Databricks APIs, but it keeps its permissions."""
 
     application_id: Optional[str] = None
-    """UUID relating to the service principal"""
+    """Identifies the service principal when it authenticates to Databricks. Databricks generates the
+    application ID, except on Azure, where it can be the application ID of a Microsoft Entra ID
+    service principal."""
 
     display_name: Optional[str] = None
-    """String that represents a concatenation of given and family names."""
+    """Identifies the service principal by a human-readable name."""
 
     external_id: Optional[str] = None
+    """Identifies the service principal in an external identity provider. Identity providers use it to
+    match the service principals they manage to Databricks service principals."""
 
     id: Optional[str] = None
-    """Databricks service principal ID."""
+    """Identifies the service principal within Databricks. Databricks generates the ID when the service
+    principal is created."""
 
     roles: Optional[List[ComplexValue]] = None
-    """Indicates if the group has the admin role."""
+    """Lists the account roles that are assigned to the service principal. The only supported role
+    value is ``account_admin``."""
 
     def as_dict(self) -> dict:
         """Serializes the AccountServicePrincipal into a dictionary suitable for use as a JSON request body."""
@@ -598,7 +617,7 @@ class GetPasswordPermissionLevelsResponse:
 @dataclass
 class GetPermissionLevelsResponse:
     permission_levels: Optional[List[PermissionsDescription]] = None
-    """Specific permission levels"""
+    """Permission levels that can be granted on objects of the requested type."""
 
     def as_dict(self) -> dict:
         """Serializes the GetPermissionLevelsResponse into a dictionary suitable for use as a JSON request body."""
@@ -764,7 +783,7 @@ class ListAccountGroupsResponse:
     """Total results returned in the response."""
 
     resources: Optional[List[AccountGroup]] = None
-    """User objects returned in the response."""
+    """Group objects returned in the response."""
 
     start_index: Optional[int] = None
     """Starting index of all the results that matched the request filters. First item is number 1."""
@@ -815,7 +834,7 @@ class ListAccountServicePrincipalsResponse:
     """Total results returned in the response."""
 
     resources: Optional[List[AccountServicePrincipal]] = None
-    """User objects returned in the response."""
+    """Lists the service principals that are returned in the response."""
 
     start_index: Optional[int] = None
     """Starting index of all the results that matched the request filters. First item is number 1."""
@@ -972,6 +991,45 @@ class ListGroupsResponse:
 
 class ListResponseSchema(Enum):
     URN_IETF_PARAMS_SCIM_API_MESSAGES_2_0_LIST_RESPONSE = "urn:ietf:params:scim:api:messages:2.0:ListResponse"
+
+
+@dataclass
+class ListRestrictedSharingGroupsResponse:
+    """A page of restricted sharing groups in the caller's workspace."""
+
+    next_page_token: Optional[str] = None
+    """A token that can be sent as page_token to retrieve the next page. If this field is omitted,
+    there are no subsequent pages."""
+
+    restricted_sharing_groups: Optional[List[RestrictedSharingGroup]] = None
+    """The restricted sharing groups in the workspace. Only groups that still belong to the caller's
+    account are returned."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListRestrictedSharingGroupsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.restricted_sharing_groups:
+            body["restricted_sharing_groups"] = [v.as_dict() for v in self.restricted_sharing_groups]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListRestrictedSharingGroupsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.restricted_sharing_groups:
+            body["restricted_sharing_groups"] = self.restricted_sharing_groups
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListRestrictedSharingGroupsResponse:
+        """Deserializes the ListRestrictedSharingGroupsResponse from a dictionary."""
+        return cls(
+            next_page_token=d.get("next_page_token", None),
+            restricted_sharing_groups=_repeated_dict(d, "restricted_sharing_groups", RestrictedSharingGroup),
+        )
 
 
 @dataclass
@@ -1156,11 +1214,20 @@ class Name:
 
 @dataclass
 class ObjectPermissions:
+    """The permissions set on an object, with one entry per principal that holds a permission on it."""
+
     access_control_list: Optional[List[AccessControlResponse]] = None
+    """Permissions on the object, with one entry per principal. Each entry lists the principal's direct
+    and inherited permission levels."""
 
     object_id: Optional[str] = None
+    """Path that identifies the object in the access control list, built from the object type and the
+    object id."""
 
     object_type: Optional[str] = None
+    """Type of the object, as recorded in the access control list. It can differ from the
+    ``request_object_type`` path segment, for example a request for ``clusters`` returns
+    ``cluster``."""
 
     def as_dict(self) -> dict:
         """Serializes the ObjectPermissions into a dictionary suitable for use as a JSON request body."""
@@ -1479,10 +1546,15 @@ class PatchSchema(Enum):
 @dataclass
 class Permission:
     inherited: Optional[bool] = None
+    """Whether the permission is inherited from a parent object or the root object instead of being
+    granted directly on the object."""
 
     inherited_from_object: Optional[List[str]] = None
+    """Paths of the objects the permission is inherited from. It is only set when ``inherited`` is
+    true."""
 
     permission_level: Optional[PermissionLevel] = None
+    """Permission level the principal holds on the object."""
 
     def as_dict(self) -> dict:
         """Serializes the Permission into a dictionary suitable for use as a JSON request body."""
@@ -1648,8 +1720,10 @@ class PermissionOutput:
 @dataclass
 class PermissionsDescription:
     description: Optional[str] = None
+    """Human-readable description of the permission level."""
 
     permission_level: Optional[PermissionLevel] = None
+    """Permission level that can be granted on the object."""
 
     def as_dict(self) -> dict:
         """Serializes the PermissionsDescription into a dictionary suitable for use as a JSON request body."""
@@ -1755,7 +1829,8 @@ class ResourceInfo:
     """The legacy acl path of the current resource."""
 
     parent_resource_info: Optional[ResourceInfo] = None
-    """Parent resource info for the current resource. The parent may have another parent."""
+    """Deprecated: use ``contributing_resources``. Parent resource info for the current resource. The
+    parent may have another parent."""
 
     def as_dict(self) -> dict:
         """Serializes the ResourceInfo into a dictionary suitable for use as a JSON request body."""
@@ -1813,6 +1888,57 @@ class ResourceMeta:
     def from_dict(cls, d: Dict[str, Any]) -> ResourceMeta:
         """Deserializes the ResourceMeta from a dictionary."""
         return cls(resource_type=d.get("resourceType", None))
+
+
+@dataclass
+class RestrictedSharingGroup:
+    """A RestrictedSharingGroup is a group on the workspace's restrict sharing list. The group must
+    belong to the caller's account. A user or service principal acting as the group, or as a group
+    nested under it, can't share workspace assets owned by that group. Users and service principals
+    acting as their own identities aren't affected."""
+
+    group_display_name: Optional[str] = None
+    """The display name of the restricted group."""
+
+    name: Optional[str] = None
+    """The resource name of the restricted sharing group. Format:
+    ``restricted-sharing-groups/{restricted_sharing_group_id}`` Example:
+    ``restricted-sharing-groups/123``"""
+
+    restricted_sharing_group_id: Optional[str] = None
+    """The numeric id of the restricted group. The group must belong to the caller's account and can't
+    be a system group."""
+
+    def as_dict(self) -> dict:
+        """Serializes the RestrictedSharingGroup into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.group_display_name is not None:
+            body["group_display_name"] = self.group_display_name
+        if self.name is not None:
+            body["name"] = self.name
+        if self.restricted_sharing_group_id is not None:
+            body["restricted_sharing_group_id"] = self.restricted_sharing_group_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the RestrictedSharingGroup into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.group_display_name is not None:
+            body["group_display_name"] = self.group_display_name
+        if self.name is not None:
+            body["name"] = self.name
+        if self.restricted_sharing_group_id is not None:
+            body["restricted_sharing_group_id"] = self.restricted_sharing_group_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> RestrictedSharingGroup:
+        """Deserializes the RestrictedSharingGroup from a dictionary."""
+        return cls(
+            group_display_name=d.get("group_display_name", None),
+            name=d.get("name", None),
+            restricted_sharing_group_id=d.get("restricted_sharing_group_id", None),
+        )
 
 
 @dataclass
@@ -2486,15 +2612,20 @@ class AccountGroupsV2API:
         """Creates a group in the Databricks account with a unique name, using the supplied group details.
 
         :param display_name: str (optional)
-          String that represents a human-readable group name
+          Sets the human-readable name of the group. The name must be unique within the account and must not
+          exceed 255 characters.
         :param external_id: str (optional)
+          Sets the identifier of the group in an external identity provider.
         :param id: str (optional)
-          Databricks group ID
+          Identifies the group within Databricks.
         :param members: List[:class:`ComplexValue`] (optional)
+          Lists the members of the group. Each entry identifies a user, service principal or group in the
+          account by its ID in the value sub-attribute.
         :param meta: :class:`ResourceMeta` (optional)
           Container for the group identifier. Workspace local versus account.
         :param roles: List[:class:`ComplexValue`] (optional)
-          Indicates if the group has the admin role.
+          Lists the account roles that are assigned to the group. The only supported role value is
+          ``account_admin``.
 
         :returns: :class:`AccountGroup`
         """
@@ -2570,7 +2701,7 @@ class AccountGroupsV2API:
         :param attributes: str (optional)
           Comma-separated list of attributes to return in response.
         :param count: int (optional)
-          Desired number of results per page. Default is 10000.
+          Specifies the number of results per page. When omitted, the server uses its default page size.
         :param excluded_attributes: str (optional)
           Comma-separated list of attributes to exclude in response.
         :param filter: str (optional)
@@ -2626,8 +2757,9 @@ class AccountGroupsV2API:
         """Partially updates the details of a group.
 
         :param id: str
-          Unique ID in the Databricks workspace.
+          Unique ID for a group in the Databricks account.
         :param operations: List[:class:`Patch`] (optional)
+          Lists the patch operations to apply to the group.
         :param schemas: List[:class:`PatchSchema`] (optional)
           The schema of the patch request. Must be ["urn:ietf:params:scim:api:messages:2.0:PatchOp"].
 
@@ -2660,15 +2792,20 @@ class AccountGroupsV2API:
         """Updates the details of a group by replacing the entire group entity.
 
         :param id: str
-          Databricks group ID
+          Identifies the group within Databricks.
         :param display_name: str (optional)
-          String that represents a human-readable group name
+          Sets the human-readable name of the group. The name must be unique within the account and must not
+          exceed 255 characters.
         :param external_id: str (optional)
+          Sets the identifier of the group in an external identity provider.
         :param members: List[:class:`ComplexValue`] (optional)
+          Lists the members of the group. Each entry identifies a user, service principal or group in the
+          account by its ID in the value sub-attribute.
         :param meta: :class:`ResourceMeta` (optional)
           Container for the group identifier. Workspace local versus account.
         :param roles: List[:class:`ComplexValue`] (optional)
-          Indicates if the group has the admin role.
+          Lists the account roles that are assigned to the group. The only supported role value is
+          ``account_admin``.
 
 
         """
@@ -2715,16 +2852,21 @@ class AccountServicePrincipalsV2API:
         """Creates a new service principal in the Databricks account.
 
         :param active: bool (optional)
-          If this user is active
+          Indicates whether the service principal is active. A deactivated service principal cannot
+          authenticate or access Databricks APIs, but it keeps its permissions.
         :param application_id: str (optional)
-          UUID relating to the service principal
+          Sets the application ID of a Microsoft Entra ID service principal. Only Azure accepts this field. On
+          AWS and GCP, Databricks generates the application ID and rejects requests that set it.
         :param display_name: str (optional)
-          String that represents a concatenation of given and family names.
+          Sets the human-readable name of the service principal. The name is required unless the request sets
+          ``applicationId``.
         :param external_id: str (optional)
+          Sets the identifier of the service principal in an external identity provider.
         :param id: str (optional)
-          Databricks service principal ID.
+          Identifies the service principal within Databricks.
         :param roles: List[:class:`ComplexValue`] (optional)
-          Indicates if the group has the admin role.
+          Lists the account roles that are assigned to the service principal. The only supported role value is
+          ``account_admin``.
 
         :returns: :class:`AccountServicePrincipal`
         """
@@ -2753,7 +2895,7 @@ class AccountServicePrincipalsV2API:
         return AccountServicePrincipal.from_dict(res)
 
     def delete(self, id: str):
-        """Delete a single service principal in the Databricks account.
+        """Deletes a single service principal from the Databricks account.
 
         :param id: str
           Unique ID for a service principal in the Databricks account.
@@ -2768,7 +2910,7 @@ class AccountServicePrincipalsV2API:
         )
 
     def get(self, id: str) -> AccountServicePrincipal:
-        """Gets the details for a single service principal define in the Databricks account.
+        """Gets the details for a single service principal in the Databricks account.
 
         :param id: str
           Unique ID for a service principal in the Databricks account.
@@ -2860,8 +3002,9 @@ class AccountServicePrincipalsV2API:
         """Partially updates the details of a single service principal in the Databricks account.
 
         :param id: str
-          Unique ID in the Databricks workspace.
+          Unique ID for a service principal in the Databricks account.
         :param operations: List[:class:`Patch`] (optional)
+          Lists the patch operations to apply to the service principal.
         :param schemas: List[:class:`PatchSchema`] (optional)
           The schema of the patch request. Must be ["urn:ietf:params:scim:api:messages:2.0:PatchOp"].
 
@@ -2897,19 +3040,24 @@ class AccountServicePrincipalsV2API:
     ):
         """Updates the details of a single service principal.
 
-        This action replaces the existing service principal with the same name.
+        This action replaces the existing service principal that has the given ID.
 
         :param id: str
-          Databricks service principal ID.
+          Identifies the service principal within Databricks.
         :param active: bool (optional)
-          If this user is active
+          Indicates whether the service principal is active. A deactivated service principal cannot
+          authenticate or access Databricks APIs, but it keeps its permissions.
         :param application_id: str (optional)
-          UUID relating to the service principal
+          Sets the application ID of a Microsoft Entra ID service principal. Only Azure accepts this field. On
+          AWS and GCP, Databricks generates the application ID and rejects requests that set it.
         :param display_name: str (optional)
-          String that represents a concatenation of given and family names.
+          Sets the human-readable name of the service principal. The name is required unless the request sets
+          ``applicationId``.
         :param external_id: str (optional)
+          Sets the identifier of the service principal in an external identity provider.
         :param roles: List[:class:`ComplexValue`] (optional)
-          Indicates if the group has the admin role.
+          Lists the account roles that are assigned to the service principal. The only supported role value is
+          ``account_admin``.
 
 
         """
@@ -3244,6 +3392,128 @@ class AccountUsersV2API:
         }
 
         self._api.do("PUT", f"/api/2.0/accounts/{self._api.account_id}/scim/v2/Users/{id}", body=body, headers=headers)
+
+
+class AssumeGroupAPI:
+    """Manage the workspace's restricted sharing groups."""
+
+    def __init__(self, api_client):
+        self._api = api_client
+
+    def create_restricted_sharing_group(
+        self, restricted_sharing_group: RestrictedSharingGroup, restricted_sharing_group_id: str
+    ) -> RestrictedSharingGroup:
+        """Adds a group to the workspace's restricted list. The workspace allows at most 100 restricted sharing
+        groups. Requires workspace admin.
+
+        :param restricted_sharing_group: :class:`RestrictedSharingGroup`
+          The restricted sharing group to create. It has no client-set fields; the group is identified by
+          restricted_sharing_group_id.
+        :param restricted_sharing_group_id: str
+          The numeric id of the group to restrict. The group must belong to the caller's account and can't be
+          a system group.
+
+        :returns: :class:`RestrictedSharingGroup`
+        """
+
+        body = restricted_sharing_group.as_dict()
+        query = {}
+        if restricted_sharing_group_id is not None:
+            query["restricted_sharing_group_id"] = restricted_sharing_group_id
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "POST", "/api/2.0/access-control/restricted-sharing-groups", query=query, body=body, headers=headers
+        )
+        return RestrictedSharingGroup.from_dict(res)
+
+    def delete_restricted_sharing_group(self, name: str):
+        """Removes a group from the workspace's restricted list. Requires workspace admin.
+
+        :param name: str
+          The name of the restricted sharing group to delete. Format:
+          ``restricted-sharing-groups/{restricted_sharing_group_id}``
+
+
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        self._api.do("DELETE", f"/api/2.0/access-control/{name}", headers=headers)
+
+    def get_restricted_sharing_group(self, name: str) -> RestrictedSharingGroup:
+        """Gets a restricted sharing group in the workspace. Use it to check whether a group is on the
+        workspace's restricted list. Requires workspace admin.
+
+        :param name: str
+          The name of the restricted sharing group to get. Format:
+          ``restricted-sharing-groups/{restricted_sharing_group_id}``
+
+        :returns: :class:`RestrictedSharingGroup`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/access-control/{name}", headers=headers)
+        return RestrictedSharingGroup.from_dict(res)
+
+    def list_restricted_sharing_groups(
+        self, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> Iterator[RestrictedSharingGroup]:
+        """Lists the restricted sharing groups in the workspace. Requires workspace admin.
+
+        :param page_size: int (optional)
+          The maximum number of groups to return. The service may return fewer. If unspecified or 0, at most
+          100 groups are returned. Values above 100 are coerced to 100. Negative values are rejected.
+        :param page_token: str (optional)
+          A page token from a previous ListRestrictedSharingGroups call. Provide this to retrieve the
+          subsequent page.
+
+        :returns: Iterator over :class:`RestrictedSharingGroup`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do(
+                "GET", "/api/2.0/access-control/restricted-sharing-groups", query=query, headers=headers
+            )
+            if "restricted_sharing_groups" in json:
+                for v in json["restricted_sharing_groups"]:
+                    yield RestrictedSharingGroup.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
 
 
 class CurrentUserAPI:
@@ -3654,7 +3924,9 @@ class PermissionsAPI:
           queries, registered-models, repos, serving-endpoints, supervisor-agents, vector-search-endpoints, or
           warehouses.
         :param request_object_id: str
-          The id of the request object.
+          The id of the object. It is the id that the object's own API uses, for example the cluster id for
+          clusters, the job id for jobs, and the workspace object id for notebooks and directories. For the
+          ``authorization`` object type, use ``tokens`` to manage token permissions.
 
         :returns: :class:`ObjectPermissions`
         """
@@ -3680,6 +3952,9 @@ class PermissionsAPI:
           queries, registered-models, repos, serving-endpoints, supervisor-agents, vector-search-endpoints, or
           warehouses.
         :param request_object_id: str
+          The id of the object. It is the id that the object's own API uses, for example the cluster id for
+          clusters, the job id for jobs, and the workspace object id for notebooks and directories. For the
+          ``authorization`` object type, use ``tokens`` to manage token permissions.
 
         :returns: :class:`GetPermissionLevelsResponse`
         """
@@ -3704,9 +3979,10 @@ class PermissionsAPI:
         *,
         access_control_list: Optional[List[AccessControlRequest]] = None,
     ) -> ObjectPermissions:
-        """Sets permissions on an object, replacing existing permissions if they exist. Deletes all direct
-        permissions if none are specified. Objects can inherit permissions from their parent objects or root
-        object.
+        """Sets permissions on an object, replacing all direct permissions with the ones in the request.
+        Principals that are not in the request lose their direct permissions on the object, and all direct
+        permissions are deleted if none are specified. Objects can inherit permissions from their parent
+        objects or root object.
 
         :param request_object_type: str
           The type of the request object. Can be one of the following: alerts, alertsv2, authorization,
@@ -3715,8 +3991,13 @@ class PermissionsAPI:
           queries, registered-models, repos, serving-endpoints, supervisor-agents, vector-search-endpoints, or
           warehouses.
         :param request_object_id: str
-          The id of the request object.
+          The id of the object. It is the id that the object's own API uses, for example the cluster id for
+          clusters, the job id for jobs, and the workspace object id for notebooks and directories. For the
+          ``authorization`` object type, use ``tokens`` to manage token permissions.
         :param access_control_list: List[:class:`AccessControlRequest`] (optional)
+          Permissions to apply to the object, with one entry per principal. Each entry names exactly one
+          principal through ``user_name``, ``group_name`` or ``service_principal_name`` and the
+          ``permission_level`` for that principal.
 
         :returns: :class:`ObjectPermissions`
         """
@@ -3745,8 +4026,9 @@ class PermissionsAPI:
         *,
         access_control_list: Optional[List[AccessControlRequest]] = None,
     ) -> ObjectPermissions:
-        """Updates the permissions on an object. Objects can inherit permissions from their parent objects or
-        root object.
+        """Updates the permissions on an object by adding or changing the permissions of the principals in the
+        request. Principals that are not in the request keep their existing permissions. Objects can inherit
+        permissions from their parent objects or root object.
 
         :param request_object_type: str
           The type of the request object. Can be one of the following: alerts, alertsv2, authorization,
@@ -3755,8 +4037,13 @@ class PermissionsAPI:
           queries, registered-models, repos, serving-endpoints, supervisor-agents, vector-search-endpoints, or
           warehouses.
         :param request_object_id: str
-          The id of the request object.
+          The id of the object. It is the id that the object's own API uses, for example the cluster id for
+          clusters, the job id for jobs, and the workspace object id for notebooks and directories. For the
+          ``authorization`` object type, use ``tokens`` to manage token permissions.
         :param access_control_list: List[:class:`AccessControlRequest`] (optional)
+          Permissions to apply to the object, with one entry per principal. Each entry names exactly one
+          principal through ``user_name``, ``group_name`` or ``service_principal_name`` and the
+          ``permission_level`` for that principal.
 
         :returns: :class:`ObjectPermissions`
         """

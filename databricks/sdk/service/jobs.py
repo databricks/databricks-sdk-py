@@ -9,6 +9,8 @@ from datetime import timedelta
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Callable, Optional
 
+from google.protobuf.duration_pb2 import Duration
+from google.protobuf.timestamp_pb2 import Timestamp
 
 import time
 import random
@@ -16,11 +18,14 @@ import logging
 
 from ..errors import OperationFailed
 from databricks.sdk.service._internal import (
+    _duration,
     _enum,
     _from_dict,
     _int64,
     _repeated_dict,
+    _repeated_enum,
     _repeated_int64,
+    _timestamp,
     Wait,
 )
 
@@ -32,6 +37,423 @@ _LOG = logging.getLogger("databricks.sdk")
 
 
 # all definitions in this file are in alphabetical order
+
+
+@dataclass
+class AiClassifyFunction:
+    """Configuration for a task that runs the ``ai_classify`` function.
+
+    The label set comes from exactly one of two places: ``inline_labels``, which holds up to 10
+    labels, or a Unity Catalog table named by ``label_table``. Use ``label_table`` for a larger
+    label set."""
+
+    version: str
+    """The ai_classify function version to invoke (for example, ``2.1``)."""
+
+    enable_confidence_scores: Optional[bool] = None
+    """When true, includes a per-label confidence score in the response."""
+
+    enable_rationales: Optional[bool] = None
+    """When true, includes a rationale explaining each classification in the response."""
+
+    inline_labels: Optional[AiClassifyFunctionInlineLabels] = None
+    """Labels listed inline, for a small label set."""
+
+    instructions: Optional[str] = None
+    """Global description of the task and domain, passed to the model to improve classification
+    quality."""
+
+    multilabel: Optional[bool] = None
+    """When true, more than one label can be returned for each input."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AiClassifyFunction into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enable_confidence_scores is not None:
+            body["enable_confidence_scores"] = self.enable_confidence_scores
+        if self.enable_rationales is not None:
+            body["enable_rationales"] = self.enable_rationales
+        if self.inline_labels:
+            body["inline_labels"] = self.inline_labels.as_dict()
+        if self.instructions is not None:
+            body["instructions"] = self.instructions
+        if self.multilabel is not None:
+            body["multilabel"] = self.multilabel
+        if self.version is not None:
+            body["version"] = self.version
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AiClassifyFunction into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enable_confidence_scores is not None:
+            body["enable_confidence_scores"] = self.enable_confidence_scores
+        if self.enable_rationales is not None:
+            body["enable_rationales"] = self.enable_rationales
+        if self.inline_labels:
+            body["inline_labels"] = self.inline_labels
+        if self.instructions is not None:
+            body["instructions"] = self.instructions
+        if self.multilabel is not None:
+            body["multilabel"] = self.multilabel
+        if self.version is not None:
+            body["version"] = self.version
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AiClassifyFunction:
+        """Deserializes the AiClassifyFunction from a dictionary."""
+        return cls(
+            enable_confidence_scores=d.get("enable_confidence_scores", None),
+            enable_rationales=d.get("enable_rationales", None),
+            inline_labels=_from_dict(d, "inline_labels", AiClassifyFunctionInlineLabels),
+            instructions=d.get("instructions", None),
+            multilabel=d.get("multilabel", None),
+            version=d.get("version", None),
+        )
+
+
+@dataclass
+class AiClassifyFunctionInlineLabels:
+    """A label set listed inline."""
+
+    labels: List[AiClassifyFunctionLabel]
+    """The labels an input can be classified as. At least two labels are required unless ``multilabel``
+    is true, which also accepts a single label."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AiClassifyFunctionInlineLabels into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.labels:
+            body["labels"] = [v.as_dict() for v in self.labels]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AiClassifyFunctionInlineLabels into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.labels:
+            body["labels"] = self.labels
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AiClassifyFunctionInlineLabels:
+        """Deserializes the AiClassifyFunctionInlineLabels from a dictionary."""
+        return cls(labels=_repeated_dict(d, "labels", AiClassifyFunctionLabel))
+
+
+@dataclass
+class AiClassifyFunctionLabel:
+    """One label the input can be classified as."""
+
+    name: str
+    """The name returned when an input is classified as this label."""
+
+    description: Optional[str] = None
+    """Guidance describing what belongs under this label."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AiClassifyFunctionLabel into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.description is not None:
+            body["description"] = self.description
+        if self.name is not None:
+            body["name"] = self.name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AiClassifyFunctionLabel into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.description is not None:
+            body["description"] = self.description
+        if self.name is not None:
+            body["name"] = self.name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AiClassifyFunctionLabel:
+        """Deserializes the AiClassifyFunctionLabel from a dictionary."""
+        return cls(description=d.get("description", None), name=d.get("name", None))
+
+
+@dataclass
+class AiExtractFunction:
+    """Configuration for a task that runs the ``ai_extract`` function.
+
+    The fields to extract come from exactly one of two places: an existing AI Extract agent, named
+    by ``agent_id``, or the inline ``schema`` and ``instructions``. Set ``agent_id`` or the inline
+    fields, not both."""
+
+    version: str
+    """The ai_extract function version to invoke (for example, ``2.1``)."""
+
+    enable_citations: Optional[bool] = None
+    """When true, includes citation metadata locating each extracted value in the source."""
+
+    enable_confidence_scores: Optional[bool] = None
+    """When true, includes a per-field confidence score in the response."""
+
+    instructions: Optional[str] = None
+    """Global description of the task and domain, passed to the model to improve extraction quality."""
+
+    mode: Optional[AiExtractFunctionMode] = None
+    """The extraction mode. Defaults to standard extraction when unspecified."""
+
+    schema: Optional[str] = None
+    """The extraction schema defining the fields to extract, as a JSON string. Either an array of field
+    names (e.g. ["company", "valuation"]) or an object mapping each field name to a type and an
+    optional description. Supported types are string, integer, number, boolean, enum, object, and
+    array; all fields are optional."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AiExtractFunction into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enable_citations is not None:
+            body["enable_citations"] = self.enable_citations
+        if self.enable_confidence_scores is not None:
+            body["enable_confidence_scores"] = self.enable_confidence_scores
+        if self.instructions is not None:
+            body["instructions"] = self.instructions
+        if self.mode is not None:
+            body["mode"] = self.mode.value
+        if self.schema is not None:
+            body["schema"] = self.schema
+        if self.version is not None:
+            body["version"] = self.version
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AiExtractFunction into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enable_citations is not None:
+            body["enable_citations"] = self.enable_citations
+        if self.enable_confidence_scores is not None:
+            body["enable_confidence_scores"] = self.enable_confidence_scores
+        if self.instructions is not None:
+            body["instructions"] = self.instructions
+        if self.mode is not None:
+            body["mode"] = self.mode
+        if self.schema is not None:
+            body["schema"] = self.schema
+        if self.version is not None:
+            body["version"] = self.version
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AiExtractFunction:
+        """Deserializes the AiExtractFunction from a dictionary."""
+        return cls(
+            enable_citations=d.get("enable_citations", None),
+            enable_confidence_scores=d.get("enable_confidence_scores", None),
+            instructions=d.get("instructions", None),
+            mode=_enum(d, "mode", AiExtractFunctionMode),
+            schema=d.get("schema", None),
+            version=d.get("version", None),
+        )
+
+
+class AiExtractFunctionMode(Enum):
+    """The extraction mode."""
+
+    MODE_PRECISION = "MODE_PRECISION"
+
+
+@dataclass
+class AiFunctionTask:
+    """A task that applies an AI function to a set of input documents or rows."""
+
+    output: QualifiedName
+    """Output destination table. When ``table`` is unset the task generates a stable name from the
+    function and task identity so a downstream task can reference it."""
+
+    ai_classify: Optional[AiClassifyFunction] = None
+    """Classifies each input document or row into one or more labels."""
+
+    ai_extract: Optional[AiExtractFunction] = None
+    """Extracts structured fields from the input documents or rows."""
+
+    ai_parse_document: Optional[AiParseDocumentFunction] = None
+    """Parses the input documents into structured text."""
+
+    delta_table: Optional[DeltaTableSource] = None
+    """A Unity Catalog Delta table. The function is applied to each row."""
+
+    volume: Optional[VolumeSource] = None
+    """A Unity Catalog volume. The function is applied to each file."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AiFunctionTask into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.ai_classify:
+            body["ai_classify"] = self.ai_classify.as_dict()
+        if self.ai_extract:
+            body["ai_extract"] = self.ai_extract.as_dict()
+        if self.ai_parse_document:
+            body["ai_parse_document"] = self.ai_parse_document.as_dict()
+        if self.delta_table:
+            body["delta_table"] = self.delta_table.as_dict()
+        if self.output:
+            body["output"] = self.output.as_dict()
+        if self.volume:
+            body["volume"] = self.volume.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AiFunctionTask into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.ai_classify:
+            body["ai_classify"] = self.ai_classify
+        if self.ai_extract:
+            body["ai_extract"] = self.ai_extract
+        if self.ai_parse_document:
+            body["ai_parse_document"] = self.ai_parse_document
+        if self.delta_table:
+            body["delta_table"] = self.delta_table
+        if self.output:
+            body["output"] = self.output
+        if self.volume:
+            body["volume"] = self.volume
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AiFunctionTask:
+        """Deserializes the AiFunctionTask from a dictionary."""
+        return cls(
+            ai_classify=_from_dict(d, "ai_classify", AiClassifyFunction),
+            ai_extract=_from_dict(d, "ai_extract", AiExtractFunction),
+            ai_parse_document=_from_dict(d, "ai_parse_document", AiParseDocumentFunction),
+            delta_table=_from_dict(d, "delta_table", DeltaTableSource),
+            output=_from_dict(d, "output", QualifiedName),
+            volume=_from_dict(d, "volume", VolumeSource),
+        )
+
+
+@dataclass
+class AiFunctionTaskOutput:
+    """The result of an AI function task run. Also reported mid-run, so the counts can be partial."""
+
+    estimated_time_remaining: Optional[Duration] = None
+    """Coarse estimate of the time left to run the function over the inputs, from the throughput so
+    far. Covers that work only, not the merge into the output table that follows it."""
+
+    failed_row_count: Optional[int] = None
+    """Inputs permanently failed so far. Each lands in the output table as an error row, and does not
+    on its own fail the run."""
+
+    output_table: Optional[QualifiedName] = None
+    """The table the run writes its results to. Reported even when ``output.table`` is unset and the
+    name is generated, so a client can read the table."""
+
+    succeeded_row_count: Optional[int] = None
+    """Inputs with a result so far. Reported per batch, so it can lag mid-run."""
+
+    total_row_count: Optional[int] = None
+    """Inputs to process: rows for a Delta table source, files for a volume source. Stays well inside
+    2^53, so a JavaScript client can hold it exactly."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AiFunctionTaskOutput into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.estimated_time_remaining is not None:
+            body["estimated_time_remaining"] = self.estimated_time_remaining.ToJsonString()
+        if self.failed_row_count is not None:
+            body["failed_row_count"] = self.failed_row_count
+        if self.output_table:
+            body["output_table"] = self.output_table.as_dict()
+        if self.succeeded_row_count is not None:
+            body["succeeded_row_count"] = self.succeeded_row_count
+        if self.total_row_count is not None:
+            body["total_row_count"] = self.total_row_count
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AiFunctionTaskOutput into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.estimated_time_remaining is not None:
+            body["estimated_time_remaining"] = self.estimated_time_remaining
+        if self.failed_row_count is not None:
+            body["failed_row_count"] = self.failed_row_count
+        if self.output_table:
+            body["output_table"] = self.output_table
+        if self.succeeded_row_count is not None:
+            body["succeeded_row_count"] = self.succeeded_row_count
+        if self.total_row_count is not None:
+            body["total_row_count"] = self.total_row_count
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AiFunctionTaskOutput:
+        """Deserializes the AiFunctionTaskOutput from a dictionary."""
+        return cls(
+            estimated_time_remaining=_duration(d, "estimated_time_remaining"),
+            failed_row_count=_int64(d, "failed_row_count"),
+            output_table=_from_dict(d, "output_table", QualifiedName),
+            succeeded_row_count=_int64(d, "succeeded_row_count"),
+            total_row_count=_int64(d, "total_row_count"),
+        )
+
+
+@dataclass
+class AiParseDocumentFunction:
+    """Configuration for a task that runs the ``ai_parse_document`` function."""
+
+    version: str
+    """The ai_parse_document output schema version to invoke (for example, ``2.0``)."""
+
+    description_element_types: Optional[List[AiParseDocumentFunctionDescriptionElementType]] = None
+    """Element types to generate AI descriptions for. Leave empty to generate no descriptions; use ALL
+    for every supported type, or list specific types to restrict generation to only those."""
+
+    image_output_path: Optional[str] = None
+    """Unity Catalog volume path where rendered page and element images are written."""
+
+    page_range: Optional[str] = None
+    """Pages to parse (1-indexed), as a comma-separated list of page numbers or ranges (e.g.
+    "1,3,5-10")."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AiParseDocumentFunction into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.description_element_types:
+            body["description_element_types"] = [v.value for v in self.description_element_types]
+        if self.image_output_path is not None:
+            body["image_output_path"] = self.image_output_path
+        if self.page_range is not None:
+            body["page_range"] = self.page_range
+        if self.version is not None:
+            body["version"] = self.version
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AiParseDocumentFunction into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.description_element_types:
+            body["description_element_types"] = self.description_element_types
+        if self.image_output_path is not None:
+            body["image_output_path"] = self.image_output_path
+        if self.page_range is not None:
+            body["page_range"] = self.page_range
+        if self.version is not None:
+            body["version"] = self.version
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AiParseDocumentFunction:
+        """Deserializes the AiParseDocumentFunction from a dictionary."""
+        return cls(
+            description_element_types=_repeated_enum(
+                d, "description_element_types", AiParseDocumentFunctionDescriptionElementType
+            ),
+            image_output_path=d.get("image_output_path", None),
+            page_range=d.get("page_range", None),
+            version=d.get("version", None),
+        )
+
+
+class AiParseDocumentFunctionDescriptionElementType(Enum):
+    """An element type that AI descriptions can be generated for."""
+
+    DESCRIPTION_ELEMENT_TYPE_ALL = "DESCRIPTION_ELEMENT_TYPE_ALL"
+    DESCRIPTION_ELEMENT_TYPE_FIGURE = "DESCRIPTION_ELEMENT_TYPE_FIGURE"
 
 
 @dataclass
@@ -82,9 +504,9 @@ class AiRuntimeTask:
     generates a default name."""
 
     priority_class: Optional[AiRuntimeTaskPriorityClass] = None
-    """Scheduling priority class for the workload. May only be set together with a pre-provisioned
-    capacity reservation (a deployment's ``compute.provisioned_capacity_id``); it is rejected on a
-    workload that runs on on-demand capacity."""
+    """Scheduling priority class for the workload. May only be set together with a GPU Pool (a
+    deployment's ``compute.accelerator_pool_id`` or legacy ``compute.provisioned_capacity_id``); it
+    is rejected on a workload that runs on on-demand capacity."""
 
     unity_catalog_image_path: Optional[str] = None
     """Optional Unity Catalog path for a custom container image. When set, the task runs on the
@@ -210,9 +632,9 @@ class AiRuntimeTaskPriorityClass(Enum):
     """Scheduling priority class for a workload — its priority and preemptability when the scheduler
     ranks pending work."""
 
-    BEST_EFFORT = "BEST_EFFORT"
-    CRITICAL = "CRITICAL"
+    HIGH = "HIGH"
     NORMAL = "NORMAL"
+    PREEMPTABLE = "PREEMPTABLE"
 
 
 class AlertEvaluationState(Enum):
@@ -478,7 +900,8 @@ class BaseRun:
 
     cluster_instance: Optional[ClusterInstance] = None
     """The cluster used for this run. If the run is specified to use a new cluster, this field is set
-    once the Jobs service has requested a cluster for the run."""
+    once the Jobs service has requested a cluster for the run. For serverless runs, cluster and
+    Spark context identifiers are not returned; ``cluster_instance`` may be absent or empty."""
 
     cluster_spec: Optional[ClusterSpec] = None
     """A snapshot of the job’s cluster specification when this run was created."""
@@ -495,14 +918,21 @@ class BaseRun:
     description: Optional[str] = None
     """Description of the run"""
 
+    duration_target: Optional[str] = None
+    """The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be
+    one of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``.
+    ``NO_FLEXIBILITY`` means the run uses the default cost-optimized performance level without
+    additional cost-saving optimizations."""
+
     effective_performance_target: Optional[PerformanceTarget] = None
     """The actual performance target used by the serverless run during execution. This can differ from
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance."""
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
+    - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
+      can vary."""
 
     effective_usage_policy_id: Optional[str] = None
     """The id of the usage policy used by this run for cost attribution purposes."""
@@ -510,6 +940,11 @@ class BaseRun:
     end_time: Optional[int] = None
     """The time at which this run ended in epoch milliseconds (milliseconds since 1/1/1970 UTC). This
     field is set to 0 if the job is still running."""
+
+    environment_variables: Optional[List[JobEnvironmentVariables]] = None
+    """Snapshot of ``JobSettings.environment_variables`` as it was at run launch — the full list of
+    named environment-variable entries the job defined. To find which entry a given task ran with,
+    look at ``RunTaskSettings.environment_variables_key``."""
 
     execution_duration: Optional[int] = None
     """The time in milliseconds it took to execute the commands in the JAR or notebook until they
@@ -543,7 +978,8 @@ class BaseRun:
     """The canonical identifier of the job that contains this run."""
 
     job_parameters: Optional[List[JobParameter]] = None
-    """Job-level parameters used in the run"""
+    """Job-level parameters used in the run. Each entry carries the parameter's name, its default, and
+    the value used in this run."""
 
     job_run_id: Optional[int] = None
     """ID of the job run that this run belongs to. For legacy and single-task job runs the field is
@@ -599,6 +1035,7 @@ class BaseRun:
     """Deprecated. Please use the ``status`` field instead."""
 
     status: Optional[RunStatus] = None
+    """The current status of the run. Use this field instead of the deprecated ``state`` field."""
 
     tasks: Optional[List[RunTask]] = None
     """The list of tasks performed by the run. Each task has its own ``run_id`` which you can use to
@@ -609,6 +1046,8 @@ class BaseRun:
     trigger: Optional[TriggerType] = None
 
     trigger_info: Optional[TriggerInfo] = None
+    """Additional details about the trigger that fired the run. The fields that are populated depend on
+    the value of ``trigger``."""
 
     version_id: Optional[str] = None
     """ID of the deployment version that produced the job when this run was created. Identifies a
@@ -632,12 +1071,16 @@ class BaseRun:
             body["deployment_id"] = self.deployment_id
         if self.description is not None:
             body["description"] = self.description
+        if self.duration_target is not None:
+            body["duration_target"] = self.duration_target
         if self.effective_performance_target is not None:
             body["effective_performance_target"] = self.effective_performance_target.value
         if self.effective_usage_policy_id is not None:
             body["effective_usage_policy_id"] = self.effective_usage_policy_id
         if self.end_time is not None:
             body["end_time"] = self.end_time
+        if self.environment_variables:
+            body["environment_variables"] = [v.as_dict() for v in self.environment_variables]
         if self.execution_duration is not None:
             body["execution_duration"] = self.execution_duration
         if self.git_source:
@@ -709,12 +1152,16 @@ class BaseRun:
             body["deployment_id"] = self.deployment_id
         if self.description is not None:
             body["description"] = self.description
+        if self.duration_target is not None:
+            body["duration_target"] = self.duration_target
         if self.effective_performance_target is not None:
             body["effective_performance_target"] = self.effective_performance_target
         if self.effective_usage_policy_id is not None:
             body["effective_usage_policy_id"] = self.effective_usage_policy_id
         if self.end_time is not None:
             body["end_time"] = self.end_time
+        if self.environment_variables:
+            body["environment_variables"] = self.environment_variables
         if self.execution_duration is not None:
             body["execution_duration"] = self.execution_duration
         if self.git_source:
@@ -780,9 +1227,11 @@ class BaseRun:
             creator_user_name=d.get("creator_user_name", None),
             deployment_id=d.get("deployment_id", None),
             description=d.get("description", None),
+            duration_target=d.get("duration_target", None),
             effective_performance_target=_enum(d, "effective_performance_target", PerformanceTarget),
             effective_usage_policy_id=d.get("effective_usage_policy_id", None),
             end_time=_int64(d, "end_time"),
+            environment_variables=_repeated_dict(d, "environment_variables", JobEnvironmentVariables),
             execution_duration=_int64(d, "execution_duration"),
             git_source=_from_dict(d, "git_source", GitSource),
             has_more=d.get("has_more", None),
@@ -993,7 +1442,8 @@ class ClusterInstance:
     ``/#setting/sparkui/$cluster_id/driver-logs``. The logs continue to be available after the run
     completes.
     
-    The response won’t include this field if the identifier is not available yet."""
+    The response won’t include this field if the identifier is not available yet. For serverless
+    runs, the cluster identifier is not returned."""
 
     spark_context_id: Optional[str] = None
     """The canonical identifier for the Spark context used by a run. This field is filled in once the
@@ -1001,7 +1451,8 @@ class ClusterInstance:
     ``/#setting/sparkui/$cluster_id/$spark_context_id``. The Spark UI continues to be available
     after the run has completed.
     
-    The response won’t include this field if the identifier is not available yet."""
+    The response won’t include this field if the identifier is not available yet. For serverless
+    runs, the Spark context identifier is not returned."""
 
     def as_dict(self) -> dict:
         """Serializes the ClusterInstance into a dictionary suitable for use as a JSON request body."""
@@ -1079,6 +1530,67 @@ class ClusterSpec:
             job_cluster_key=d.get("job_cluster_key", None),
             libraries=_repeated_dict(d, "libraries", compute.Library),
             new_cluster=_from_dict(d, "new_cluster", compute.ClusterSpec),
+        )
+
+
+@dataclass
+class CompletedJob:
+    """A single upstream completion that contributed to triggering the run, captured at trigger time"""
+
+    completion_time: Optional[Timestamp] = None
+    """The completion time of the upstream run"""
+
+    job_id: Optional[str] = None
+    """The ID of the upstream job"""
+
+    run_id: Optional[str] = None
+    """The ID of the upstream run whose completion contributed to the trigger"""
+
+    termination_code: Optional[TerminationCodeCode] = None
+    """The termination code of the upstream run"""
+
+    workspace_id: Optional[str] = None
+    """The ID of the workspace containing the upstream job"""
+
+    def as_dict(self) -> dict:
+        """Serializes the CompletedJob into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.completion_time is not None:
+            body["completion_time"] = self.completion_time.ToJsonString()
+        if self.job_id is not None:
+            body["job_id"] = self.job_id
+        if self.run_id is not None:
+            body["run_id"] = self.run_id
+        if self.termination_code is not None:
+            body["termination_code"] = self.termination_code.value
+        if self.workspace_id is not None:
+            body["workspace_id"] = self.workspace_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CompletedJob into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.completion_time is not None:
+            body["completion_time"] = self.completion_time
+        if self.job_id is not None:
+            body["job_id"] = self.job_id
+        if self.run_id is not None:
+            body["run_id"] = self.run_id
+        if self.termination_code is not None:
+            body["termination_code"] = self.termination_code
+        if self.workspace_id is not None:
+            body["workspace_id"] = self.workspace_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CompletedJob:
+        """Deserializes the CompletedJob from a dictionary."""
+        return cls(
+            completion_time=_timestamp(d, "completion_time"),
+            job_id=d.get("job_id", None),
+            run_id=d.get("run_id", None),
+            termination_code=_enum(d, "termination_code", TerminationCodeCode),
+            workspace_id=d.get("workspace_id", None),
         )
 
 
@@ -1165,16 +1677,23 @@ class ComputeSpec:
     accelerator count encoded in ``accelerator_type``. For example, ``GPU_8xH100`` with
     ``accelerator_count: 16`` allocates 2 nodes (8 GPUs per node)."""
 
+    accelerator_pool_id: Optional[str] = None
+    """ID of the GPU Pool to use for this deployment. The pool must be accessible in the workspace and
+    support the requested accelerator type. An invalid or inaccessible pool is rejected and the
+    workload will not fall back to on-demand capacity. When omitted, the workspace's default
+    capacity selection applies."""
+
     provisioned_capacity_id: Optional[str] = None
-    """Optional ID of a pre-provisioned accelerator capacity reservation to run this AI Runtime
-    workload on. When set, the workload is scheduled onto the referenced reserved capacity instead
-    of the on-demand capacity shared among all Databricks customers."""
+    """Legacy alias for ``accelerator_pool_id``. Use ``accelerator_pool_id`` for new configurations. If
+    both fields are set, they must contain the same ID."""
 
     def as_dict(self) -> dict:
         """Serializes the ComputeSpec into a dictionary suitable for use as a JSON request body."""
         body = {}
         if self.accelerator_count is not None:
             body["accelerator_count"] = self.accelerator_count
+        if self.accelerator_pool_id is not None:
+            body["accelerator_pool_id"] = self.accelerator_pool_id
         if self.accelerator_type is not None:
             body["accelerator_type"] = self.accelerator_type.value
         if self.provisioned_capacity_id is not None:
@@ -1186,6 +1705,8 @@ class ComputeSpec:
         body = {}
         if self.accelerator_count is not None:
             body["accelerator_count"] = self.accelerator_count
+        if self.accelerator_pool_id is not None:
+            body["accelerator_pool_id"] = self.accelerator_pool_id
         if self.accelerator_type is not None:
             body["accelerator_type"] = self.accelerator_type
         if self.provisioned_capacity_id is not None:
@@ -1197,6 +1718,7 @@ class ComputeSpec:
         """Deserializes the ComputeSpec from a dictionary."""
         return cls(
             accelerator_count=d.get("accelerator_count", None),
+            accelerator_pool_id=d.get("accelerator_pool_id", None),
             accelerator_type=_enum(d, "accelerator_type", ComputeSpecAcceleratorType),
             provisioned_capacity_id=d.get("provisioned_capacity_id", None),
         )
@@ -1208,6 +1730,7 @@ class ComputeSpecAcceleratorType(Enum):
 
     GPU_1X_A10 = "GPU_1xA10"
     GPU_1X_H100 = "GPU_1xH100"
+    GPU_1X_RTX6000 = "GPU_1xRTX6000"
     GPU_8X_B300 = "GPU_8xB300"
     GPU_8X_H100 = "GPU_8xH100"
 
@@ -1371,10 +1894,14 @@ class ContinuousTriggerConfiguration:
 @dataclass
 class ContinuousTriggerState:
     consecutive_failures: Optional[int] = None
+    """The number of consecutive unsuccessful runs. Resets to ``0`` after a healthy run and determines
+    the exponential backoff before the next run."""
 
     is_backing_off: Optional[bool] = None
+    """Whether the trigger is delaying the next run with exponential backoff after repeated failures."""
 
     next_attempt_ms: Optional[int] = None
+    """The time at which the trigger next attempts to start a run, in epoch milliseconds."""
 
     def as_dict(self) -> dict:
         """Serializes the ContinuousTriggerState into a dictionary suitable for use as a JSON request body."""
@@ -2094,6 +2621,55 @@ class DbtTask:
 
 
 @dataclass
+class DeltaTableSource:
+    """A Unity Catalog Delta table input source. The function is applied to each row."""
+
+    table_name: str
+    """Fully qualified three-part name of the source table (catalog.schema.table)."""
+
+    input_column: str
+    """Name of the column holding the content the function is applied to."""
+
+    merge_key_columns: Optional[List[str]] = None
+    """Columns that together identify a row across incremental runs, so results can be matched back to
+    their source rows. When unset, the task derives an implicit key from Delta row tracking. If row
+    tracking is also disabled there is no stable key, so each run reprocesses the entire source (a
+    full refresh) rather than only the changed rows; set a key column or enable row tracking to keep
+    runs incremental."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DeltaTableSource into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.input_column is not None:
+            body["input_column"] = self.input_column
+        if self.merge_key_columns:
+            body["merge_key_columns"] = [v for v in self.merge_key_columns]
+        if self.table_name is not None:
+            body["table_name"] = self.table_name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DeltaTableSource into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.input_column is not None:
+            body["input_column"] = self.input_column
+        if self.merge_key_columns:
+            body["merge_key_columns"] = self.merge_key_columns
+        if self.table_name is not None:
+            body["table_name"] = self.table_name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DeltaTableSource:
+        """Deserializes the DeltaTableSource from a dictionary."""
+        return cls(
+            input_column=d.get("input_column", None),
+            merge_key_columns=d.get("merge_key_columns", None),
+            table_name=d.get("table_name", None),
+        )
+
+
+@dataclass
 class DeploymentSpec:
     """DeploymentSpec: configuration for one deployment within an AiRuntimeTask. Each entry in
     ``AiRuntimeTask.deployments`` describes a group of nodes that share the same command and
@@ -2101,27 +2677,26 @@ class DeploymentSpec:
     same command; role-split workloads (driver + worker, parameter server, separate eval node, etc.)
     use multiple entries."""
 
-    command_path: str
+    compute: ComputeSpec
+    """Compute resources allocated to each node in this deployment."""
+
+    command_path: Optional[str] = None
     """Workspace path of the script to run on each node in this deployment. Upload the script to this
     path and supply the path here. When the task runs, the file at this path is run on each node; if
     it fails, the task fails with its exit code.
     
     Example script contents:
     
-    Plain Python:
+    .. code-block:: bash
     
-    python train.py --epochs 10
+       # Plain Python:
+       python train.py --epochs 10
     
-    Multi-GPU via accelerate:
+       # Multi-GPU via accelerate:
+       accelerate launch train.py --config config.yaml
     
-    accelerate launch train.py --config config.yaml
-    
-    Distributed via torchrun:
-    
-    torchrun --nproc_per_node=8 train.py"""
-
-    compute: ComputeSpec
-    """Compute resources allocated to each node in this deployment."""
+       # Distributed via torchrun:
+       torchrun --nproc_per_node=8 train.py"""
 
     name: Optional[str] = None
     """Optional human-readable name for this deployment (for example, ``driver``, ``worker``,
@@ -2777,6 +3352,8 @@ class GitSource:
     with git_branch or git_tag."""
 
     git_snapshot: Optional[GitSnapshot] = None
+    """Read-only state of the remote repository at the time the job was run. This field is only
+    included on job runs."""
 
     git_tag: Optional[str] = None
     """Name of the tag to be checked out and used by this job. This field cannot be specified in
@@ -2786,6 +3363,8 @@ class GitSource:
     """The source of the job specification in the remote repository when the job is source controlled."""
 
     sparse_checkout: Optional[SparseCheckout] = None
+    """Sparse checkout settings for the repository. When set, only the directories listed in
+    ``patterns`` are checked out."""
 
     def as_dict(self) -> dict:
         """Serializes the GitSource into a dictionary suitable for use as a JSON request body."""
@@ -2841,6 +3420,91 @@ class GitSource:
             git_url=d.get("git_url", None),
             job_source=_from_dict(d, "job_source", JobSource),
             sparse_checkout=_from_dict(d, "sparse_checkout", SparseCheckout),
+        )
+
+
+@dataclass
+class IncrementalRefreshConfig:
+    """Configuration for Power BI incremental refresh applied to all IMPORT mode tables. When set,
+    IMPORT tables with incremental_refresh_datetime_column will use date-based partitioning for
+    incremental imports instead of full refreshes. The refresh windows and mode are shared across
+    all tables; the partition column is specified per-table on PowerBiTable."""
+
+    archive_window_granularity: Optional[RefreshGranularity] = None
+    """Granularity for the archive window. Default: MONTH"""
+
+    archive_window_periods: Optional[int] = None
+    """Number of periods in the archive window (total data retained). Must be greater than the refresh
+    window when using the same granularity. Default: 3 (with YEAR granularity = 3 years)"""
+
+    detect_data_changes: Optional[bool] = None
+    """If true, Power BI will check whether data has changed in each partition before reimporting.
+    Partitions with unchanged data are skipped, reducing refresh cost further. Uses
+    MAX(datetime_column) as the change detector."""
+
+    mode: Optional[RefreshPolicyMode] = None
+    """The refresh policy mode. Hybrid adds a real-time DirectQuery partition for the most recent data;
+    Import uses only batch-imported partitions. Default: HYBRID"""
+
+    only_refresh_complete_periods: Optional[bool] = None
+    """If true, only refresh complete periods (e.g., skip today's partial data)."""
+
+    refresh_window_granularity: Optional[RefreshGranularity] = None
+    """Granularity for the refresh window. Default: DAY"""
+
+    refresh_window_periods: Optional[int] = None
+    """Number of periods in the rolling refresh window. Partitions within this window are re-imported
+    on each refresh. Default: 1"""
+
+    def as_dict(self) -> dict:
+        """Serializes the IncrementalRefreshConfig into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.archive_window_granularity is not None:
+            body["archive_window_granularity"] = self.archive_window_granularity.value
+        if self.archive_window_periods is not None:
+            body["archive_window_periods"] = self.archive_window_periods
+        if self.detect_data_changes is not None:
+            body["detect_data_changes"] = self.detect_data_changes
+        if self.mode is not None:
+            body["mode"] = self.mode.value
+        if self.only_refresh_complete_periods is not None:
+            body["only_refresh_complete_periods"] = self.only_refresh_complete_periods
+        if self.refresh_window_granularity is not None:
+            body["refresh_window_granularity"] = self.refresh_window_granularity.value
+        if self.refresh_window_periods is not None:
+            body["refresh_window_periods"] = self.refresh_window_periods
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the IncrementalRefreshConfig into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.archive_window_granularity is not None:
+            body["archive_window_granularity"] = self.archive_window_granularity
+        if self.archive_window_periods is not None:
+            body["archive_window_periods"] = self.archive_window_periods
+        if self.detect_data_changes is not None:
+            body["detect_data_changes"] = self.detect_data_changes
+        if self.mode is not None:
+            body["mode"] = self.mode
+        if self.only_refresh_complete_periods is not None:
+            body["only_refresh_complete_periods"] = self.only_refresh_complete_periods
+        if self.refresh_window_granularity is not None:
+            body["refresh_window_granularity"] = self.refresh_window_granularity
+        if self.refresh_window_periods is not None:
+            body["refresh_window_periods"] = self.refresh_window_periods
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> IncrementalRefreshConfig:
+        """Deserializes the IncrementalRefreshConfig from a dictionary."""
+        return cls(
+            archive_window_granularity=_enum(d, "archive_window_granularity", RefreshGranularity),
+            archive_window_periods=d.get("archive_window_periods", None),
+            detect_data_changes=d.get("detect_data_changes", None),
+            mode=_enum(d, "mode", RefreshPolicyMode),
+            only_refresh_complete_periods=d.get("only_refresh_complete_periods", None),
+            refresh_window_granularity=_enum(d, "refresh_window_granularity", RefreshGranularity),
+            refresh_window_periods=d.get("refresh_window_periods", None),
         )
 
 
@@ -3091,6 +3755,11 @@ class JobCluster:
     new_cluster: Optional[compute.ClusterSpec] = None
     """If new_cluster, a description of a cluster that is created for each task."""
 
+    serverless_compute: Optional[JobClusterServerlessCompute] = None
+    """Serverless compute settings for this cluster. At most one job cluster per job may set this
+    field; the rate limit defined on the referenced policy applies across all tasks bound to this
+    cluster."""
+
     serverless_compute_id: Optional[str] = None
     """The ID of the serverless compute object to bind this cluster to. At most one JobCluster per job
     may set this field; the rate limit defined on the referenced serverless compute applies across
@@ -3103,6 +3772,8 @@ class JobCluster:
             body["job_cluster_key"] = self.job_cluster_key
         if self.new_cluster:
             body["new_cluster"] = self.new_cluster.as_dict()
+        if self.serverless_compute:
+            body["serverless_compute"] = self.serverless_compute.as_dict()
         if self.serverless_compute_id is not None:
             body["serverless_compute_id"] = self.serverless_compute_id
         return body
@@ -3114,6 +3785,8 @@ class JobCluster:
             body["job_cluster_key"] = self.job_cluster_key
         if self.new_cluster:
             body["new_cluster"] = self.new_cluster
+        if self.serverless_compute:
+            body["serverless_compute"] = self.serverless_compute
         if self.serverless_compute_id is not None:
             body["serverless_compute_id"] = self.serverless_compute_id
         return body
@@ -3124,7 +3797,262 @@ class JobCluster:
         return cls(
             job_cluster_key=d.get("job_cluster_key", None),
             new_cluster=_from_dict(d, "new_cluster", compute.ClusterSpec),
+            serverless_compute=_from_dict(d, "serverless_compute", JobClusterServerlessCompute),
             serverless_compute_id=d.get("serverless_compute_id", None),
+        )
+
+
+@dataclass
+class JobClusterServerlessCompute:
+    """Serverless compute settings for a job cluster."""
+
+    policy_id: Optional[str] = None
+    """The ID of the serverless compute policy to apply to this cluster."""
+
+    def as_dict(self) -> dict:
+        """Serializes the JobClusterServerlessCompute into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.policy_id is not None:
+            body["policy_id"] = self.policy_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the JobClusterServerlessCompute into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.policy_id is not None:
+            body["policy_id"] = self.policy_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> JobClusterServerlessCompute:
+        """Deserializes the JobClusterServerlessCompute from a dictionary."""
+        return cls(policy_id=d.get("policy_id", None))
+
+
+@dataclass
+class JobCompletionTriggerConfiguration:
+    """A trigger that starts a run after every upstream job completes with a configured status."""
+
+    jobs: List[JobCompletionTriggerConfigurationMonitoredJob]
+    """The upstream jobs to monitor. Each job must be in a workspace attached to the same Unity Catalog
+    metastore as the downstream job. A maximum of 10 jobs can be monitored."""
+
+    if_status: Optional[JobCompletionTriggerConfigurationIfStatus] = None
+    """The status that all upstream jobs must have before this trigger fires. Defaults to SUCCESS."""
+
+    def as_dict(self) -> dict:
+        """Serializes the JobCompletionTriggerConfiguration into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.if_status is not None:
+            body["if_status"] = self.if_status.value
+        if self.jobs:
+            body["jobs"] = [v.as_dict() for v in self.jobs]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the JobCompletionTriggerConfiguration into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.if_status is not None:
+            body["if_status"] = self.if_status
+        if self.jobs:
+            body["jobs"] = self.jobs
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> JobCompletionTriggerConfiguration:
+        """Deserializes the JobCompletionTriggerConfiguration from a dictionary."""
+        return cls(
+            if_status=_enum(d, "if_status", JobCompletionTriggerConfigurationIfStatus),
+            jobs=_repeated_dict(d, "jobs", JobCompletionTriggerConfigurationMonitoredJob),
+        )
+
+
+class JobCompletionTriggerConfigurationIfStatus(Enum):
+    """The status that all upstream jobs must have before a job completion trigger fires."""
+
+    DONE = "DONE"
+    FAILED = "FAILED"
+    SUCCESS = "SUCCESS"
+
+
+@dataclass
+class JobCompletionTriggerConfigurationMonitoredJob:
+    """An upstream job to monitor by ID."""
+
+    workspace_id: str
+    """The ID of the workspace containing the upstream job. This can differ from the caller's workspace
+    and downstream services enforce correct entitlements and CAN_VIEW permissions for the user + job
+    combination."""
+
+    job_id: Optional[str] = None
+    """The ID of the upstream job."""
+
+    def as_dict(self) -> dict:
+        """Serializes the JobCompletionTriggerConfigurationMonitoredJob into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.job_id is not None:
+            body["job_id"] = self.job_id
+        if self.workspace_id is not None:
+            body["workspace_id"] = self.workspace_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the JobCompletionTriggerConfigurationMonitoredJob into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.job_id is not None:
+            body["job_id"] = self.job_id
+        if self.workspace_id is not None:
+            body["workspace_id"] = self.workspace_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> JobCompletionTriggerConfigurationMonitoredJob:
+        """Deserializes the JobCompletionTriggerConfigurationMonitoredJob from a dictionary."""
+        return cls(job_id=d.get("job_id", None), workspace_id=d.get("workspace_id", None))
+
+
+@dataclass
+class JobCompletionTriggerRunInfoDetails:
+    """Contains the immutable set of upstream completions that triggered the run, in configured jobs
+    order"""
+
+    completed_jobs: Optional[List[CompletedJob]] = None
+    """The upstream job completions that fired the trigger, in the order in which the jobs are
+    configured on the trigger."""
+
+    def as_dict(self) -> dict:
+        """Serializes the JobCompletionTriggerRunInfoDetails into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.completed_jobs:
+            body["completed_jobs"] = [v.as_dict() for v in self.completed_jobs]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the JobCompletionTriggerRunInfoDetails into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.completed_jobs:
+            body["completed_jobs"] = self.completed_jobs
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> JobCompletionTriggerRunInfoDetails:
+        """Deserializes the JobCompletionTriggerRunInfoDetails from a dictionary."""
+        return cls(completed_jobs=_repeated_dict(d, "completed_jobs", CompletedJob))
+
+
+@dataclass
+class JobCompletionTriggerState:
+    """Runtime state for a job completion trigger."""
+
+    monitored_job_states: Optional[List[JobCompletionTriggerStateMonitoredJobState]] = None
+    """State for each configured upstream job, in the same order as ``jobs``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the JobCompletionTriggerState into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.monitored_job_states:
+            body["monitored_job_states"] = [v.as_dict() for v in self.monitored_job_states]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the JobCompletionTriggerState into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.monitored_job_states:
+            body["monitored_job_states"] = self.monitored_job_states
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> JobCompletionTriggerState:
+        """Deserializes the JobCompletionTriggerState from a dictionary."""
+        return cls(
+            monitored_job_states=_repeated_dict(d, "monitored_job_states", JobCompletionTriggerStateMonitoredJobState)
+        )
+
+
+@dataclass
+class JobCompletionTriggerStateMonitoredJobState:
+    has_seen_completion: Optional[bool] = None
+    """Whether this job has contributed a matching completion toward the next trigger fire."""
+
+    is_deleted: Optional[bool] = None
+    """Whether the upstream job was missing or deleted when last observed by this trigger. Omitted when
+    deletion status is unknown. This observation may become stale while the trigger is paused or
+    evaluation cannot access the upstream job."""
+
+    job_id: Optional[str] = None
+    """The ID of the upstream job. For a job monitored by name, the ID of the job that the name last
+    resolved to. Omitted until the name resolves to a job."""
+
+    last_seen_completion_time: Optional[Timestamp] = None
+    """The completion time of the latest matching upstream run observed by the trigger."""
+
+    last_seen_result: Optional[TerminationCodeCode] = None
+    """The termination code of the latest matching upstream run observed by the trigger."""
+
+    last_seen_run_id: Optional[str] = None
+    """The ID of the latest matching upstream run observed by the trigger."""
+
+    latest_non_matching_result: Optional[TerminationCodeCode] = None
+    """The termination code of the latest upstream run if it does not satisfy ``if_status``. Unset when
+    the latest run matches or no run has been observed."""
+
+    workspace_id: Optional[str] = None
+    """The ID of the workspace containing the upstream job."""
+
+    def as_dict(self) -> dict:
+        """Serializes the JobCompletionTriggerStateMonitoredJobState into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.has_seen_completion is not None:
+            body["has_seen_completion"] = self.has_seen_completion
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.job_id is not None:
+            body["job_id"] = self.job_id
+        if self.last_seen_completion_time is not None:
+            body["last_seen_completion_time"] = self.last_seen_completion_time.ToJsonString()
+        if self.last_seen_result is not None:
+            body["last_seen_result"] = self.last_seen_result.value
+        if self.last_seen_run_id is not None:
+            body["last_seen_run_id"] = self.last_seen_run_id
+        if self.latest_non_matching_result is not None:
+            body["latest_non_matching_result"] = self.latest_non_matching_result.value
+        if self.workspace_id is not None:
+            body["workspace_id"] = self.workspace_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the JobCompletionTriggerStateMonitoredJobState into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.has_seen_completion is not None:
+            body["has_seen_completion"] = self.has_seen_completion
+        if self.is_deleted is not None:
+            body["is_deleted"] = self.is_deleted
+        if self.job_id is not None:
+            body["job_id"] = self.job_id
+        if self.last_seen_completion_time is not None:
+            body["last_seen_completion_time"] = self.last_seen_completion_time
+        if self.last_seen_result is not None:
+            body["last_seen_result"] = self.last_seen_result
+        if self.last_seen_run_id is not None:
+            body["last_seen_run_id"] = self.last_seen_run_id
+        if self.latest_non_matching_result is not None:
+            body["latest_non_matching_result"] = self.latest_non_matching_result
+        if self.workspace_id is not None:
+            body["workspace_id"] = self.workspace_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> JobCompletionTriggerStateMonitoredJobState:
+        """Deserializes the JobCompletionTriggerStateMonitoredJobState from a dictionary."""
+        return cls(
+            has_seen_completion=d.get("has_seen_completion", None),
+            is_deleted=d.get("is_deleted", None),
+            job_id=d.get("job_id", None),
+            last_seen_completion_time=_timestamp(d, "last_seen_completion_time"),
+            last_seen_result=_enum(d, "last_seen_result", TerminationCodeCode),
+            last_seen_run_id=d.get("last_seen_run_id", None),
+            latest_non_matching_result=_enum(d, "latest_non_matching_result", TerminationCodeCode),
+            workspace_id=d.get("workspace_id", None),
         )
 
 
@@ -3265,6 +4193,14 @@ class JobEmailNotifications:
     ``life_cycle_state`` or a ``FAILED``, or ``TIMED_OUT`` result_state. If this is not specified on
     job creation, reset, or update the list is empty, and notifications are not sent."""
 
+    on_maintenance_complete: Optional[List[str]] = None
+    """A list of email addresses to notify when platform-initiated maintenance completes for a
+    continuous job."""
+
+    on_maintenance_start: Optional[List[str]] = None
+    """A list of email addresses to notify when platform-initiated maintenance starts for a continuous
+    job."""
+
     on_start: Optional[List[str]] = None
     """A list of email addresses to be notified when a run begins. If not specified on job creation,
     reset, or update, the list is empty, and notifications are not sent."""
@@ -3292,6 +4228,10 @@ class JobEmailNotifications:
             body["on_duration_warning_threshold_exceeded"] = [v for v in self.on_duration_warning_threshold_exceeded]
         if self.on_failure:
             body["on_failure"] = [v for v in self.on_failure]
+        if self.on_maintenance_complete:
+            body["on_maintenance_complete"] = [v for v in self.on_maintenance_complete]
+        if self.on_maintenance_start:
+            body["on_maintenance_start"] = [v for v in self.on_maintenance_start]
         if self.on_start:
             body["on_start"] = [v for v in self.on_start]
         if self.on_streaming_backlog_exceeded:
@@ -3309,6 +4249,10 @@ class JobEmailNotifications:
             body["on_duration_warning_threshold_exceeded"] = self.on_duration_warning_threshold_exceeded
         if self.on_failure:
             body["on_failure"] = self.on_failure
+        if self.on_maintenance_complete:
+            body["on_maintenance_complete"] = self.on_maintenance_complete
+        if self.on_maintenance_start:
+            body["on_maintenance_start"] = self.on_maintenance_start
         if self.on_start:
             body["on_start"] = self.on_start
         if self.on_streaming_backlog_exceeded:
@@ -3324,6 +4268,8 @@ class JobEmailNotifications:
             no_alert_for_skipped_runs=d.get("no_alert_for_skipped_runs", None),
             on_duration_warning_threshold_exceeded=d.get("on_duration_warning_threshold_exceeded", None),
             on_failure=d.get("on_failure", None),
+            on_maintenance_complete=d.get("on_maintenance_complete", None),
+            on_maintenance_start=d.get("on_maintenance_start", None),
             on_start=d.get("on_start", None),
             on_streaming_backlog_exceeded=d.get("on_streaming_backlog_exceeded", None),
             on_success=d.get("on_success", None),
@@ -3336,6 +4282,8 @@ class JobEnvironment:
     """The key of an environment. It has to be unique within a job."""
 
     spec: Optional[compute.Environment] = None
+    """The environment specification, including the environment version and the dependencies to install
+    before a task runs."""
 
     def as_dict(self) -> dict:
         """Serializes the JobEnvironment into a dictionary suitable for use as a JSON request body."""
@@ -3359,6 +4307,100 @@ class JobEnvironment:
     def from_dict(cls, d: Dict[str, Any]) -> JobEnvironment:
         """Deserializes the JobEnvironment from a dictionary."""
         return cls(environment_key=d.get("environment_key", None), spec=_from_dict(d, "spec", compute.Environment))
+
+
+@dataclass
+class JobEnvironmentVariables:
+    """A named environment-variable entry, defined once at the job level and referenced by key from one
+    or more tasks. Entries live on ``JobSettings.environment_variables``, and tasks select one via
+    ``TaskSettings.environment_variables_key``."""
+
+    environment_variables_key: str
+    """Identifier for this entry. Must be unique within ``JobSettings.environment_variables``. Tasks
+    reference it from ``TaskSettings.environment_variables_key``."""
+
+    spec: Optional[JobEnvironmentVariablesSpec] = None
+    """The environment variable specification."""
+
+    def as_dict(self) -> dict:
+        """Serializes the JobEnvironmentVariables into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.environment_variables_key is not None:
+            body["environment_variables_key"] = self.environment_variables_key
+        if self.spec:
+            body["spec"] = self.spec.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the JobEnvironmentVariables into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.environment_variables_key is not None:
+            body["environment_variables_key"] = self.environment_variables_key
+        if self.spec:
+            body["spec"] = self.spec
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> JobEnvironmentVariables:
+        """Deserializes the JobEnvironmentVariables from a dictionary."""
+        return cls(
+            environment_variables_key=d.get("environment_variables_key", None),
+            spec=_from_dict(d, "spec", JobEnvironmentVariablesSpec),
+        )
+
+
+@dataclass
+class JobEnvironmentVariablesSpec:
+    """The environment variables and files associated with a job environment variable entry. Runtime
+    environment variables override inline ``variables``, which override values from ``files``, on
+    duplicate keys."""
+
+    files: Optional[List[str]] = None
+    """Workspace (``/Workspace/...``) or UC Volumes (``/Volumes/...``) paths to ``.env`` files. Maximum
+    5 files. Files are read, parsed, and merged at task execution time, not at job creation or
+    update API call time.
+    
+    File format: each line containing a variable must be exactly ``KEY=VALUE``. Empty and
+    whitespace-only lines, and lines beginning with ``#``, are ignored. Keys must match the same
+    regex as inlined variable names (``^[A-Za-z_][A-Za-z0-9_]*$``); the value continues to the end
+    of the line. No other syntax is supported — no inline comments, no quoted values, no escape
+    sequences, no variable interpolation. Any other line that does not match the ``KEY=VALUE`` shape
+    fails the run.
+    
+    Size limits: maximum 32,768 bytes (32 KiB) per file on disk; maximum 1,024 bytes (1 KiB) per
+    ``KEY=VALUE`` line combined. Files or lines exceeding these limits fail the run.
+    
+    On a duplicate key, the later file wins; ``variables`` override values from any file."""
+
+    variables: Optional[Dict[str, str]] = None
+    """Environment variables specified directly as key/value pairs. Maximum 20 entries.
+    
+    Each key must be 1 to 256 characters and match ``^[A-Za-z_][A-Za-z0-9_]*$``: it must start with
+    an ASCII letter or underscore and contain only ASCII letters, digits, and underscores. Each
+    value can be any Unicode string of up to 512 characters, including an empty string."""
+
+    def as_dict(self) -> dict:
+        """Serializes the JobEnvironmentVariablesSpec into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.files:
+            body["files"] = [v for v in self.files]
+        if self.variables:
+            body["variables"] = self.variables
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the JobEnvironmentVariablesSpec into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.files:
+            body["files"] = self.files
+        if self.variables:
+            body["variables"] = self.variables
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> JobEnvironmentVariablesSpec:
+        """Deserializes the JobEnvironmentVariablesSpec from a dictionary."""
+        return cls(files=d.get("files", None), variables=d.get("variables", None))
 
 
 @dataclass
@@ -3511,8 +4553,10 @@ class JobPermission:
 
 
 class JobPermissionLevel(Enum):
-    """Permission level"""
+    """Permission level. ``CAN_EDIT`` is supported only for jobs stored in folders. The Submit Run API
+    does not support ``CAN_EDIT``."""
 
+    CAN_EDIT = "CAN_EDIT"
     CAN_MANAGE = "CAN_MANAGE"
     CAN_MANAGE_RUN = "CAN_MANAGE_RUN"
     CAN_VIEW = "CAN_VIEW"
@@ -3593,15 +4637,16 @@ class JobPermissionsDescription:
 
 @dataclass
 class JobRunAs:
-    """Write-only setting. Specifies the user or service principal that the job runs as. If not
+    """Write-only setting. Specifies the user, service principal, or group that the job runs as. If not
     specified, the job runs as the user who created the job.
 
-    Either ``user_name`` or ``service_principal_name`` should be specified. If not, an error is
-    thrown."""
+    One of ``user_name``, ``service_principal_name``, or ``group_name`` should be specified. If not,
+    an error is thrown."""
 
     group_name: Optional[str] = None
-    """Group name of an account group assigned to the workspace. Setting this field requires being a
-    member of the group."""
+    """Group name of an account group assigned to the workspace. When set, all tasks run as the group
+    and the group's permissions are used for data access. Setting this field requires being a member
+    of the group, or having the ``Assume`` permission on the group."""
 
     service_principal_name: Optional[str] = None
     """Application ID of an active service principal. Setting this field requires the
@@ -3663,6 +4708,12 @@ class JobSettings:
     description: Optional[str] = None
     """An optional description for the job. The maximum length is 27700 characters in UTF-8 encoding."""
 
+    duration_target: Optional[str] = None
+    """The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be
+    one of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``.
+    ``NO_FLEXIBILITY`` means the run uses the default cost-optimized performance level without
+    additional cost-saving optimizations."""
+
     edit_mode: Optional[JobEditMode] = None
     """Edit mode of the job.
     
@@ -3673,15 +4724,22 @@ class JobSettings:
     """An optional set of email addresses that is notified when runs of this job begin or complete as
     well as when this job is deleted."""
 
+    environment_variables: Optional[List[JobEnvironmentVariables]] = None
+    """Named environment-variable entries that tasks can reference by key from
+    ``TaskSettings.environment_variables_key``. Each entry's ``spec`` holds inline ``variables`` and
+    optional ``.env`` ``files``. Maximum 10 entries per job. A task can reference at most one entry
+    from this list."""
+
     environments: Optional[List[JobEnvironment]] = None
     """A list of task execution environment specifications that can be referenced by tasks that use
     serverless compute or a compute resource that uses Environments mode.
     
     For notebook tasks that use serverless compute or a compute resource that uses Environments
-    mode, if the environment_key is not specified, the notebook environment will be used if present.
-    If a jobs environment is specified, it will override the notebook environment. For other tasks
-    that use serverless compute or a compute resource that uses Environments mode, the task
-    environment is required to be specified using environment_key in the task settings."""
+    mode, if the ``environment_key`` is not specified, the notebook environment will be used if
+    present. If a jobs environment is specified, it will override the notebook environment.
+    
+    For other tasks that use serverless compute or a compute resource that uses Environments mode,
+    the task environment is required to be specified using ``environment_key`` in the task settings."""
 
     format: Optional[Format] = None
     """Used to tell what is the format of the job. This field is ignored in Create/Update/Reset calls.
@@ -3698,6 +4756,7 @@ class JobSettings:
     are used, ``git_source`` must be defined on the job."""
 
     health: Optional[JobsHealthRules] = None
+    """An optional set of health rules that can be defined for this job."""
 
     job_clusters: Optional[List[JobCluster]] = None
     """A list of job cluster specifications that can be shared and reused by tasks of this job.
@@ -3725,17 +4784,20 @@ class JobSettings:
     """Job-level parameter definitions"""
 
     parent_path: Optional[str] = None
-    """Path of the job parent folder in workspace file tree. If absent, the job doesn't have a
-    workspace object."""
+    """Path of the job parent folder in workspace file tree. If absent, the job doesn't have a parent
+    folder.
+    
+    Example: /Workspace/Projects/my_project"""
 
     performance_target: Optional[PerformanceTarget] = None
     """The performance mode on a serverless job. This field determines the level of compute performance
     or cost-efficiency for the run. The performance target does not apply to tasks that run on
     Serverless GPU compute.
     
-    - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance."""
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
+    - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
+      can vary."""
 
     queue: Optional[QueueSettings] = None
     """The queue settings of the job."""
@@ -3772,7 +4834,7 @@ class JobSettings:
     triggers: Optional[List[TriggerConfiguration]] = None
     """List of triggers attached to this job. A run starts when any active trigger evaluates to true.
     Cannot be set in the same request as the legacy ``schedule``, ``trigger``, or ``continuous``
-    fields. Gated behind the "Multiple Triggers" feature preview."""
+    fields."""
 
     usage_policy_id: Optional[str] = None
     """The id of the user specified usage policy to use for this job. If not specified, a default usage
@@ -3793,10 +4855,14 @@ class JobSettings:
             body["deployment"] = self.deployment.as_dict()
         if self.description is not None:
             body["description"] = self.description
+        if self.duration_target is not None:
+            body["duration_target"] = self.duration_target
         if self.edit_mode is not None:
             body["edit_mode"] = self.edit_mode.value
         if self.email_notifications:
             body["email_notifications"] = self.email_notifications.as_dict()
+        if self.environment_variables:
+            body["environment_variables"] = [v.as_dict() for v in self.environment_variables]
         if self.environments:
             body["environments"] = [v.as_dict() for v in self.environments]
         if self.format is not None:
@@ -3852,10 +4918,14 @@ class JobSettings:
             body["deployment"] = self.deployment
         if self.description is not None:
             body["description"] = self.description
+        if self.duration_target is not None:
+            body["duration_target"] = self.duration_target
         if self.edit_mode is not None:
             body["edit_mode"] = self.edit_mode
         if self.email_notifications:
             body["email_notifications"] = self.email_notifications
+        if self.environment_variables:
+            body["environment_variables"] = self.environment_variables
         if self.environments:
             body["environments"] = self.environments
         if self.format is not None:
@@ -3908,8 +4978,10 @@ class JobSettings:
             continuous=_from_dict(d, "continuous", Continuous),
             deployment=_from_dict(d, "deployment", JobDeployment),
             description=d.get("description", None),
+            duration_target=d.get("duration_target", None),
             edit_mode=_enum(d, "edit_mode", JobEditMode),
             email_notifications=_from_dict(d, "email_notifications", JobEmailNotifications),
+            environment_variables=_repeated_dict(d, "environment_variables", JobEnvironmentVariables),
             environments=_repeated_dict(d, "environments", JobEnvironment),
             format=_enum(d, "format", Format),
             git_source=_from_dict(d, "git_source", GitSource),
@@ -4033,8 +5105,20 @@ class JobsHealthOperator(Enum):
 @dataclass
 class JobsHealthRule:
     metric: JobsHealthMetric
+    """Specifies the health metric that is being evaluated for a particular health rule.
+    
+    - ``RUN_DURATION_SECONDS``: Expected total time for a run in seconds.
+    - ``STREAMING_BACKLOG_BYTES``: An estimate of the maximum bytes of data waiting to be consumed
+      across all streams. This metric is in Public Preview.
+    - ``STREAMING_BACKLOG_RECORDS``: An estimate of the maximum offset lag across all streams. This
+      metric is in Public Preview.
+    - ``STREAMING_BACKLOG_SECONDS``: An estimate of the maximum consumer delay across all streams.
+      This metric is in Public Preview.
+    - ``STREAMING_BACKLOG_FILES``: An estimate of the maximum number of outstanding files across all
+      streams. This metric is in Public Preview."""
 
     op: JobsHealthOperator
+    """Specifies the operator used to compare the health metric value with the specified threshold."""
 
     value: int
     """Specifies the threshold value that the health metric should obey to satisfy the health rule."""
@@ -4074,6 +5158,7 @@ class JobsHealthRules:
     """An optional set of health rules that can be defined for this job."""
 
     rules: Optional[List[JobsHealthRule]] = None
+    """The health rules to evaluate for each run."""
 
     def as_dict(self) -> dict:
         """Serializes the JobsHealthRules into a dictionary suitable for use as a JSON request body."""
@@ -4557,22 +5642,31 @@ class PerTriggerState:
     empty messages."""
 
     continuous: Optional[ContinuousTriggerState] = None
+    """State of the continuous trigger."""
 
     file_arrival: Optional[FileArrivalTriggerState] = None
+    """State of the file arrival trigger."""
+
+    job_completion: Optional[JobCompletionTriggerState] = None
+    """State of the job completion trigger."""
 
     model: Optional[ModelTriggerState] = None
+    """State of the model trigger."""
 
     pause_status: Optional[PauseStatus] = None
     """Whether this trigger is paused or not. Mirrors the configured pause_status."""
 
     periodic: Optional[PeriodicTriggerState] = None
+    """State of the periodic trigger."""
 
     schedule: Optional[ScheduleTriggerState] = None
+    """State of the cron schedule trigger."""
 
     sql_condition: Optional[SqlConditionState] = None
     """State for SQL condition evaluation, can coexist with other trigger states."""
 
     table_update: Optional[TableTriggerState] = None
+    """State of the table update trigger."""
 
     def as_dict(self) -> dict:
         """Serializes the PerTriggerState into a dictionary suitable for use as a JSON request body."""
@@ -4581,6 +5675,8 @@ class PerTriggerState:
             body["continuous"] = self.continuous.as_dict()
         if self.file_arrival:
             body["file_arrival"] = self.file_arrival.as_dict()
+        if self.job_completion:
+            body["job_completion"] = self.job_completion.as_dict()
         if self.model:
             body["model"] = self.model.as_dict()
         if self.pause_status is not None:
@@ -4602,6 +5698,8 @@ class PerTriggerState:
             body["continuous"] = self.continuous
         if self.file_arrival:
             body["file_arrival"] = self.file_arrival
+        if self.job_completion:
+            body["job_completion"] = self.job_completion
         if self.model:
             body["model"] = self.model
         if self.pause_status is not None:
@@ -4622,6 +5720,7 @@ class PerTriggerState:
         return cls(
             continuous=_from_dict(d, "continuous", ContinuousTriggerState),
             file_arrival=_from_dict(d, "file_arrival", FileArrivalTriggerState),
+            job_completion=_from_dict(d, "job_completion", JobCompletionTriggerState),
             model=_from_dict(d, "model", ModelTriggerState),
             pause_status=_enum(d, "pause_status", PauseStatus),
             periodic=_from_dict(d, "periodic", PeriodicTriggerState),
@@ -4636,6 +5735,7 @@ class PerformanceTarget(Enum):
     on serverless compute should be. The performance mode on the job or pipeline should map to a
     performance setting that is passed to Cluster Manager (see cluster-common PerformanceTarget)."""
 
+    COST_OPTIMIZED = "COST_OPTIMIZED"
     PERFORMANCE_OPTIMIZED = "PERFORMANCE_OPTIMIZED"
     STANDARD = "STANDARD"
 
@@ -4682,6 +5782,8 @@ class PeriodicTriggerConfigurationTimeUnit(Enum):
 @dataclass
 class PeriodicTriggerState:
     next_run_time: Optional[int] = None
+    """The time of the next scheduled run, in epoch milliseconds. Only set while the trigger is not
+    paused."""
 
     def as_dict(self) -> dict:
         """Serializes the PeriodicTriggerState into a dictionary suitable for use as a JSON request body."""
@@ -4904,6 +6006,20 @@ class PowerBiTable:
     catalog: Optional[str] = None
     """The catalog name in Databricks"""
 
+    detect_data_changes_column: Optional[str] = None
+    """The column used for Power BI's "detect data changes" polling expression on this table. When the
+    task's IncrementalRefreshConfig.detect_data_changes is true, Power BI evaluates MAX(this_column)
+    per partition and skips partitions whose value hasn't changed since the previous refresh. Falls
+    back to incremental_refresh_datetime_column when unset, which is fine for the common case where
+    the partition column is also a good change-detection signal. Set this explicitly when you want
+    to partition on one column (e.g., event_date) but detect changes on another (e.g.,
+    last_modified_at)."""
+
+    incremental_refresh_datetime_column: Optional[str] = None
+    """The datetime column used for incremental refresh partitioning on this table. e.g., "order_date",
+    "updated_at" Only applicable when the task has incremental_refresh_config set and this table
+    uses IMPORT storage mode."""
+
     name: Optional[str] = None
     """The table name in Databricks"""
 
@@ -4918,6 +6034,10 @@ class PowerBiTable:
         body = {}
         if self.catalog is not None:
             body["catalog"] = self.catalog
+        if self.detect_data_changes_column is not None:
+            body["detect_data_changes_column"] = self.detect_data_changes_column
+        if self.incremental_refresh_datetime_column is not None:
+            body["incremental_refresh_datetime_column"] = self.incremental_refresh_datetime_column
         if self.name is not None:
             body["name"] = self.name
         if self.schema is not None:
@@ -4931,6 +6051,10 @@ class PowerBiTable:
         body = {}
         if self.catalog is not None:
             body["catalog"] = self.catalog
+        if self.detect_data_changes_column is not None:
+            body["detect_data_changes_column"] = self.detect_data_changes_column
+        if self.incremental_refresh_datetime_column is not None:
+            body["incremental_refresh_datetime_column"] = self.incremental_refresh_datetime_column
         if self.name is not None:
             body["name"] = self.name
         if self.schema is not None:
@@ -4944,6 +6068,8 @@ class PowerBiTable:
         """Deserializes the PowerBiTable from a dictionary."""
         return cls(
             catalog=d.get("catalog", None),
+            detect_data_changes_column=d.get("detect_data_changes_column", None),
+            incremental_refresh_datetime_column=d.get("incremental_refresh_datetime_column", None),
             name=d.get("name", None),
             schema=d.get("schema", None),
             storage_mode=_enum(d, "storage_mode", StorageMode),
@@ -4955,6 +6081,10 @@ class PowerBiTask:
     connection_resource_name: Optional[str] = None
     """The resource name of the UC connection to authenticate from Databricks to Power BI"""
 
+    incremental_refresh_config: Optional[IncrementalRefreshConfig] = None
+    """Incremental refresh policy applied to all IMPORT mode tables in the model. Windows and mode are
+    shared; partition columns are set per-table on PowerBiTable."""
+
     power_bi_model: Optional[PowerBiModel] = None
     """The semantic model to update"""
 
@@ -4962,7 +6092,7 @@ class PowerBiTask:
     """Whether the model should be refreshed after the update"""
 
     tables: Optional[List[PowerBiTable]] = None
-    """The tables to be exported to Power BI"""
+    """The tables to publish to the semantic model, or, for a data refresh, the tables to refresh."""
 
     warehouse_id: Optional[str] = None
     """The SQL warehouse ID to use as the Power BI data source"""
@@ -4972,6 +6102,8 @@ class PowerBiTask:
         body = {}
         if self.connection_resource_name is not None:
             body["connection_resource_name"] = self.connection_resource_name
+        if self.incremental_refresh_config:
+            body["incremental_refresh_config"] = self.incremental_refresh_config.as_dict()
         if self.power_bi_model:
             body["power_bi_model"] = self.power_bi_model.as_dict()
         if self.refresh_after_update is not None:
@@ -4987,6 +6119,8 @@ class PowerBiTask:
         body = {}
         if self.connection_resource_name is not None:
             body["connection_resource_name"] = self.connection_resource_name
+        if self.incremental_refresh_config:
+            body["incremental_refresh_config"] = self.incremental_refresh_config
         if self.power_bi_model:
             body["power_bi_model"] = self.power_bi_model
         if self.refresh_after_update is not None:
@@ -5002,6 +6136,7 @@ class PowerBiTask:
         """Deserializes the PowerBiTask from a dictionary."""
         return cls(
             connection_resource_name=d.get("connection_resource_name", None),
+            incremental_refresh_config=_from_dict(d, "incremental_refresh_config", IncrementalRefreshConfig),
             power_bi_model=_from_dict(d, "power_bi_model", PowerBiModel),
             refresh_after_update=d.get("refresh_after_update", None),
             tables=_repeated_dict(d, "tables", PowerBiTable),
@@ -5016,7 +6151,7 @@ class PythonOperatorTask:
     ``my_project.MyOperator``."""
 
     parameters: Optional[List[PythonOperatorTaskParameter]] = None
-    """An ordered list of task parameters. TODO(JOBS-30885): Add limits for parameters."""
+    """An ordered list of task parameters."""
 
     def as_dict(self) -> dict:
         """Serializes the PythonOperatorTask into a dictionary suitable for use as a JSON request body."""
@@ -5127,6 +6262,47 @@ class PythonWheelTask:
 
 
 @dataclass
+class QualifiedName:
+    """A three-level Unity Catalog name (catalog.schema.table); any level may be unset."""
+
+    catalog: Optional[str] = None
+    """Unity Catalog catalog."""
+
+    schema: Optional[str] = None
+    """Unity Catalog schema, within the catalog."""
+
+    table: Optional[str] = None
+    """Table, within the catalog and schema."""
+
+    def as_dict(self) -> dict:
+        """Serializes the QualifiedName into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.catalog is not None:
+            body["catalog"] = self.catalog
+        if self.schema is not None:
+            body["schema"] = self.schema
+        if self.table is not None:
+            body["table"] = self.table
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the QualifiedName into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.catalog is not None:
+            body["catalog"] = self.catalog
+        if self.schema is not None:
+            body["schema"] = self.schema
+        if self.table is not None:
+            body["table"] = self.table
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> QualifiedName:
+        """Deserializes the QualifiedName from a dictionary."""
+        return cls(catalog=d.get("catalog", None), schema=d.get("schema", None), table=d.get("table", None))
+
+
+@dataclass
 class QueueDetails:
     code: Optional[QueueDetailsCodeCode] = None
 
@@ -5198,6 +6374,22 @@ class QueueSettings:
         return cls(enabled=d.get("enabled", None))
 
 
+class RefreshGranularity(Enum):
+    """Granularity for incremental refresh windows."""
+
+    REFRESH_GRANULARITY_DAY = "REFRESH_GRANULARITY_DAY"
+    REFRESH_GRANULARITY_MONTH = "REFRESH_GRANULARITY_MONTH"
+    REFRESH_GRANULARITY_QUARTER = "REFRESH_GRANULARITY_QUARTER"
+    REFRESH_GRANULARITY_YEAR = "REFRESH_GRANULARITY_YEAR"
+
+
+class RefreshPolicyMode(Enum):
+    """The refresh policy mode for incremental refresh."""
+
+    REFRESH_POLICY_MODE_HYBRID = "REFRESH_POLICY_MODE_HYBRID"
+    REFRESH_POLICY_MODE_IMPORT_ONLY = "REFRESH_POLICY_MODE_IMPORT_ONLY"
+
+
 @dataclass
 class RepairHistoryItem:
     effective_performance_target: Optional[PerformanceTarget] = None
@@ -5205,23 +6397,28 @@ class RepairHistoryItem:
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance."""
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
+    - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
+      can vary."""
 
     end_time: Optional[int] = None
-    """The end time of the (repaired) run."""
+    """The end time of this repair history item in epoch milliseconds (milliseconds since 1/1/1970
+    UTC)."""
 
     id: Optional[int] = None
     """The ID of the repair. Only returned for the items that represent a repair in ``repair_history``."""
 
     start_time: Optional[int] = None
-    """The start time of the (repaired) run."""
+    """The start time of this repair history item in epoch milliseconds (milliseconds since 1/1/1970
+    UTC)."""
 
     state: Optional[RunState] = None
     """Deprecated. Please use the ``status`` field instead."""
 
     status: Optional[RunStatus] = None
+    """The status of the run at the end of this repair history item, or its current status for the
+    latest item. Use this field instead of the deprecated ``state`` field."""
 
     task_run_ids: Optional[List[int]] = None
     """The run IDs of the task runs that ran as part of this repair history item."""
@@ -5324,8 +6521,12 @@ class RepairRunResponse:
 @dataclass
 class ResolvedConditionTaskValues:
     left: Optional[str] = None
+    """The left operand of the condition with dynamic value references replaced by their concrete
+    values."""
 
     right: Optional[str] = None
+    """The right operand of the condition with dynamic value references replaced by their concrete
+    values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedConditionTaskValues into a dictionary suitable for use as a JSON request body."""
@@ -5354,6 +6555,7 @@ class ResolvedConditionTaskValues:
 @dataclass
 class ResolvedDbtTaskValues:
     commands: Optional[List[str]] = None
+    """The dbt commands with dynamic value references replaced by their concrete values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedDbtTaskValues into a dictionary suitable for use as a JSON request body."""
@@ -5378,6 +6580,7 @@ class ResolvedDbtTaskValues:
 @dataclass
 class ResolvedNotebookTaskValues:
     base_parameters: Optional[Dict[str, str]] = None
+    """The notebook parameters with dynamic value references replaced by their concrete values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedNotebookTaskValues into a dictionary suitable for use as a JSON request body."""
@@ -5402,6 +6605,7 @@ class ResolvedNotebookTaskValues:
 @dataclass
 class ResolvedParamPairValues:
     parameters: Optional[Dict[str, str]] = None
+    """The query parameters with dynamic value references replaced by their concrete values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedParamPairValues into a dictionary suitable for use as a JSON request body."""
@@ -5452,8 +6656,10 @@ class ResolvedPipelineTaskValues:
 @dataclass
 class ResolvedPythonWheelTaskValues:
     named_parameters: Optional[Dict[str, str]] = None
+    """The named parameters with dynamic value references replaced by their concrete values."""
 
     parameters: Optional[List[str]] = None
+    """The positional parameters with dynamic value references replaced by their concrete values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedPythonWheelTaskValues into a dictionary suitable for use as a JSON request body."""
@@ -5482,6 +6688,8 @@ class ResolvedPythonWheelTaskValues:
 @dataclass
 class ResolvedRunJobTaskValues:
     job_parameters: Optional[Dict[str, str]] = None
+    """The job-level parameters passed to the triggered job with dynamic value references replaced by
+    their concrete values."""
 
     parameters: Optional[Dict[str, str]] = None
 
@@ -5512,6 +6720,8 @@ class ResolvedRunJobTaskValues:
 @dataclass
 class ResolvedStringParamsValues:
     parameters: Optional[List[str]] = None
+    """The parameters passed to the main class with dynamic value references replaced by their concrete
+    values."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedStringParamsValues into a dictionary suitable for use as a JSON request body."""
@@ -5535,35 +6745,51 @@ class ResolvedStringParamsValues:
 
 @dataclass
 class ResolvedValues:
+    ai_function_task: Optional[ResolvedValuesAiFunctionTaskResolvedValues] = None
+    """Resolved values for an AI Function task: the Delta table input with upstream-task references
+    replaced by concrete values before the run."""
+
     ai_runtime_task: Optional[ResolvedValuesAiRuntimeTaskResolvedValues] = None
     """Resolved values for an AI Runtime task — env_vars with ``{{tasks.<key>.values.<name>}}``
     references substituted to concrete values before submission to the training service."""
 
     condition_task: Optional[ResolvedConditionTaskValues] = None
+    """Resolved operands of a condition task."""
 
     dbt_task: Optional[ResolvedDbtTaskValues] = None
+    """Resolved commands of a dbt task."""
 
     notebook_task: Optional[ResolvedNotebookTaskValues] = None
+    """Resolved parameters of a notebook task."""
 
     pipeline_task: Optional[ResolvedPipelineTaskValues] = None
+    """Resolved parameters of a pipeline task."""
 
     python_wheel_task: Optional[ResolvedPythonWheelTaskValues] = None
+    """Resolved parameters of a Python wheel task."""
 
     run_job_task: Optional[ResolvedRunJobTaskValues] = None
+    """Resolved parameters of a Run Job task."""
 
     simulation_task: Optional[ResolvedParamPairValues] = None
 
     spark_jar_task: Optional[ResolvedStringParamsValues] = None
+    """Resolved parameters of a JAR task."""
 
     spark_python_task: Optional[ResolvedStringParamsValues] = None
+    """Resolved parameters of a Python script task."""
 
     spark_submit_task: Optional[ResolvedStringParamsValues] = None
+    """Resolved parameters of a spark-submit task."""
 
     sql_task: Optional[ResolvedParamPairValues] = None
+    """Resolved parameters of a SQL task."""
 
     def as_dict(self) -> dict:
         """Serializes the ResolvedValues into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ai_function_task:
+            body["ai_function_task"] = self.ai_function_task.as_dict()
         if self.ai_runtime_task:
             body["ai_runtime_task"] = self.ai_runtime_task.as_dict()
         if self.condition_task:
@@ -5593,6 +6819,8 @@ class ResolvedValues:
     def as_shallow_dict(self) -> dict:
         """Serializes the ResolvedValues into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ai_function_task:
+            body["ai_function_task"] = self.ai_function_task
         if self.ai_runtime_task:
             body["ai_runtime_task"] = self.ai_runtime_task
         if self.condition_task:
@@ -5623,6 +6851,7 @@ class ResolvedValues:
     def from_dict(cls, d: Dict[str, Any]) -> ResolvedValues:
         """Deserializes the ResolvedValues from a dictionary."""
         return cls(
+            ai_function_task=_from_dict(d, "ai_function_task", ResolvedValuesAiFunctionTaskResolvedValues),
             ai_runtime_task=_from_dict(d, "ai_runtime_task", ResolvedValuesAiRuntimeTaskResolvedValues),
             condition_task=_from_dict(d, "condition_task", ResolvedConditionTaskValues),
             dbt_task=_from_dict(d, "dbt_task", ResolvedDbtTaskValues),
@@ -5636,6 +6865,35 @@ class ResolvedValues:
             spark_submit_task=_from_dict(d, "spark_submit_task", ResolvedStringParamsValues),
             sql_task=_from_dict(d, "sql_task", ResolvedParamPairValues),
         )
+
+
+@dataclass
+class ResolvedValuesAiFunctionTaskResolvedValues:
+    """Resolved values for an AI Function task's Delta table input."""
+
+    delta_table: Optional[DeltaTableSource] = None
+    """The Delta table source with any upstream-task references (such as
+    ``{{tasks.<task_key>.values.output_table_name}}``) in the table name replaced by concrete values
+    before the run."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ResolvedValuesAiFunctionTaskResolvedValues into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.delta_table:
+            body["delta_table"] = self.delta_table.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ResolvedValuesAiFunctionTaskResolvedValues into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.delta_table:
+            body["delta_table"] = self.delta_table
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ResolvedValuesAiFunctionTaskResolvedValues:
+        """Deserializes the ResolvedValuesAiFunctionTaskResolvedValues from a dictionary."""
+        return cls(delta_table=_from_dict(d, "delta_table", DeltaTableSource))
 
 
 @dataclass
@@ -5679,7 +6937,8 @@ class Run:
 
     cluster_instance: Optional[ClusterInstance] = None
     """The cluster used for this run. If the run is specified to use a new cluster, this field is set
-    once the Jobs service has requested a cluster for the run."""
+    once the Jobs service has requested a cluster for the run. For serverless runs, cluster and
+    Spark context identifiers are not returned; ``cluster_instance`` may be absent or empty."""
 
     cluster_spec: Optional[ClusterSpec] = None
     """A snapshot of the job’s cluster specification when this run was created."""
@@ -5696,14 +6955,21 @@ class Run:
     description: Optional[str] = None
     """Description of the run"""
 
+    duration_target: Optional[str] = None
+    """The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be
+    one of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``.
+    ``NO_FLEXIBILITY`` means the run uses the default cost-optimized performance level without
+    additional cost-saving optimizations."""
+
     effective_performance_target: Optional[PerformanceTarget] = None
     """The actual performance target used by the serverless run during execution. This can differ from
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance."""
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
+    - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
+      can vary."""
 
     effective_usage_policy_id: Optional[str] = None
     """The id of the usage policy used by this run for cost attribution purposes."""
@@ -5711,6 +6977,11 @@ class Run:
     end_time: Optional[int] = None
     """The time at which this run ended in epoch milliseconds (milliseconds since 1/1/1970 UTC). This
     field is set to 0 if the job is still running."""
+
+    environment_variables: Optional[List[JobEnvironmentVariables]] = None
+    """Snapshot of ``JobSettings.environment_variables`` as it was at run launch — the full list of
+    named environment-variable entries the job defined. To find which entry a given task ran with,
+    look at ``RunTaskSettings.environment_variables_key``."""
 
     execution_duration: Optional[int] = None
     """The time in milliseconds it took to execute the commands in the JAR or notebook until they
@@ -5747,7 +7018,8 @@ class Run:
     """The canonical identifier of the job that contains this run."""
 
     job_parameters: Optional[List[JobParameter]] = None
-    """Job-level parameters used in the run"""
+    """Job-level parameters used in the run. Each entry carries the parameter's name, its default, and
+    the value used in this run."""
 
     job_run_id: Optional[int] = None
     """ID of the job run that this run belongs to. For legacy and single-task job runs the field is
@@ -5806,6 +7078,7 @@ class Run:
     """Deprecated. Please use the ``status`` field instead."""
 
     status: Optional[RunStatus] = None
+    """The current status of the run. Use this field instead of the deprecated ``state`` field."""
 
     tasks: Optional[List[RunTask]] = None
     """The list of tasks performed by the run. Each task has its own ``run_id`` which you can use to
@@ -5816,6 +7089,8 @@ class Run:
     trigger: Optional[TriggerType] = None
 
     trigger_info: Optional[TriggerInfo] = None
+    """Additional details about the trigger that fired the run. The fields that are populated depend on
+    the value of ``trigger``."""
 
     version_id: Optional[str] = None
     """ID of the deployment version that produced the job when this run was created. Identifies a
@@ -5839,12 +7114,16 @@ class Run:
             body["deployment_id"] = self.deployment_id
         if self.description is not None:
             body["description"] = self.description
+        if self.duration_target is not None:
+            body["duration_target"] = self.duration_target
         if self.effective_performance_target is not None:
             body["effective_performance_target"] = self.effective_performance_target.value
         if self.effective_usage_policy_id is not None:
             body["effective_usage_policy_id"] = self.effective_usage_policy_id
         if self.end_time is not None:
             body["end_time"] = self.end_time
+        if self.environment_variables:
+            body["environment_variables"] = [v.as_dict() for v in self.environment_variables]
         if self.execution_duration is not None:
             body["execution_duration"] = self.execution_duration
         if self.git_source:
@@ -5920,12 +7199,16 @@ class Run:
             body["deployment_id"] = self.deployment_id
         if self.description is not None:
             body["description"] = self.description
+        if self.duration_target is not None:
+            body["duration_target"] = self.duration_target
         if self.effective_performance_target is not None:
             body["effective_performance_target"] = self.effective_performance_target
         if self.effective_usage_policy_id is not None:
             body["effective_usage_policy_id"] = self.effective_usage_policy_id
         if self.end_time is not None:
             body["end_time"] = self.end_time
+        if self.environment_variables:
+            body["environment_variables"] = self.environment_variables
         if self.execution_duration is not None:
             body["execution_duration"] = self.execution_duration
         if self.git_source:
@@ -5995,9 +7278,11 @@ class Run:
             creator_user_name=d.get("creator_user_name", None),
             deployment_id=d.get("deployment_id", None),
             description=d.get("description", None),
+            duration_target=d.get("duration_target", None),
             effective_performance_target=_enum(d, "effective_performance_target", PerformanceTarget),
             effective_usage_policy_id=d.get("effective_usage_policy_id", None),
             end_time=_int64(d, "end_time"),
+            environment_variables=_repeated_dict(d, "environment_variables", JobEnvironmentVariables),
             execution_duration=_int64(d, "execution_duration"),
             git_source=_from_dict(d, "git_source", GitSource),
             has_more=d.get("has_more", None),
@@ -6426,6 +7711,9 @@ class RunNowResponse:
 class RunOutput:
     """Run output was retrieved successfully."""
 
+    ai_function_task_output: Optional[AiFunctionTaskOutput] = None
+    """The output of an AI function task, if available"""
+
     ai_runtime_task_output: Optional[AiRuntimeTaskOutput] = None
     """The output of an AiRuntimeTask, if available — MLflow identifiers, artifact paths, and
     per-replica allocated compute. Run lifecycle / termination status lives on the surrounding
@@ -6489,6 +7777,8 @@ class RunOutput:
     def as_dict(self) -> dict:
         """Serializes the RunOutput into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ai_function_task_output:
+            body["ai_function_task_output"] = self.ai_function_task_output.as_dict()
         if self.ai_runtime_task_output:
             body["ai_runtime_task_output"] = self.ai_runtime_task_output.as_dict()
         if self.alert_output:
@@ -6526,6 +7816,8 @@ class RunOutput:
     def as_shallow_dict(self) -> dict:
         """Serializes the RunOutput into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ai_function_task_output:
+            body["ai_function_task_output"] = self.ai_function_task_output
         if self.ai_runtime_task_output:
             body["ai_runtime_task_output"] = self.ai_runtime_task_output
         if self.alert_output:
@@ -6564,6 +7856,7 @@ class RunOutput:
     def from_dict(cls, d: Dict[str, Any]) -> RunOutput:
         """Deserializes the RunOutput from a dictionary."""
         return cls(
+            ai_function_task_output=_from_dict(d, "ai_function_task_output", AiFunctionTaskOutput),
             ai_runtime_task_output=_from_dict(d, "ai_runtime_task_output", AiRuntimeTaskOutput),
             alert_output=_from_dict(d, "alert_output", AlertTaskOutput),
             clean_rooms_notebook_output=_from_dict(
@@ -6872,6 +8165,9 @@ class RunTask:
     field is required and must be unique within its parent job. On Update or Reset, this field is
     used to reference the tasks to be updated or reset."""
 
+    ai_function_task: Optional[AiFunctionTask] = None
+    """Applies an AI function to a set of input documents or rows."""
+
     ai_runtime_task: Optional[AiRuntimeTask] = None
     """The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify the accelerator
     type and count, the command to run, and where the workload's code and MLflow output are stored."""
@@ -6900,7 +8196,8 @@ class RunTask:
 
     cluster_instance: Optional[ClusterInstance] = None
     """The cluster used for this run. If the run is specified to use a new cluster, this field is set
-    once the Jobs service has requested a cluster for the run."""
+    once the Jobs service has requested a cluster for the run. For serverless runs, cluster and
+    Spark context identifiers are not returned; ``cluster_instance`` may be absent or empty."""
 
     compute: Optional[Compute] = None
     """Task level compute configuration."""
@@ -6917,6 +8214,7 @@ class RunTask:
     """Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task"""
 
     dbt_platform_task: Optional[DbtPlatformTask] = None
+    """The task triggers a dbt platform job when the ``dbt_platform_task`` field is present."""
 
     dbt_task: Optional[DbtTask] = None
     """The task runs one or more dbt commands when the ``dbt_task`` field is present. The dbt task
@@ -6942,13 +8240,10 @@ class RunTask:
     the client-set performance target on the request depending on whether the performance mode is
     supported by the job type.
     
-    - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling
-      and optimized cluster performance."""
-
-    effective_serverless_compute_id: Optional[str] = None
-    """The id of the serverless compute this task ran on, either explicitly configured on the task or
-    the workspace default. Only set once the compute has been resolved at run trigger."""
+    - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+    - ``STANDARD``: Starts in a few minutes with standard execution times.
+    - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and
+      can vary."""
 
     email_notifications: Optional[JobEmailNotifications] = None
     """An optional set of email addresses notified when the task run begins or completes. The default
@@ -6962,6 +8257,13 @@ class RunTask:
     """The key that references an environment spec in a job. This field is required for Python script,
     Python wheel and dbt tasks when using serverless compute or a compute resource that uses
     Environments mode."""
+
+    environment_variables_key: Optional[str] = None
+    """Reference to a ``JobEnvironmentVariables`` entry defined in
+    ``RunSettings.environment_variables`` for one-time runs or preserved in
+    ``Run.environment_variables`` for run snapshots. The selected entry's variables are applied to
+    this task at execution time. This field supports serverless tasks using environment version 5 or
+    later."""
 
     execution_duration: Optional[int] = None
     """The time in milliseconds it took to execute the commands in the JAR or notebook until they
@@ -7055,6 +8357,7 @@ class RunTask:
     """The task triggers another job when the ``run_job_task`` field is present."""
 
     run_page_url: Optional[str] = None
+    """The URL to the detail page of the task run."""
 
     setup_duration: Optional[int] = None
     """The time in milliseconds it took to set up the cluster. For runs that run on new clusters this
@@ -7087,6 +8390,7 @@ class RunTask:
     """Deprecated. Please use the ``status`` field instead."""
 
     status: Optional[RunStatus] = None
+    """The current status of the task run. Use this field instead of the deprecated ``state`` field."""
 
     timeout_seconds: Optional[int] = None
     """An optional timeout applied to each run of this job task. A value of ``0`` means no timeout."""
@@ -7099,6 +8403,8 @@ class RunTask:
     def as_dict(self) -> dict:
         """Serializes the RunTask into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ai_function_task:
+            body["ai_function_task"] = self.ai_function_task.as_dict()
         if self.ai_runtime_task:
             body["ai_runtime_task"] = self.ai_runtime_task.as_dict()
         if self.alert_task:
@@ -7133,14 +8439,14 @@ class RunTask:
             body["disabled"] = self.disabled
         if self.effective_performance_target is not None:
             body["effective_performance_target"] = self.effective_performance_target.value
-        if self.effective_serverless_compute_id is not None:
-            body["effective_serverless_compute_id"] = self.effective_serverless_compute_id
         if self.email_notifications:
             body["email_notifications"] = self.email_notifications.as_dict()
         if self.end_time is not None:
             body["end_time"] = self.end_time
         if self.environment_key is not None:
             body["environment_key"] = self.environment_key
+        if self.environment_variables_key is not None:
+            body["environment_variables_key"] = self.environment_variables_key
         if self.execution_duration is not None:
             body["execution_duration"] = self.execution_duration
         if self.existing_cluster_id is not None:
@@ -7216,6 +8522,8 @@ class RunTask:
     def as_shallow_dict(self) -> dict:
         """Serializes the RunTask into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ai_function_task:
+            body["ai_function_task"] = self.ai_function_task
         if self.ai_runtime_task:
             body["ai_runtime_task"] = self.ai_runtime_task
         if self.alert_task:
@@ -7250,14 +8558,14 @@ class RunTask:
             body["disabled"] = self.disabled
         if self.effective_performance_target is not None:
             body["effective_performance_target"] = self.effective_performance_target
-        if self.effective_serverless_compute_id is not None:
-            body["effective_serverless_compute_id"] = self.effective_serverless_compute_id
         if self.email_notifications:
             body["email_notifications"] = self.email_notifications
         if self.end_time is not None:
             body["end_time"] = self.end_time
         if self.environment_key is not None:
             body["environment_key"] = self.environment_key
+        if self.environment_variables_key is not None:
+            body["environment_variables_key"] = self.environment_variables_key
         if self.execution_duration is not None:
             body["execution_duration"] = self.execution_duration
         if self.existing_cluster_id is not None:
@@ -7334,6 +8642,7 @@ class RunTask:
     def from_dict(cls, d: Dict[str, Any]) -> RunTask:
         """Deserializes the RunTask from a dictionary."""
         return cls(
+            ai_function_task=_from_dict(d, "ai_function_task", AiFunctionTask),
             ai_runtime_task=_from_dict(d, "ai_runtime_task", AiRuntimeTask),
             alert_task=_from_dict(d, "alert_task", AlertTask),
             attempt_number=d.get("attempt_number", None),
@@ -7351,10 +8660,10 @@ class RunTask:
             disable_auto_optimization=d.get("disable_auto_optimization", None),
             disabled=d.get("disabled", None),
             effective_performance_target=_enum(d, "effective_performance_target", PerformanceTarget),
-            effective_serverless_compute_id=d.get("effective_serverless_compute_id", None),
             email_notifications=_from_dict(d, "email_notifications", JobEmailNotifications),
             end_time=_int64(d, "end_time"),
             environment_key=d.get("environment_key", None),
+            environment_variables_key=d.get("environment_variables_key", None),
             execution_duration=_int64(d, "execution_duration"),
             existing_cluster_id=d.get("existing_cluster_id", None),
             for_each_task=_from_dict(d, "for_each_task", RunForEachTask),
@@ -7589,7 +8898,8 @@ class SparkSubmitTask:
 @dataclass
 class SparseCheckout:
     patterns: Optional[List[str]] = None
-    """List of patterns to include for sparse checkout."""
+    """List of patterns to include for sparse checkout. Each pattern is the path of a directory
+    relative to the repository root."""
 
     def as_dict(self) -> dict:
         """Serializes the SparseCheckout into a dictionary suitable for use as a JSON request body."""
@@ -7684,11 +8994,17 @@ class SqlAlertState(Enum):
 
 @dataclass
 class SqlConditionConfiguration:
-    sql_query_id: str
-    """The ID of the SQL query to evaluate as the trigger condition."""
-
     warehouse_id: str
     """The canonical identifier of the SQL warehouse to run the condition query against."""
+
+    file: Optional[SqlConditionFile] = None
+    """A SQL file to evaluate as the trigger condition. The file is read at every evaluation, as the
+    job's run-as identity, and must contain exactly one SQL statement. Exactly one of
+    ``sql_query_id`` or ``file`` must be set."""
+
+    sql_query_id: Optional[str] = None
+    """The ID of the SQL query to evaluate as the trigger condition. Exactly one of ``sql_query_id`` or
+    ``file`` must be set."""
 
     trigger_mode: Optional[SqlConditionTriggerMode] = None
     """Determines how the SQL query result is interpreted to decide whether the condition fires. Must
@@ -7700,6 +9016,8 @@ class SqlConditionConfiguration:
     def as_dict(self) -> dict:
         """Serializes the SqlConditionConfiguration into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.file:
+            body["file"] = self.file.as_dict()
         if self.sql_query_id is not None:
             body["sql_query_id"] = self.sql_query_id
         if self.trigger_mode is not None:
@@ -7711,6 +9029,8 @@ class SqlConditionConfiguration:
     def as_shallow_dict(self) -> dict:
         """Serializes the SqlConditionConfiguration into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.file:
+            body["file"] = self.file
         if self.sql_query_id is not None:
             body["sql_query_id"] = self.sql_query_id
         if self.trigger_mode is not None:
@@ -7723,6 +9043,7 @@ class SqlConditionConfiguration:
     def from_dict(cls, d: Dict[str, Any]) -> SqlConditionConfiguration:
         """Deserializes the SqlConditionConfiguration from a dictionary."""
         return cls(
+            file=_from_dict(d, "file", SqlConditionFile),
             sql_query_id=d.get("sql_query_id", None),
             trigger_mode=_enum(d, "trigger_mode", SqlConditionTriggerMode),
             warehouse_id=d.get("warehouse_id", None),
@@ -7730,20 +9051,60 @@ class SqlConditionConfiguration:
 
 
 @dataclass
+class SqlConditionFile:
+    """A SQL file used as a trigger condition."""
+
+    path: str
+    """Absolute path of the SQL file in the workspace, for example
+    ``/Workspace/Users/someone@example.com/conditions/orders_ready.sql``. The path must start with
+    ``/Workspace/``."""
+
+    source: Optional[Source] = None
+    """Where the SQL file is stored. Only ``WORKSPACE`` is supported. When unset, ``WORKSPACE`` is
+    used.
+    
+    - ``WORKSPACE``: SQL file is located in the Databricks workspace.
+    - ``GIT``: Not supported for SQL conditions."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SqlConditionFile into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.path is not None:
+            body["path"] = self.path
+        if self.source is not None:
+            body["source"] = self.source.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SqlConditionFile into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.path is not None:
+            body["path"] = self.path
+        if self.source is not None:
+            body["source"] = self.source
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SqlConditionFile:
+        """Deserializes the SqlConditionFile from a dictionary."""
+        return cls(path=d.get("path", None), source=_enum(d, "source", Source))
+
+
+@dataclass
 class SqlConditionRunInfoDetails:
     """SQL condition evaluation details captured at the time the run was triggered"""
 
     condition_evaluation_satisfied: Optional[bool] = None
-    """Whether the last condition evaluation was satisfied (query returned truthy result)."""
+    """Whether the last condition evaluation was satisfied. For QUERY_RETURNS_ROWS, the query returned
+    at least one row. For RESULT_VALUE_CHANGES, the result value changed."""
 
     condition_evaluation_sql_session_id: Optional[str] = None
-    """The ID of the SQL session, used by the UI to track session context. Set for the
-    QUERY_RETURNS_ROWS trigger mode."""
+    """The ID of the SQL session of the condition evaluation. Not set by current evaluations. Use
+    condition_evaluation_sql_statement_id instead."""
 
     condition_evaluation_sql_statement_id: Optional[str] = None
-    """The SQL statement ID of the condition evaluation, set when the condition is evaluated by running
-    a single SQL statement (the RESULT_VALUE_CHANGES trigger mode). The UI uses it to link to the
-    query execution details."""
+    """The SQL statement ID of the condition evaluation. Set for both the QUERY_RETURNS_ROWS and
+    RESULT_VALUE_CHANGES trigger modes."""
 
     def as_dict(self) -> dict:
         """Serializes the SqlConditionRunInfoDetails into a dictionary suitable for use as a JSON request body."""
@@ -7780,15 +9141,16 @@ class SqlConditionRunInfoDetails:
 @dataclass
 class SqlConditionState:
     latest_condition_evaluation_satisfied: Optional[bool] = None
-    """Whether the last condition evaluation was satisfied (query returned truthy result)."""
+    """Whether the last condition evaluation was satisfied. For QUERY_RETURNS_ROWS, the query returned
+    at least one row. For RESULT_VALUE_CHANGES, the result value changed."""
 
     latest_condition_evaluation_sql_session_id: Optional[str] = None
-    """The ID of the SQL session, used by UI to track session context. Populated for
-    QUERY_RETURNS_ROWS, which executes the query through Redash."""
+    """The ID of the SQL session of the latest condition evaluation. Not set by current evaluations.
+    Use latest_condition_evaluation_sql_statement_id instead."""
 
     latest_condition_evaluation_sql_statement_id: Optional[str] = None
-    """The SEA statement ID of the SQL statement executed for the latest condition evaluation.
-    Populated for RESULT_VALUE_CHANGES, which executes the query through the SQL execution API."""
+    """The ID of the SQL statement executed for the latest condition evaluation. Populated for both
+    QUERY_RETURNS_ROWS and RESULT_VALUE_CHANGES."""
 
     def as_dict(self) -> dict:
         """Serializes the SqlConditionState into a dictionary suitable for use as a JSON request body."""
@@ -7831,8 +9193,8 @@ class SqlConditionTriggerMode(Enum):
     - ``QUERY_RETURNS_ROWS``: Fires whenever the result set has at least one row. Zero rows means
       the condition is not met. This is the original SQL condition behavior.
     - ``RESULT_VALUE_CHANGES``: Fires whenever the query's single result value differs from the
-      previous evaluation. The first evaluation always fires. Queries must return exactly one cell
-      (one row, one column)."""
+      previous evaluation. The first evaluation stores the result as a baseline and does not fire.
+      Queries must return exactly one cell (one row, one column)."""
 
     QUERY_RETURNS_ROWS = "QUERY_RETURNS_ROWS"
     RESULT_VALUE_CHANGES = "RESULT_VALUE_CHANGES"
@@ -7963,6 +9325,9 @@ class SqlOutput:
     dashboard_output: Optional[SqlDashboardOutput] = None
     """The output of a SQL dashboard task, if available."""
 
+    file_output: Optional[SqlTaskSqlFileOutput] = None
+    """The output of a SQL file task, if available."""
+
     query_output: Optional[SqlQueryOutput] = None
     """The output of a SQL query task, if available."""
 
@@ -7973,6 +9338,8 @@ class SqlOutput:
             body["alert_output"] = self.alert_output.as_dict()
         if self.dashboard_output:
             body["dashboard_output"] = self.dashboard_output.as_dict()
+        if self.file_output:
+            body["file_output"] = self.file_output.as_dict()
         if self.query_output:
             body["query_output"] = self.query_output.as_dict()
         return body
@@ -7984,6 +9351,8 @@ class SqlOutput:
             body["alert_output"] = self.alert_output
         if self.dashboard_output:
             body["dashboard_output"] = self.dashboard_output
+        if self.file_output:
+            body["file_output"] = self.file_output
         if self.query_output:
             body["query_output"] = self.query_output
         return body
@@ -7994,6 +9363,7 @@ class SqlOutput:
         return cls(
             alert_output=_from_dict(d, "alert_output", SqlAlertOutput),
             dashboard_output=_from_dict(d, "dashboard_output", SqlDashboardOutput),
+            file_output=_from_dict(d, "file_output", SqlTaskSqlFileOutput),
             query_output=_from_dict(d, "query_output", SqlQueryOutput),
         )
 
@@ -8028,7 +9398,7 @@ class SqlQueryOutput:
     endpoint_id: Optional[str] = None
 
     output_link: Optional[str] = None
-    """The link to find the output results."""
+    """Deprecated. The link to find the output results, which are only accessible from the UI."""
 
     query_text: Optional[str] = None
     """The text of the SQL query. Can Run permission of the SQL query is required to view this field."""
@@ -8104,6 +9474,124 @@ class SqlStatementOutput:
     def from_dict(cls, d: Dict[str, Any]) -> SqlStatementOutput:
         """Deserializes the SqlStatementOutput from a dictionary."""
         return cls(lookup_key=d.get("lookup_key", None))
+
+
+@dataclass
+class SqlStatementQueryResult:
+    columns: Optional[List[SqlStatementQueryResultColumn]] = None
+    """The metadata for each column in the result set."""
+
+    rows: Optional[List[SqlStatementQueryResultRow]] = None
+    """The rows returned by the query."""
+
+    truncated: Optional[bool] = None
+    """Whether the result set was truncated."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SqlStatementQueryResult into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.columns:
+            body["columns"] = [v.as_dict() for v in self.columns]
+        if self.rows:
+            body["rows"] = [v.as_dict() for v in self.rows]
+        if self.truncated is not None:
+            body["truncated"] = self.truncated
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SqlStatementQueryResult into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.columns:
+            body["columns"] = self.columns
+        if self.rows:
+            body["rows"] = self.rows
+        if self.truncated is not None:
+            body["truncated"] = self.truncated
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SqlStatementQueryResult:
+        """Deserializes the SqlStatementQueryResult from a dictionary."""
+        return cls(
+            columns=_repeated_dict(d, "columns", SqlStatementQueryResultColumn),
+            rows=_repeated_dict(d, "rows", SqlStatementQueryResultRow),
+            truncated=d.get("truncated", None),
+        )
+
+
+@dataclass
+class SqlStatementQueryResultColumn:
+    name: Optional[str] = None
+    """The name of the column."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SqlStatementQueryResultColumn into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SqlStatementQueryResultColumn into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SqlStatementQueryResultColumn:
+        """Deserializes the SqlStatementQueryResultColumn from a dictionary."""
+        return cls(name=d.get("name", None))
+
+
+@dataclass
+class SqlStatementQueryResultRow:
+    values: Optional[List[SqlStatementQueryResultRowRowValue]] = None
+    """The values in the row, ordered to match the columns."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SqlStatementQueryResultRow into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.values:
+            body["values"] = [v.as_dict() for v in self.values]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SqlStatementQueryResultRow into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.values:
+            body["values"] = self.values
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SqlStatementQueryResultRow:
+        """Deserializes the SqlStatementQueryResultRow from a dictionary."""
+        return cls(values=_repeated_dict(d, "values", SqlStatementQueryResultRowRowValue))
+
+
+@dataclass
+class SqlStatementQueryResultRowRowValue:
+    string_value: Optional[str] = None
+    """The value rendered as a string."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SqlStatementQueryResultRowRowValue into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.string_value is not None:
+            body["string_value"] = self.string_value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SqlStatementQueryResultRowRowValue into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.string_value is not None:
+            body["string_value"] = self.string_value
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SqlStatementQueryResultRowRowValue:
+        """Deserializes the SqlStatementQueryResultRowRowValue from a dictionary."""
+        return cls(string_value=d.get("string_value", None))
 
 
 @dataclass
@@ -8335,6 +9823,57 @@ class SqlTaskQuery:
 
 
 @dataclass
+class SqlTaskSqlFileOutput:
+    query_result: Optional[SqlStatementQueryResult] = None
+    """The result of the executed SQL statement, if available."""
+
+    query_text: Optional[str] = None
+    """The text of the SQL query."""
+
+    sql_statements: Optional[List[SqlStatementOutput]] = None
+    """Information about SQL statements executed in the run."""
+
+    warehouse_id: Optional[str] = None
+    """The canonical identifier of the SQL warehouse."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SqlTaskSqlFileOutput into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.query_result:
+            body["query_result"] = self.query_result.as_dict()
+        if self.query_text is not None:
+            body["query_text"] = self.query_text
+        if self.sql_statements:
+            body["sql_statements"] = [v.as_dict() for v in self.sql_statements]
+        if self.warehouse_id is not None:
+            body["warehouse_id"] = self.warehouse_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SqlTaskSqlFileOutput into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.query_result:
+            body["query_result"] = self.query_result
+        if self.query_text is not None:
+            body["query_text"] = self.query_text
+        if self.sql_statements:
+            body["sql_statements"] = self.sql_statements
+        if self.warehouse_id is not None:
+            body["warehouse_id"] = self.warehouse_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SqlTaskSqlFileOutput:
+        """Deserializes the SqlTaskSqlFileOutput from a dictionary."""
+        return cls(
+            query_result=_from_dict(d, "query_result", SqlStatementQueryResult),
+            query_text=d.get("query_text", None),
+            sql_statements=_repeated_dict(d, "sql_statements", SqlStatementOutput),
+            warehouse_id=d.get("warehouse_id", None),
+        )
+
+
+@dataclass
 class SqlTaskSubscription:
     destination_id: Optional[str] = None
     """The canonical identifier of the destination to receive email notification. This parameter is
@@ -8409,6 +9948,9 @@ class SubmitTask:
     field is required and must be unique within its parent job. On Update or Reset, this field is
     used to reference the tasks to be updated or reset."""
 
+    ai_function_task: Optional[AiFunctionTask] = None
+    """Applies an AI function to a set of input documents or rows."""
+
     ai_runtime_task: Optional[AiRuntimeTask] = None
     """The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify the accelerator
     type and count, the command to run, and where the workload's code and MLflow output are stored."""
@@ -8436,6 +9978,7 @@ class SubmitTask:
     """Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task"""
 
     dbt_platform_task: Optional[DbtPlatformTask] = None
+    """The task triggers a dbt platform job when the ``dbt_platform_task`` field is present."""
 
     dbt_task: Optional[DbtTask] = None
     """The task runs one or more dbt commands when the ``dbt_task`` field is present. The dbt task
@@ -8464,6 +10007,13 @@ class SubmitTask:
     """The key that references an environment spec in a job. This field is required for Python script,
     Python wheel and dbt tasks when using serverless compute or a compute resource that uses
     Environments mode."""
+
+    environment_variables_key: Optional[str] = None
+    """Reference to a ``JobEnvironmentVariables`` entry defined in
+    ``RunSettings.environment_variables`` for one-time runs or preserved in
+    ``Run.environment_variables`` for run snapshots. The selected entry's variables are applied to
+    this task at execution time. This field supports serverless tasks using environment version 5 or
+    later."""
 
     existing_cluster_id: Optional[str] = None
     """If existing_cluster_id, the ID of an existing cluster that is used for all runs. When running
@@ -8553,6 +10103,8 @@ class SubmitTask:
     def as_dict(self) -> dict:
         """Serializes the SubmitTask into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ai_function_task:
+            body["ai_function_task"] = self.ai_function_task.as_dict()
         if self.ai_runtime_task:
             body["ai_runtime_task"] = self.ai_runtime_task.as_dict()
         if self.alert_task:
@@ -8583,6 +10135,8 @@ class SubmitTask:
             body["email_notifications"] = self.email_notifications.as_dict()
         if self.environment_key is not None:
             body["environment_key"] = self.environment_key
+        if self.environment_variables_key is not None:
+            body["environment_variables_key"] = self.environment_variables_key
         if self.existing_cluster_id is not None:
             body["existing_cluster_id"] = self.existing_cluster_id
         if self.for_each_task:
@@ -8636,6 +10190,8 @@ class SubmitTask:
     def as_shallow_dict(self) -> dict:
         """Serializes the SubmitTask into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ai_function_task:
+            body["ai_function_task"] = self.ai_function_task
         if self.ai_runtime_task:
             body["ai_runtime_task"] = self.ai_runtime_task
         if self.alert_task:
@@ -8666,6 +10222,8 @@ class SubmitTask:
             body["email_notifications"] = self.email_notifications
         if self.environment_key is not None:
             body["environment_key"] = self.environment_key
+        if self.environment_variables_key is not None:
+            body["environment_variables_key"] = self.environment_variables_key
         if self.existing_cluster_id is not None:
             body["existing_cluster_id"] = self.existing_cluster_id
         if self.for_each_task:
@@ -8720,6 +10278,7 @@ class SubmitTask:
     def from_dict(cls, d: Dict[str, Any]) -> SubmitTask:
         """Deserializes the SubmitTask from a dictionary."""
         return cls(
+            ai_function_task=_from_dict(d, "ai_function_task", AiFunctionTask),
             ai_runtime_task=_from_dict(d, "ai_runtime_task", AiRuntimeTask),
             alert_task=_from_dict(d, "alert_task", AlertTask),
             clean_rooms_notebook_task=_from_dict(d, "clean_rooms_notebook_task", CleanRoomsNotebookTask),
@@ -8735,6 +10294,7 @@ class SubmitTask:
             disabled=d.get("disabled", None),
             email_notifications=_from_dict(d, "email_notifications", JobEmailNotifications),
             environment_key=d.get("environment_key", None),
+            environment_variables_key=d.get("environment_variables_key", None),
             existing_cluster_id=d.get("existing_cluster_id", None),
             for_each_task=_from_dict(d, "for_each_task", ForEachTask),
             gen_ai_compute_task=_from_dict(d, "gen_ai_compute_task", GenAiComputeTask),
@@ -8764,6 +10324,12 @@ class SubmitTask:
 
 @dataclass
 class Subscription:
+    attachment: Optional[SubscriptionAttachment] = None
+    """Optional: The configuration for the files attached to the dashboard snapshot notification. It
+    controls the underlying data of dashboard widgets that is attached as data files and which pages
+    are included in the attached PDF. If not specified, the notification is sent with only the
+    default snapshot."""
+
     custom_subject: Optional[str] = None
     """Optional: Allows users to specify a custom subject line on the email sent to subscribers."""
 
@@ -8776,6 +10342,8 @@ class Subscription:
     def as_dict(self) -> dict:
         """Serializes the Subscription into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.attachment:
+            body["attachment"] = self.attachment.as_dict()
         if self.custom_subject is not None:
             body["custom_subject"] = self.custom_subject
         if self.paused is not None:
@@ -8787,6 +10355,8 @@ class Subscription:
     def as_shallow_dict(self) -> dict:
         """Serializes the Subscription into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.attachment:
+            body["attachment"] = self.attachment
         if self.custom_subject is not None:
             body["custom_subject"] = self.custom_subject
         if self.paused is not None:
@@ -8799,10 +10369,200 @@ class Subscription:
     def from_dict(cls, d: Dict[str, Any]) -> Subscription:
         """Deserializes the Subscription from a dictionary."""
         return cls(
+            attachment=_from_dict(d, "attachment", SubscriptionAttachment),
             custom_subject=d.get("custom_subject", None),
             paused=d.get("paused", None),
             subscribers=_repeated_dict(d, "subscribers", SubscriptionSubscriber),
         )
+
+
+@dataclass
+class SubscriptionAttachment:
+    """The configuration for the files attached to the dashboard snapshot notification sent to
+    subscribers. ``data_attachment`` describes the underlying data of dashboard widgets attached as
+    data files, and ``page_attachment`` describes which dashboard pages are included in the attached
+    PDF."""
+
+    data_attachment: Optional[SubscriptionAttachmentDataAttachment] = None
+    """Optional: The configuration for the underlying data of dashboard widgets attached as tabular
+    data files. If not specified, no tabular data is attached."""
+
+    page_attachment: Optional[SubscriptionAttachmentPageAttachment] = None
+    """Optional: The selection of dashboard pages included in the attached PDF. If not specified, only
+    the first page is included."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SubscriptionAttachment into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.data_attachment:
+            body["data_attachment"] = self.data_attachment.as_dict()
+        if self.page_attachment:
+            body["page_attachment"] = self.page_attachment.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SubscriptionAttachment into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.data_attachment:
+            body["data_attachment"] = self.data_attachment
+        if self.page_attachment:
+            body["page_attachment"] = self.page_attachment
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SubscriptionAttachment:
+        """Deserializes the SubscriptionAttachment from a dictionary."""
+        return cls(
+            data_attachment=_from_dict(d, "data_attachment", SubscriptionAttachmentDataAttachment),
+            page_attachment=_from_dict(d, "page_attachment", SubscriptionAttachmentPageAttachment),
+        )
+
+
+@dataclass
+class SubscriptionAttachmentDataAttachment:
+    """The configuration for the tabular data files attached to the dashboard snapshot. ``widgets``
+    lists the widgets whose data is exported and ``file_format`` is the output format; each
+    referenced widget's data is exported as a separate file."""
+
+    widgets: List[SubscriptionAttachmentDataAttachmentWidget]
+    """The widgets whose underlying data is exported. At least one widget must be referenced."""
+
+    file_format: SubscriptionAttachmentDataAttachmentFileFormat
+    """The file format of the exported tabular data files."""
+
+    include_applied_filters: Optional[bool] = None
+    """When true, the dashboard's applied filter values are included alongside the tabular data as an
+    additional attached file."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SubscriptionAttachmentDataAttachment into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.file_format is not None:
+            body["file_format"] = self.file_format.value
+        if self.include_applied_filters is not None:
+            body["include_applied_filters"] = self.include_applied_filters
+        if self.widgets:
+            body["widgets"] = [v.as_dict() for v in self.widgets]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SubscriptionAttachmentDataAttachment into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.file_format is not None:
+            body["file_format"] = self.file_format
+        if self.include_applied_filters is not None:
+            body["include_applied_filters"] = self.include_applied_filters
+        if self.widgets:
+            body["widgets"] = self.widgets
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SubscriptionAttachmentDataAttachment:
+        """Deserializes the SubscriptionAttachmentDataAttachment from a dictionary."""
+        return cls(
+            file_format=_enum(d, "file_format", SubscriptionAttachmentDataAttachmentFileFormat),
+            include_applied_filters=d.get("include_applied_filters", None),
+            widgets=_repeated_dict(d, "widgets", SubscriptionAttachmentDataAttachmentWidget),
+        )
+
+
+class SubscriptionAttachmentDataAttachmentFileFormat(Enum):
+    """The output format of an exported tabular data file. Must be set to a value other than
+    ``FILE_FORMAT_UNSPECIFIED``."""
+
+    FILE_FORMAT_CSV = "FILE_FORMAT_CSV"
+    FILE_FORMAT_EXCEL = "FILE_FORMAT_EXCEL"
+    FILE_FORMAT_TSV = "FILE_FORMAT_TSV"
+
+
+@dataclass
+class SubscriptionAttachmentDataAttachmentWidget:
+    """Identifies a dashboard widget whose data to attach. ``page_id`` and ``widget_id`` are the URL
+    identifiers from the dashboard's serialized definition returned by the Get dashboard API
+    (``serialized_dashboard``), and together they uniquely identify the widget."""
+
+    page_id: str
+    """The URL identifier of the page containing the widget. This is the value of the ``name`` field of
+    the corresponding entry under ``pages`` in the serialized dashboard definition. Format:
+    alphanumeric, hyphen, and underscore characters allowed, max length 63."""
+
+    widget_id: str
+    """The URL identifier of the widget. This is the value of the ``name`` field of the corresponding
+    widget under that page's ``layout`` in the serialized dashboard definition. Format:
+    alphanumeric, hyphen, and underscore characters allowed, max length 63."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SubscriptionAttachmentDataAttachmentWidget into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.page_id is not None:
+            body["page_id"] = self.page_id
+        if self.widget_id is not None:
+            body["widget_id"] = self.widget_id
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SubscriptionAttachmentDataAttachmentWidget into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.page_id is not None:
+            body["page_id"] = self.page_id
+        if self.widget_id is not None:
+            body["widget_id"] = self.widget_id
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SubscriptionAttachmentDataAttachmentWidget:
+        """Deserializes the SubscriptionAttachmentDataAttachmentWidget from a dictionary."""
+        return cls(page_id=d.get("page_id", None), widget_id=d.get("widget_id", None))
+
+
+@dataclass
+class SubscriptionAttachmentPageAttachment:
+    """The selection of dashboard pages included in the attached PDF. ``page_selection`` chooses
+    between all pages, the first page only, or an explicit subset listed in ``page_ids``."""
+
+    page_ids: Optional[List[str]] = None
+    """The identifiers of the pages to include in the PDF. Only specified when ``page_selection`` is
+    ``PAGE_SELECTION_SUBSET``. Each value is the identifier of a page in the dashboard's serialized
+    definition returned by the Get dashboard API (``serialized_dashboard``): the value of the
+    ``name`` field of an entry under ``pages``. Format: alphanumeric, hyphen, and underscore
+    characters allowed, max length 63."""
+
+    page_selection: Optional[SubscriptionAttachmentPageAttachmentPageSelection] = None
+    """How the attached pages are selected. When set to ``PAGE_SELECTION_SUBSET``, the pages to include
+    are listed in ``page_ids``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the SubscriptionAttachmentPageAttachment into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.page_ids:
+            body["page_ids"] = [v for v in self.page_ids]
+        if self.page_selection is not None:
+            body["page_selection"] = self.page_selection.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the SubscriptionAttachmentPageAttachment into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.page_ids:
+            body["page_ids"] = self.page_ids
+        if self.page_selection is not None:
+            body["page_selection"] = self.page_selection
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> SubscriptionAttachmentPageAttachment:
+        """Deserializes the SubscriptionAttachmentPageAttachment from a dictionary."""
+        return cls(
+            page_ids=d.get("page_ids", None),
+            page_selection=_enum(d, "page_selection", SubscriptionAttachmentPageAttachmentPageSelection),
+        )
+
+
+class SubscriptionAttachmentPageAttachmentPageSelection(Enum):
+    """Determines which dashboard pages are attached to the notification."""
+
+    PAGE_SELECTION_ALL = "PAGE_SELECTION_ALL"
+    PAGE_SELECTION_SUBSET = "PAGE_SELECTION_SUBSET"
 
 
 @dataclass
@@ -8875,6 +10635,7 @@ class TableState:
 @dataclass
 class TableTriggerState:
     last_seen_table_states: Optional[List[TableState]] = None
+    """The last observed state of each monitored table."""
 
     using_scalable_monitoring: Optional[bool] = None
     """Indicates whether the trigger is using scalable monitoring."""
@@ -8968,6 +10729,9 @@ class Task:
     field is required and must be unique within its parent job. On Update or Reset, this field is
     used to reference the tasks to be updated or reset."""
 
+    ai_function_task: Optional[AiFunctionTask] = None
+    """Applies an AI function to a set of input documents or rows."""
+
     ai_runtime_task: Optional[AiRuntimeTask] = None
     """The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify the accelerator
     type and count, the command to run, and where the workload's code and MLflow output are stored."""
@@ -8995,6 +10759,7 @@ class Task:
     """Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task"""
 
     dbt_platform_task: Optional[DbtPlatformTask] = None
+    """The task triggers a dbt platform job when the ``dbt_platform_task`` field is present."""
 
     dbt_task: Optional[DbtTask] = None
     """The task runs one or more dbt commands when the ``dbt_task`` field is present. The dbt task
@@ -9025,6 +10790,11 @@ class Task:
     Python wheel and dbt tasks when using serverless compute or a compute resource that uses
     Environments mode."""
 
+    environment_variables_key: Optional[str] = None
+    """Reference to a ``JobEnvironmentVariables`` entry defined in
+    ``JobSettings.environment_variables``. The selected entry's variables are applied to this task
+    at execution time. This field supports serverless tasks using environment version 5 or later."""
+
     existing_cluster_id: Optional[str] = None
     """If existing_cluster_id, the ID of an existing cluster that is used for all runs. When running
     jobs or tasks on an existing cluster, you may need to manually restart the cluster if it stops
@@ -9037,6 +10807,7 @@ class Task:
     gen_ai_compute_task: Optional[GenAiComputeTask] = None
 
     health: Optional[JobsHealthRules] = None
+    """An optional set of health rules that can be defined for this task."""
 
     job_cluster_key: Optional[str] = None
     """If job_cluster_key, this task is executed reusing the cluster specified in
@@ -9122,6 +10893,8 @@ class Task:
     def as_dict(self) -> dict:
         """Serializes the Task into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.ai_function_task:
+            body["ai_function_task"] = self.ai_function_task.as_dict()
         if self.ai_runtime_task:
             body["ai_runtime_task"] = self.ai_runtime_task.as_dict()
         if self.alert_task:
@@ -9152,6 +10925,8 @@ class Task:
             body["email_notifications"] = self.email_notifications.as_dict()
         if self.environment_key is not None:
             body["environment_key"] = self.environment_key
+        if self.environment_variables_key is not None:
+            body["environment_variables_key"] = self.environment_variables_key
         if self.existing_cluster_id is not None:
             body["existing_cluster_id"] = self.existing_cluster_id
         if self.for_each_task:
@@ -9207,6 +10982,8 @@ class Task:
     def as_shallow_dict(self) -> dict:
         """Serializes the Task into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.ai_function_task:
+            body["ai_function_task"] = self.ai_function_task
         if self.ai_runtime_task:
             body["ai_runtime_task"] = self.ai_runtime_task
         if self.alert_task:
@@ -9237,6 +11014,8 @@ class Task:
             body["email_notifications"] = self.email_notifications
         if self.environment_key is not None:
             body["environment_key"] = self.environment_key
+        if self.environment_variables_key is not None:
+            body["environment_variables_key"] = self.environment_variables_key
         if self.existing_cluster_id is not None:
             body["existing_cluster_id"] = self.existing_cluster_id
         if self.for_each_task:
@@ -9293,6 +11072,7 @@ class Task:
     def from_dict(cls, d: Dict[str, Any]) -> Task:
         """Deserializes the Task from a dictionary."""
         return cls(
+            ai_function_task=_from_dict(d, "ai_function_task", AiFunctionTask),
             ai_runtime_task=_from_dict(d, "ai_runtime_task", AiRuntimeTask),
             alert_task=_from_dict(d, "alert_task", AlertTask),
             clean_rooms_notebook_task=_from_dict(d, "clean_rooms_notebook_task", CleanRoomsNotebookTask),
@@ -9308,6 +11088,7 @@ class Task:
             disabled=d.get("disabled", None),
             email_notifications=_from_dict(d, "email_notifications", TaskEmailNotifications),
             environment_key=d.get("environment_key", None),
+            environment_variables_key=d.get("environment_variables_key", None),
             existing_cluster_id=d.get("existing_cluster_id", None),
             for_each_task=_from_dict(d, "for_each_task", ForEachTask),
             gen_ai_compute_task=_from_dict(d, "gen_ai_compute_task", GenAiComputeTask),
@@ -9388,6 +11169,14 @@ class TaskEmailNotifications:
     ``life_cycle_state`` or a ``FAILED``, or ``TIMED_OUT`` result_state. If this is not specified on
     job creation, reset, or update the list is empty, and notifications are not sent."""
 
+    on_maintenance_complete: Optional[List[str]] = None
+    """A list of email addresses to notify when platform-initiated maintenance completes for a
+    continuous job."""
+
+    on_maintenance_start: Optional[List[str]] = None
+    """A list of email addresses to notify when platform-initiated maintenance starts for a continuous
+    job."""
+
     on_start: Optional[List[str]] = None
     """A list of email addresses to be notified when a run begins. If not specified on job creation,
     reset, or update, the list is empty, and notifications are not sent."""
@@ -9415,6 +11204,10 @@ class TaskEmailNotifications:
             body["on_duration_warning_threshold_exceeded"] = [v for v in self.on_duration_warning_threshold_exceeded]
         if self.on_failure:
             body["on_failure"] = [v for v in self.on_failure]
+        if self.on_maintenance_complete:
+            body["on_maintenance_complete"] = [v for v in self.on_maintenance_complete]
+        if self.on_maintenance_start:
+            body["on_maintenance_start"] = [v for v in self.on_maintenance_start]
         if self.on_start:
             body["on_start"] = [v for v in self.on_start]
         if self.on_streaming_backlog_exceeded:
@@ -9432,6 +11225,10 @@ class TaskEmailNotifications:
             body["on_duration_warning_threshold_exceeded"] = self.on_duration_warning_threshold_exceeded
         if self.on_failure:
             body["on_failure"] = self.on_failure
+        if self.on_maintenance_complete:
+            body["on_maintenance_complete"] = self.on_maintenance_complete
+        if self.on_maintenance_start:
+            body["on_maintenance_start"] = self.on_maintenance_start
         if self.on_start:
             body["on_start"] = self.on_start
         if self.on_streaming_backlog_exceeded:
@@ -9447,6 +11244,8 @@ class TaskEmailNotifications:
             no_alert_for_skipped_runs=d.get("no_alert_for_skipped_runs", None),
             on_duration_warning_threshold_exceeded=d.get("on_duration_warning_threshold_exceeded", None),
             on_failure=d.get("on_failure", None),
+            on_maintenance_complete=d.get("on_maintenance_complete", None),
+            on_maintenance_start=d.get("on_maintenance_start", None),
             on_start=d.get("on_start", None),
             on_streaming_backlog_exceeded=d.get("on_streaming_backlog_exceeded", None),
             on_success=d.get("on_success", None),
@@ -9667,8 +11466,14 @@ class TriggerConfiguration:
     file_arrival: Optional[FileArrivalTriggerConfiguration] = None
     """File arrival trigger configuration."""
 
+    job_completion: Optional[JobCompletionTriggerConfiguration] = None
+    """Job completion trigger configuration."""
+
     model: Optional[ModelTriggerConfiguration] = None
     """Model trigger configuration."""
+
+    overrides: Optional[TriggerConfigurationOverrides] = None
+    """Overrides applied to runs started by this trigger."""
 
     pause_status: Optional[PauseStatus] = None
     """Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an
@@ -9694,8 +11499,12 @@ class TriggerConfiguration:
             body["continuous"] = self.continuous.as_dict()
         if self.file_arrival:
             body["file_arrival"] = self.file_arrival.as_dict()
+        if self.job_completion:
+            body["job_completion"] = self.job_completion.as_dict()
         if self.model:
             body["model"] = self.model.as_dict()
+        if self.overrides:
+            body["overrides"] = self.overrides.as_dict()
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status.value
         if self.periodic:
@@ -9715,8 +11524,12 @@ class TriggerConfiguration:
             body["continuous"] = self.continuous
         if self.file_arrival:
             body["file_arrival"] = self.file_arrival
+        if self.job_completion:
+            body["job_completion"] = self.job_completion
         if self.model:
             body["model"] = self.model
+        if self.overrides:
+            body["overrides"] = self.overrides
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status
         if self.periodic:
@@ -9735,13 +11548,43 @@ class TriggerConfiguration:
         return cls(
             continuous=_from_dict(d, "continuous", ContinuousTriggerConfiguration),
             file_arrival=_from_dict(d, "file_arrival", FileArrivalTriggerConfiguration),
+            job_completion=_from_dict(d, "job_completion", JobCompletionTriggerConfiguration),
             model=_from_dict(d, "model", ModelTriggerConfiguration),
+            overrides=_from_dict(d, "overrides", TriggerConfigurationOverrides),
             pause_status=_enum(d, "pause_status", PauseStatus),
             periodic=_from_dict(d, "periodic", PeriodicTriggerConfiguration),
             schedule=_from_dict(d, "schedule", CronTriggerConfiguration),
             sql_condition=_from_dict(d, "sql_condition", SqlConditionConfiguration),
             table_update=_from_dict(d, "table_update", TableUpdateTriggerConfiguration),
         )
+
+
+@dataclass
+class TriggerConfigurationOverrides:
+    """Settings that override job defaults for runs started by this trigger."""
+
+    job_parameters: Optional[Dict[str, str]] = None
+    """Job parameter values keyed by name. Keys must be defined on the job. Omitted parameters inherit
+    their job defaults. Values support the dynamic value references available for this trigger type."""
+
+    def as_dict(self) -> dict:
+        """Serializes the TriggerConfigurationOverrides into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.job_parameters:
+            body["job_parameters"] = self.job_parameters
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the TriggerConfigurationOverrides into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.job_parameters:
+            body["job_parameters"] = self.job_parameters
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> TriggerConfigurationOverrides:
+        """Deserializes the TriggerConfigurationOverrides from a dictionary."""
+        return cls(job_parameters=d.get("job_parameters", None))
 
 
 @dataclass
@@ -9868,6 +11711,10 @@ class TriggerHistory:
 class TriggerInfo:
     """Additional details about what triggered the run"""
 
+    job_completion: Optional[JobCompletionTriggerRunInfoDetails] = None
+    """Additional details for job runs triggered by a job completion trigger (trigger:
+    "JOB_COMPLETION")"""
+
     run_id: Optional[int] = None
     """The run id of the Run Job task run"""
 
@@ -9877,6 +11724,8 @@ class TriggerInfo:
     def as_dict(self) -> dict:
         """Serializes the TriggerInfo into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.job_completion:
+            body["job_completion"] = self.job_completion.as_dict()
         if self.run_id is not None:
             body["run_id"] = self.run_id
         if self.sql_condition:
@@ -9886,6 +11735,8 @@ class TriggerInfo:
     def as_shallow_dict(self) -> dict:
         """Serializes the TriggerInfo into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.job_completion:
+            body["job_completion"] = self.job_completion
         if self.run_id is not None:
             body["run_id"] = self.run_id
         if self.sql_condition:
@@ -9895,13 +11746,20 @@ class TriggerInfo:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> TriggerInfo:
         """Deserializes the TriggerInfo from a dictionary."""
-        return cls(run_id=_int64(d, "run_id"), sql_condition=_from_dict(d, "sql_condition", SqlConditionRunInfoDetails))
+        return cls(
+            job_completion=_from_dict(d, "job_completion", JobCompletionTriggerRunInfoDetails),
+            run_id=_int64(d, "run_id"),
+            sql_condition=_from_dict(d, "sql_condition", SqlConditionRunInfoDetails),
+        )
 
 
 @dataclass
 class TriggerSettings:
     file_arrival: Optional[FileArrivalTriggerConfiguration] = None
     """File arrival trigger settings."""
+
+    job_completion: Optional[JobCompletionTriggerConfiguration] = None
+    """Job completion trigger settings."""
 
     model: Optional[ModelTriggerConfiguration] = None
 
@@ -9916,12 +11774,15 @@ class TriggerSettings:
     other trigger types and runs *after* other trigger types conditions are evaluated."""
 
     table_update: Optional[TableUpdateTriggerConfiguration] = None
+    """Table update trigger settings."""
 
     def as_dict(self) -> dict:
         """Serializes the TriggerSettings into a dictionary suitable for use as a JSON request body."""
         body = {}
         if self.file_arrival:
             body["file_arrival"] = self.file_arrival.as_dict()
+        if self.job_completion:
+            body["job_completion"] = self.job_completion.as_dict()
         if self.model:
             body["model"] = self.model.as_dict()
         if self.pause_status is not None:
@@ -9939,6 +11800,8 @@ class TriggerSettings:
         body = {}
         if self.file_arrival:
             body["file_arrival"] = self.file_arrival
+        if self.job_completion:
+            body["job_completion"] = self.job_completion
         if self.model:
             body["model"] = self.model
         if self.pause_status is not None:
@@ -9956,6 +11819,7 @@ class TriggerSettings:
         """Deserializes the TriggerSettings from a dictionary."""
         return cls(
             file_arrival=_from_dict(d, "file_arrival", FileArrivalTriggerConfiguration),
+            job_completion=_from_dict(d, "job_completion", JobCompletionTriggerConfiguration),
             model=_from_dict(d, "model", ModelTriggerConfiguration),
             pause_status=_enum(d, "pause_status", PauseStatus),
             periodic=_from_dict(d, "periodic", PeriodicTriggerConfiguration),
@@ -9967,6 +11831,10 @@ class TriggerSettings:
 @dataclass
 class TriggerStateProto:
     file_arrival: Optional[FileArrivalTriggerState] = None
+    """State of the file arrival trigger."""
+
+    job_completion: Optional[JobCompletionTriggerState] = None
+    """State of the job completion trigger."""
 
     pause_status: Optional[PauseStatus] = None
     """Whether this trigger is paused or not. For continuous schedules, it can differ from the
@@ -9977,12 +11845,15 @@ class TriggerStateProto:
     """State for SQL condition evaluation, can coexist with other trigger states."""
 
     table: Optional[TableTriggerState] = None
+    """State of the table update trigger."""
 
     def as_dict(self) -> dict:
         """Serializes the TriggerStateProto into a dictionary suitable for use as a JSON request body."""
         body = {}
         if self.file_arrival:
             body["file_arrival"] = self.file_arrival.as_dict()
+        if self.job_completion:
+            body["job_completion"] = self.job_completion.as_dict()
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status.value
         if self.sql_condition:
@@ -9996,6 +11867,8 @@ class TriggerStateProto:
         body = {}
         if self.file_arrival:
             body["file_arrival"] = self.file_arrival
+        if self.job_completion:
+            body["job_completion"] = self.job_completion
         if self.pause_status is not None:
             body["pause_status"] = self.pause_status
         if self.sql_condition:
@@ -10009,6 +11882,7 @@ class TriggerStateProto:
         """Deserializes the TriggerStateProto from a dictionary."""
         return cls(
             file_arrival=_from_dict(d, "file_arrival", FileArrivalTriggerState),
+            job_completion=_from_dict(d, "job_completion", JobCompletionTriggerState),
             pause_status=_enum(d, "pause_status", PauseStatus),
             sql_condition=_from_dict(d, "sql_condition", SqlConditionState),
             table=_from_dict(d, "table", TableTriggerState),
@@ -10035,6 +11909,7 @@ class TriggerType(Enum):
     CONTINUOUS = "CONTINUOUS"
     CONTINUOUS_RESTART = "CONTINUOUS_RESTART"
     FILE_ARRIVAL = "FILE_ARRIVAL"
+    JOB_COMPLETION = "JOB_COMPLETION"
     ONE_TIME = "ONE_TIME"
     PERIODIC = "PERIODIC"
     RETRY = "RETRY"
@@ -10101,8 +11976,37 @@ class ViewsToExport(Enum):
 
 
 @dataclass
+class VolumeSource:
+    """A Unity Catalog volume input source. The function is applied to each file."""
+
+    volume_path: str
+    """Unity Catalog volume path to the input files (e.g.
+    ``/Volumes/<catalog>/<schema>/<volume>/...``)."""
+
+    def as_dict(self) -> dict:
+        """Serializes the VolumeSource into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.volume_path is not None:
+            body["volume_path"] = self.volume_path
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the VolumeSource into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.volume_path is not None:
+            body["volume_path"] = self.volume_path
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> VolumeSource:
+        """Deserializes the VolumeSource from a dictionary."""
+        return cls(volume_path=d.get("volume_path", None))
+
+
+@dataclass
 class Webhook:
     id: str
+    """The ID of the notification destination to call. Must be a UUID."""
 
     def as_dict(self) -> dict:
         """Serializes the Webhook into a dictionary suitable for use as a JSON request body."""
@@ -10135,6 +12039,16 @@ class WebhookNotifications:
     """An optional list of system notification IDs to call when the run fails. A maximum of 3
     destinations can be specified for the ``on_failure`` property."""
 
+    on_maintenance_complete: Optional[List[Webhook]] = None
+    """An optional list of system notification IDs to call when platform-initiated maintenance
+    completes for a continuous job. A maximum of 3 destinations can be specified for the
+    ``on_maintenance_complete`` property."""
+
+    on_maintenance_start: Optional[List[Webhook]] = None
+    """An optional list of system notification IDs to call when platform-initiated maintenance starts
+    for a continuous job. A maximum of 3 destinations can be specified for the
+    ``on_maintenance_start`` property."""
+
     on_start: Optional[List[Webhook]] = None
     """An optional list of system notification IDs to call when the run starts. A maximum of 3
     destinations can be specified for the ``on_start`` property."""
@@ -10161,6 +12075,10 @@ class WebhookNotifications:
             ]
         if self.on_failure:
             body["on_failure"] = [v.as_dict() for v in self.on_failure]
+        if self.on_maintenance_complete:
+            body["on_maintenance_complete"] = [v.as_dict() for v in self.on_maintenance_complete]
+        if self.on_maintenance_start:
+            body["on_maintenance_start"] = [v.as_dict() for v in self.on_maintenance_start]
         if self.on_start:
             body["on_start"] = [v.as_dict() for v in self.on_start]
         if self.on_streaming_backlog_exceeded:
@@ -10176,6 +12094,10 @@ class WebhookNotifications:
             body["on_duration_warning_threshold_exceeded"] = self.on_duration_warning_threshold_exceeded
         if self.on_failure:
             body["on_failure"] = self.on_failure
+        if self.on_maintenance_complete:
+            body["on_maintenance_complete"] = self.on_maintenance_complete
+        if self.on_maintenance_start:
+            body["on_maintenance_start"] = self.on_maintenance_start
         if self.on_start:
             body["on_start"] = self.on_start
         if self.on_streaming_backlog_exceeded:
@@ -10190,6 +12112,8 @@ class WebhookNotifications:
         return cls(
             on_duration_warning_threshold_exceeded=_repeated_dict(d, "on_duration_warning_threshold_exceeded", Webhook),
             on_failure=_repeated_dict(d, "on_failure", Webhook),
+            on_maintenance_complete=_repeated_dict(d, "on_maintenance_complete", Webhook),
+            on_maintenance_start=_repeated_dict(d, "on_maintenance_start", Webhook),
             on_start=_repeated_dict(d, "on_start", Webhook),
             on_streaming_backlog_exceeded=_repeated_dict(d, "on_streaming_backlog_exceeded", Webhook),
             on_success=_repeated_dict(d, "on_success", Webhook),
@@ -10306,7 +12230,7 @@ class JobsAPI:
         this request completes.
 
         :param run_id: int
-          This field is required.
+          The canonical identifier of the run to cancel.
 
         :returns:
           Long-running operation waiter for :class:`Run`.
@@ -10338,8 +12262,10 @@ class JobsAPI:
         continuous: Optional[Continuous] = None,
         deployment: Optional[JobDeployment] = None,
         description: Optional[str] = None,
+        duration_target: Optional[str] = None,
         edit_mode: Optional[JobEditMode] = None,
         email_notifications: Optional[JobEmailNotifications] = None,
+        environment_variables: Optional[List[JobEnvironmentVariables]] = None,
         environments: Optional[List[JobEnvironment]] = None,
         format: Optional[Format] = None,
         git_source: Optional[GitSource] = None,
@@ -10380,6 +12306,11 @@ class JobsAPI:
           Deployment information for jobs managed by external sources.
         :param description: str (optional)
           An optional description for the job. The maximum length is 27700 characters in UTF-8 encoding.
+        :param duration_target: str (optional)
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param edit_mode: :class:`JobEditMode` (optional)
           Edit mode of the job.
 
@@ -10388,15 +12319,21 @@ class JobsAPI:
         :param email_notifications: :class:`JobEmailNotifications` (optional)
           An optional set of email addresses that is notified when runs of this job begin or complete as well
           as when this job is deleted.
+        :param environment_variables: List[:class:`JobEnvironmentVariables`] (optional)
+          Named environment-variable entries that tasks can reference by key from
+          ``TaskSettings.environment_variables_key``. Each entry's ``spec`` holds inline ``variables`` and
+          optional ``.env`` ``files``. Maximum 10 entries per job. A task can reference at most one entry from
+          this list.
         :param environments: List[:class:`JobEnvironment`] (optional)
           A list of task execution environment specifications that can be referenced by tasks that use
           serverless compute or a compute resource that uses Environments mode.
 
           For notebook tasks that use serverless compute or a compute resource that uses Environments mode, if
-          the environment_key is not specified, the notebook environment will be used if present. If a jobs
-          environment is specified, it will override the notebook environment. For other tasks that use
-          serverless compute or a compute resource that uses Environments mode, the task environment is
-          required to be specified using environment_key in the task settings.
+          the ``environment_key`` is not specified, the notebook environment will be used if present. If a
+          jobs environment is specified, it will override the notebook environment.
+
+          For other tasks that use serverless compute or a compute resource that uses Environments mode, the
+          task environment is required to be specified using ``environment_key`` in the task settings.
         :param format: :class:`Format` (optional)
           Used to tell what is the format of the job. This field is ignored in Create/Update/Reset calls. When
           using the Jobs API 2.1 this value is always set to ``"MULTI_TASK"``.
@@ -10410,6 +12347,7 @@ class JobsAPI:
           Note: dbt and SQL File tasks support only version-controlled sources. If dbt or SQL File tasks are
           used, ``git_source`` must be defined on the job.
         :param health: :class:`JobsHealthRules` (optional)
+          An optional set of health rules that can be defined for this job.
         :param job_clusters: List[:class:`JobCluster`] (optional)
           A list of job cluster specifications that can be shared and reused by tasks of this job. Libraries
           cannot be declared in a shared job cluster. You must declare dependent libraries in task settings.
@@ -10430,16 +12368,19 @@ class JobsAPI:
         :param parameters: List[:class:`JobParameterDefinition`] (optional)
           Job-level parameter definitions
         :param parent_path: str (optional)
-          Path of the job parent folder in workspace file tree. If absent, the job doesn't have a workspace
-          object.
+          Path of the job parent folder in workspace file tree. If absent, the job doesn't have a parent
+          folder.
+
+          Example: /Workspace/Projects/my_project
         :param performance_target: :class:`PerformanceTarget` (optional)
           The performance mode on a serverless job. This field determines the level of compute performance or
           cost-efficiency for the run. The performance target does not apply to tasks that run on Serverless
           GPU compute.
 
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param queue: :class:`QueueSettings` (optional)
           The queue settings of the job.
         :param run_as: :class:`JobRunAs` (optional)
@@ -10468,7 +12409,6 @@ class JobsAPI:
         :param triggers: List[:class:`TriggerConfiguration`] (optional)
           List of triggers attached to this job. A run starts when any active trigger evaluates to true.
           Cannot be set in the same request as the legacy ``schedule``, ``trigger``, or ``continuous`` fields.
-          Gated behind the "Multiple Triggers" feature preview.
         :param usage_policy_id: str (optional)
           The id of the user specified usage policy to use for this job. If not specified, a default usage
           policy may be applied when creating or modifying the job. See ``effective_usage_policy_id`` for the
@@ -10490,10 +12430,14 @@ class JobsAPI:
             body["deployment"] = deployment.as_dict()
         if description is not None:
             body["description"] = description
+        if duration_target is not None:
+            body["duration_target"] = duration_target
         if edit_mode is not None:
             body["edit_mode"] = edit_mode.value
         if email_notifications is not None:
             body["email_notifications"] = email_notifications.as_dict()
+        if environment_variables is not None:
+            body["environment_variables"] = [v.as_dict() for v in environment_variables]
         if environments is not None:
             body["environments"] = [v.as_dict() for v in environments]
         if format is not None:
@@ -10593,7 +12537,8 @@ class JobsAPI:
         self._api.do("POST", "/api/2.2/jobs/runs/delete", body=body, headers=headers)
 
     def export_run(self, run_id: int, *, views_to_export: Optional[ViewsToExport] = None) -> ExportRunOutput:
-        """Export and retrieve the job run task.
+        """Export and retrieve the job run task. Only notebook task runs can be exported. For a multi-task job
+        run, pass the ``run_id`` of the individual notebook task run rather than the ID of the job run.
 
         :param run_id: int
           The canonical identifier for the run. This field is required.
@@ -10851,7 +12796,7 @@ class JobsAPI:
         start_time_from: Optional[int] = None,
         start_time_to: Optional[int] = None,
     ) -> Iterator[BaseRun]:
-        """List runs in descending order by end time. If a run has not finished, it falls back to start time.
+        """List runs in descending order by start time.
 
         :param active_only: bool (optional)
           If active_only is ``true``, only active runs are included in the results; otherwise, lists both
@@ -10866,8 +12811,8 @@ class JobsAPI:
         :param job_id: int (optional)
           The job for which to list runs. If omitted, the Jobs service lists runs from all jobs.
         :param limit: int (optional)
-          The number of runs to return. This value must be greater than 0 and less than 25. The default value
-          is 20. If a request specifies a limit of 0, the service instead uses the maximum limit.
+          The number of runs to return. This value must be greater than 0 and at most 25. The default value is
+          20. If a request specifies a limit of 0, the service instead uses the maximum limit.
         :param offset: int (optional)
           The offset of the first run to return, relative to the most recent run. Deprecated since June 2023.
           Use ``page_token`` to iterate through the pages instead.
@@ -10929,6 +12874,7 @@ class JobsAPI:
         run_id: int,
         *,
         dbt_commands: Optional[List[str]] = None,
+        duration_target: Optional[str] = None,
         jar_params: Optional[List[str]] = None,
         job_parameters: Optional[Dict[str, str]] = None,
         latest_repair_id: Optional[int] = None,
@@ -10947,7 +12893,8 @@ class JobsAPI:
         and task settings, and can be viewed in the history for the original job run.
 
         :param run_id: int
-          The job run ID of the run to repair. The run must not be in progress.
+          The job run ID of the run to repair. The run must be running or terminated; on a running run, only
+          finished tasks can be repaired.
         :param dbt_commands: List[str] (optional)
           An array of commands to execute for jobs with the dbt task, for example ``"dbt_commands": ["dbt
           deps", "dbt seed", "dbt deps", "dbt seed", "dbt run"]``
@@ -10955,6 +12902,11 @@ class JobsAPI:
           ⚠ **Deprecation note** Use `job parameters
           <https://docs.databricks.com/jobs/job-parameters.html#job-parameter-pushdown>`__ to pass information
           down to tasks.
+        :param duration_target: str (optional)
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param jar_params: List[str] (optional)
           A list of parameters for jobs with Spark JAR tasks, for example ``"jar_params": ["john doe",
           "35"]``. The parameters are used to invoke the main function of the main class specified in the
@@ -10966,7 +12918,7 @@ class JobsAPI:
           <https://docs.databricks.com/jobs/job-parameters.html#job-parameter-pushdown>`__ to pass information
           down to tasks.
         :param job_parameters: Dict[str,str] (optional)
-          Job-level parameters used in the run. for example ``"param": "overriding_val"``
+          Job-level parameters used in the run, for example ``"param": "overriding_val"``.
         :param latest_repair_id: int (optional)
           The ID of the latest repair. This parameter is not required when repairing a run for the first time,
           but must be provided on subsequent requests to repair the same run.
@@ -10990,9 +12942,10 @@ class JobsAPI:
           performance or cost-efficiency for the run. This field overrides the performance target defined on
           the job level.
 
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param pipeline_params: :class:`PipelineParams` (optional)
           Controls whether the pipeline should perform a full refresh
         :param python_named_params: Dict[str,str] (optional)
@@ -11051,6 +13004,8 @@ class JobsAPI:
         body = {}
         if dbt_commands is not None:
             body["dbt_commands"] = [v for v in dbt_commands]
+        if duration_target is not None:
+            body["duration_target"] = duration_target
         if jar_params is not None:
             body["jar_params"] = [v for v in jar_params]
         if job_parameters is not None:
@@ -11100,6 +13055,7 @@ class JobsAPI:
         run_id: int,
         *,
         dbt_commands: Optional[List[str]] = None,
+        duration_target: Optional[str] = None,
         jar_params: Optional[List[str]] = None,
         job_parameters: Optional[Dict[str, str]] = None,
         latest_repair_id: Optional[int] = None,
@@ -11117,6 +13073,7 @@ class JobsAPI:
     ) -> Run:
         return self.repair_run(
             dbt_commands=dbt_commands,
+            duration_target=duration_target,
             jar_params=jar_params,
             job_parameters=job_parameters,
             latest_repair_id=latest_repair_id,
@@ -11168,6 +13125,7 @@ class JobsAPI:
         job_id: int,
         *,
         dbt_commands: Optional[List[str]] = None,
+        duration_target: Optional[str] = None,
         idempotency_token: Optional[str] = None,
         jar_params: Optional[List[str]] = None,
         job_parameters: Optional[Dict[str, str]] = None,
@@ -11192,6 +13150,11 @@ class JobsAPI:
           ⚠ **Deprecation note** Use `job parameters
           <https://docs.databricks.com/jobs/job-parameters.html#job-parameter-pushdown>`__ to pass information
           down to tasks.
+        :param duration_target: str (optional)
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param idempotency_token: str (optional)
           An optional token to guarantee the idempotency of job run requests. If a run with the provided token
           already exists, the request does not create a new run but returns the ID of the existing run
@@ -11212,7 +13175,7 @@ class JobsAPI:
           <https://docs.databricks.com/jobs/job-parameters.html#job-parameter-pushdown>`__ to pass information
           down to tasks.
         :param job_parameters: Dict[str,str] (optional)
-          Job-level parameters used in the run. for example ``"param": "overriding_val"``
+          Job-level parameters used in the run, for example ``"param": "overriding_val"``.
         :param notebook_params: Dict[str,str] (optional)
           A map from keys to values for jobs with notebook task, for example ``"notebook_params": {"name":
           "john doe", "age": "35"}``. The map is passed to the notebook and is accessible through the
@@ -11241,9 +13204,10 @@ class JobsAPI:
           performance or cost-efficiency for the run. This field overrides the performance target defined on
           the job level.
 
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param pipeline_params: :class:`PipelineParams` (optional)
           Controls whether the pipeline should perform a full refresh
         :param python_named_params: Dict[str,str] (optional)
@@ -11296,6 +13260,8 @@ class JobsAPI:
         body = {}
         if dbt_commands is not None:
             body["dbt_commands"] = [v for v in dbt_commands]
+        if duration_target is not None:
+            body["duration_target"] = duration_target
         if idempotency_token is not None:
             body["idempotency_token"] = idempotency_token
         if jar_params is not None:
@@ -11343,6 +13309,7 @@ class JobsAPI:
         job_id: int,
         *,
         dbt_commands: Optional[List[str]] = None,
+        duration_target: Optional[str] = None,
         idempotency_token: Optional[str] = None,
         jar_params: Optional[List[str]] = None,
         job_parameters: Optional[Dict[str, str]] = None,
@@ -11359,6 +13326,7 @@ class JobsAPI:
     ) -> Run:
         return self.run_now(
             dbt_commands=dbt_commands,
+            duration_target=duration_target,
             idempotency_token=idempotency_token,
             jar_params=jar_params,
             job_id=job_id,
@@ -11407,7 +13375,9 @@ class JobsAPI:
         *,
         access_control_list: Optional[List[JobAccessControlRequest]] = None,
         budget_policy_id: Optional[str] = None,
+        duration_target: Optional[str] = None,
         email_notifications: Optional[JobEmailNotifications] = None,
+        environment_variables: Optional[List[JobEnvironmentVariables]] = None,
         environments: Optional[List[JobEnvironment]] = None,
         git_source: Optional[GitSource] = None,
         health: Optional[JobsHealthRules] = None,
@@ -11437,8 +13407,18 @@ class JobsAPI:
         :param budget_policy_id: str (optional)
           The user specified id of the budget policy to use for this one-time run. If not specified, the run
           will be not be attributed to any budget policy.
+        :param duration_target: str (optional)
+          The window the run aims to finish within, in hours, for a Cost-optimized serverless run. Must be one
+          of the supported values: ``NO_FLEXIBILITY``, ``4h``, ``12h``, ``24h``, ``72h``. ``NO_FLEXIBILITY``
+          means the run uses the default cost-optimized performance level without additional cost-saving
+          optimizations.
         :param email_notifications: :class:`JobEmailNotifications` (optional)
           An optional set of email addresses notified when the run begins or completes.
+        :param environment_variables: List[:class:`JobEnvironmentVariables`] (optional)
+          Named environment-variable entries that tasks of this one-time run can reference by key from
+          ``RunTaskSettings.environment_variables_key``. Each entry's ``spec`` holds inline ``variables`` and
+          optional ``.env`` ``files``. Handled identically to ``JobSettings.environment_variables``. Maximum
+          10 entries. Entries are independent of one another — there is no cross-entry merging.
         :param environments: List[:class:`JobEnvironment`] (optional)
           A list of task execution environment specifications that can be referenced by tasks of this run.
         :param git_source: :class:`GitSource` (optional)
@@ -11468,9 +13448,10 @@ class JobsAPI:
           performance or cost-efficiency for the run. The performance target does not apply to tasks that run
           on Serverless GPU compute.
 
-          - ``STANDARD``: Enables cost-efficient execution of serverless workloads.
-          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast startup and execution times through rapid scaling and
-            optimized cluster performance.
+          - ``PERFORMANCE_OPTIMIZED``: Prioritizes fast compute startup and execution times.
+          - ``STANDARD``: Starts in a few minutes with standard execution times.
+          - ``COST_OPTIMIZED``: Prioritizes the lowest cost. Startup and execution times are longer and can
+            vary.
         :param queue: :class:`QueueSettings` (optional)
           The queue settings of the one-time run.
         :param run_as: :class:`JobRunAs` (optional)
@@ -11497,8 +13478,12 @@ class JobsAPI:
             body["access_control_list"] = [v.as_dict() for v in access_control_list]
         if budget_policy_id is not None:
             body["budget_policy_id"] = budget_policy_id
+        if duration_target is not None:
+            body["duration_target"] = duration_target
         if email_notifications is not None:
             body["email_notifications"] = email_notifications.as_dict()
+        if environment_variables is not None:
+            body["environment_variables"] = [v.as_dict() for v in environment_variables]
         if environments is not None:
             body["environments"] = [v.as_dict() for v in environments]
         if git_source is not None:
@@ -11546,7 +13531,9 @@ class JobsAPI:
         *,
         access_control_list: Optional[List[JobAccessControlRequest]] = None,
         budget_policy_id: Optional[str] = None,
+        duration_target: Optional[str] = None,
         email_notifications: Optional[JobEmailNotifications] = None,
+        environment_variables: Optional[List[JobEnvironmentVariables]] = None,
         environments: Optional[List[JobEnvironment]] = None,
         git_source: Optional[GitSource] = None,
         health: Optional[JobsHealthRules] = None,
@@ -11565,7 +13552,9 @@ class JobsAPI:
         return self.submit(
             access_control_list=access_control_list,
             budget_policy_id=budget_policy_id,
+            duration_target=duration_target,
             email_notifications=email_notifications,
+            environment_variables=environment_variables,
             environments=environments,
             git_source=git_source,
             health=health,

@@ -8,6 +8,7 @@ These APIs are available from WorkspaceClient
    :maxdepth: 1
 
    agentbricks/index
+   agentkit/index
    aifunctions/index
    aisearch/index
    apps/index
@@ -15,6 +16,7 @@ These APIs are available from WorkspaceClient
    catalog/index
    cleanrooms/index
    compute/index
+   computemigrations/index
    dashboards/index
    database/index
    dataclassification/index
@@ -22,10 +24,14 @@ These APIs are available from WorkspaceClient
    domains/index
    environments/index
    files/index
+   genieagents/index
+   geniemigrate/index
    iam/index
    iamv2/index
    jobs/index
+   knowledge/index
    knowledgeassistants/index
+   lakewatch/index
    marketplace/index
    ml/index
    oauth2/index
@@ -37,8 +43,12 @@ These APIs are available from WorkspaceClient
    settings/index
    settingsv2/index
    sharing/index
+   softwareartifacts/index
    sql/index
+   statementexecutionv2/index
    supervisoragents/index
    tags/index
    vectorsearch/index
    workspace/index
+   workspacefilesv2/index
+   zeroops/index

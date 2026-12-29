@@ -14,6 +14,7 @@ import logging
 
 from databricks.sdk.service._internal import (
     _enum,
+    _fieldmask,
     _from_dict,
     _int64,
     _repeated_dict,
@@ -26,6 +27,64 @@ _LOG = logging.getLogger("databricks.sdk")
 
 
 # all definitions in this file are in alphabetical order
+
+
+@dataclass
+class BatchUpdateOperationsResponse:
+    """The response contains updated operations in request order after every update succeeds."""
+
+    operations: Optional[List[Operation]] = None
+    """The updated operations in the same order as the requests. Like UpdateOperation, returned
+    operations omit state; read it from Resources."""
+
+    def as_dict(self) -> dict:
+        """Serializes the BatchUpdateOperationsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.operations:
+            body["operations"] = [v.as_dict() for v in self.operations]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the BatchUpdateOperationsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.operations:
+            body["operations"] = self.operations
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> BatchUpdateOperationsResponse:
+        """Deserializes the BatchUpdateOperationsResponse from a dictionary."""
+        return cls(operations=_repeated_dict(d, "operations", Operation))
+
+
+@dataclass
+class CheckEnrollmentsResponse:
+    """Reports, for each requested feature that the service recognizes, whether the calling workspace
+    is enrolled in it."""
+
+    enrollments: Optional[Dict[str, bool]] = None
+    """Whether the workspace is enrolled in each requested feature that the service recognizes, keyed
+    by feature name. A feature the service does not recognize is omitted; clients must treat a
+    missing key as not enrolled."""
+
+    def as_dict(self) -> dict:
+        """Serializes the CheckEnrollmentsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.enrollments:
+            body["enrollments"] = self.enrollments
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the CheckEnrollmentsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.enrollments:
+            body["enrollments"] = self.enrollments
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> CheckEnrollmentsResponse:
+        """Deserializes the CheckEnrollmentsResponse from a dictionary."""
+        return cls(enrollments=d.get("enrollments", None))
 
 
 @dataclass
@@ -99,12 +158,10 @@ class Deployment:
     """Git provenance of the deployment's source, derived from the latest version."""
 
     initial_parent_path: Optional[str] = None
-    """The workspace path of the existing folder where the deployment is initially created. Must be
-    absolute and canonical, with single separators, no ``.`` or ``..`` segments, and no trailing
-    slash unless the path is ``/``. It may contain at most 24 path segments, excluding an optional
-    leading ``/Workspace`` segment. The complete path may contain up to 1,024 characters, and each
-    segment may contain up to 511 characters. This field is input only and is not returned in
-    create, get, or list responses."""
+    """Absolute path of the existing parent folder. Repeated slashes collapse and a trailing slash is
+    removed except for ``/``. ``.`` and ``..`` segments are invalid. At most 24 segments are
+    allowed, excluding a leading ``/Workspace``. The limit is 1,024 characters total and 511 per
+    segment. This is input only."""
 
     last_successful_version_id: Optional[str] = None
     """The version_id of the most recent version that completed successfully. Unset until a version has
@@ -132,7 +189,8 @@ class Deployment:
     resolved."""
 
     workspace_info: Optional[WorkspaceInfo] = None
-    """Workspace location of the deployment."""
+    """Workspace location of the deployment. Repeated slashes in absolute paths are collapsed, and a
+    trailing slash is removed except for ``/``."""
 
     def as_dict(self) -> dict:
         """Serializes the Deployment into a dictionary suitable for use as a JSON request body."""
@@ -552,27 +610,27 @@ class Operation:
     """Monotonically increasing revision used for optimistic concurrency control (the AIP-154
     concurrency token for this resource, realized as a sequence number rather than an opaque etag).
     The server assigns 0 when the operation is created and increments it on every successful
-    UpdateOperation, so a never-updated operation is at 0 and the first successful update makes it
-    1. It is OPTIONAL rather than OUTPUT_ONLY because it is dual-purpose: GetOperation returns the
-    current value, and UpdateOperation reads the caller-supplied value as a precondition. The caller
-    must echo the value it last observed; if it no longer matches the server's value, the update is
-    rejected with ABORTED so the caller can re-read and retry."""
+    UpdateOperation or BatchUpdateOperations. The first successful update changes it from 0 to 1. It
+    is OPTIONAL rather than OUTPUT_ONLY because it is dual-purpose: reads return the current value,
+    and updates require the caller-supplied value as a precondition, including 0 for the first
+    update. The caller must echo the value it last observed; if it no longer matches the server's
+    value, the update is rejected with ABORTED so the caller can re-read and retry."""
 
     state: Optional[str] = None
-    """Serialized local config state after the operation. Its presence records whether the resource
-    still exists, so an operation that records no state removes its resource from the deployment. It
-    may be unset only for an operation that left no resource behind: a ``DELETE`` that succeeded, or
-    a ``CREATE`` or ``RECREATE`` that failed. It is required otherwise, including for a failed
-    ``DELETE``, whose resource survives.
+    """Serialized local config state after the operation. Its presence records whether the resource is
+    still tracked by the deployment. Explicitly clearing state removes the resource from the
+    deployment; omitting it from the update mask leaves resource state unchanged. State is stored
+    only on Resources. UpdateOperation accepts state but omits it from its response, as do
+    subsequent GetOperation and ListOperations.
     
     Mutable: may be updated after creation via UpdateOperation. When updating, the caller must echo
     the last-observed ``sequence_id`` as a concurrency precondition.
     
-    Opaque to this service: the string is stored and returned unchanged. This is deliberately not
-    google.protobuf.Value, whose only numeric case is ``double number_value``, so parsing the
-    client's JSON into it rewrites every integer as a double - ``1`` reads back as ``1.0``, which no
-    longer deserializes into an integer field - and silently loses precision above 2^53, which is
-    within range for IDs the client records.
+    The string is not parsed; it is projected onto the corresponding Resource's state. It is
+    deliberately not google.protobuf.Value, whose only numeric case is ``double number_value``, so
+    parsing the client's JSON into it rewrites every integer as a double - ``1`` reads back as
+    ``1.0``, which no longer deserializes into an integer field - and silently loses precision above
+    2^53, which is within range for IDs the client records.
     
     A string rather than bytes: the payload is always UTF-8 JSON, and proto3 JSON maps bytes to
     base64, which inflates every request and response by a third and makes state unreadable in logs
@@ -582,12 +640,11 @@ class Operation:
     status: Optional[OperationStatus] = None
     """Status of the operation. Starts as OPERATION_STATUS_PENDING when the version is created and
     moves to a terminal status once the resource is applied. Mutable: updated via UpdateOperation,
-    e.g. when an operation recorded as failed is retried and eventually succeeds. A succeeded
-    operation cannot carry an ``error_message``."""
+    e.g. when an operation recorded as failed is retried and eventually succeeds."""
 
     update_time: Optional[Timestamp] = None
     """When the operation was last updated. Set to ``create_time`` when the operation is created and to
-    the server timestamp on each successful UpdateOperation."""
+    the server timestamp on each successful UpdateOperation or BatchUpdateOperations."""
 
     def as_dict(self) -> dict:
         """Serializes the Operation into a dictionary suitable for use as a JSON request body."""
@@ -676,6 +733,7 @@ class OperationActionType(Enum):
     OPERATION_ACTION_TYPE_INITIAL_REGISTER = "OPERATION_ACTION_TYPE_INITIAL_REGISTER"
     OPERATION_ACTION_TYPE_RECREATE = "OPERATION_ACTION_TYPE_RECREATE"
     OPERATION_ACTION_TYPE_RESIZE = "OPERATION_ACTION_TYPE_RESIZE"
+    OPERATION_ACTION_TYPE_UNBIND = "OPERATION_ACTION_TYPE_UNBIND"
     OPERATION_ACTION_TYPE_UPDATE = "OPERATION_ACTION_TYPE_UPDATE"
     OPERATION_ACTION_TYPE_UPDATE_WITH_ID = "OPERATION_ACTION_TYPE_UPDATE_WITH_ID"
 
@@ -824,6 +882,67 @@ class StagedOperation:
 
 
 @dataclass
+class UpdateOperationRequest:
+    """A request to update an Operation. Only ``state``, ``error_message``, ``resource_id``,
+    ``status``, and ``dashboard_metadata`` may be updated."""
+
+    name: str
+    """Resource name of the operation. Format:
+    deployments/{deployment_id}/versions/{version_id}/operations/{resource_key}"""
+
+    operation: Operation
+    """The operation to update. Its ``name`` selects the operation; the fields named in ``update_mask``
+    carry the new values; and ``sequence_id`` carries the optimistic-concurrency precondition (see
+    the field docs on Operation). All other fields are ignored."""
+
+    update_mask: FieldMask
+    """The set of fields to update. Required; supported paths are ``state``, ``error_message``,
+    ``resource_id``, ``status``, and ``dashboard_metadata``. An empty mask or any other path is
+    rejected with INVALID_PARAMETER_VALUE.
+    
+    The field mask must be a single string, with multiple fields separated by commas (no spaces).
+    The field path is relative to the resource object, using a dot (``.``) to navigate sub-fields
+    (e.g., ``author.given_name``). Specification of elements in sequence or map fields is not
+    allowed, as only the entire collection field can be specified. Field names must exactly match
+    the resource field names.
+    
+    A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list
+    the fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results
+    if the API changes in the future."""
+
+    def as_dict(self) -> dict:
+        """Serializes the UpdateOperationRequest into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.operation:
+            body["operation"] = self.operation.as_dict()
+        if self.update_mask is not None:
+            body["update_mask"] = self.update_mask.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the UpdateOperationRequest into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.operation:
+            body["operation"] = self.operation
+        if self.update_mask is not None:
+            body["update_mask"] = self.update_mask
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> UpdateOperationRequest:
+        """Deserializes the UpdateOperationRequest from a dictionary."""
+        return cls(
+            name=d.get("name", None),
+            operation=_from_dict(d, "operation", Operation),
+            update_mask=_fieldmask(d, "update_mask"),
+        )
+
+
+@dataclass
 class Version:
     """A single invocation of a deploy or destroy command against a deployment. Creating a version
     acquires an exclusive lock on the parent deployment."""
@@ -880,6 +999,10 @@ class Version:
     ``INVALID_PARAMETER_VALUE`` on mismatch, so a deploy racing against a concurrent deploy is
     rejected rather than silently overwriting it."""
 
+    source: Optional[VersionSource] = None
+    """What created this version, as the client reports it. Set by the client on creation and immutable
+    thereafter. Unset when the client does not report it."""
+
     status: Optional[VersionStatus] = None
     """Status of the version: IN_PROGRESS or COMPLETED."""
 
@@ -922,6 +1045,8 @@ class Version:
             body["operations"] = [v.as_dict() for v in self.operations]
         if self.previous_version_id is not None:
             body["previous_version_id"] = self.previous_version_id
+        if self.source:
+            body["source"] = self.source.as_dict()
         if self.status is not None:
             body["status"] = self.status.value
         if self.target_name is not None:
@@ -961,6 +1086,8 @@ class Version:
             body["operations"] = self.operations
         if self.previous_version_id is not None:
             body["previous_version_id"] = self.previous_version_id
+        if self.source:
+            body["source"] = self.source
         if self.status is not None:
             body["status"] = self.status
         if self.target_name is not None:
@@ -989,6 +1116,7 @@ class Version:
             name=d.get("name", None),
             operations=_repeated_dict(d, "operations", StagedOperation),
             previous_version_id=d.get("previous_version_id", None),
+            source=_from_dict(d, "source", VersionSource),
             status=_enum(d, "status", VersionStatus),
             target_name=d.get("target_name", None),
             version_id=d.get("version_id", None),
@@ -1004,6 +1132,52 @@ class VersionComplete(Enum):
     VERSION_COMPLETE_FORCE_ABORT = "VERSION_COMPLETE_FORCE_ABORT"
     VERSION_COMPLETE_LEASE_EXPIRED = "VERSION_COMPLETE_LEASE_EXPIRED"
     VERSION_COMPLETE_SUCCESS = "VERSION_COMPLETE_SUCCESS"
+
+
+@dataclass
+class VersionSource:
+    """What created a version, as the client reports it."""
+
+    auto_deploy_attempt: Optional[str] = None
+    """The auto-deploy attempt that created the version, in the format
+    ``webhook-triggers/{trigger_id}/attempts/{attempt_id}``, where both IDs are lowercase UUIDs.
+    Requires ``kind`` to be ``VERSION_SOURCE_KIND_AUTO_DEPLOY``."""
+
+    kind: Optional[VersionSourceKind] = None
+    """The kind of client that created the version."""
+
+    def as_dict(self) -> dict:
+        """Serializes the VersionSource into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.auto_deploy_attempt is not None:
+            body["auto_deploy_attempt"] = self.auto_deploy_attempt
+        if self.kind is not None:
+            body["kind"] = self.kind.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the VersionSource into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.auto_deploy_attempt is not None:
+            body["auto_deploy_attempt"] = self.auto_deploy_attempt
+        if self.kind is not None:
+            body["kind"] = self.kind
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> VersionSource:
+        """Deserializes the VersionSource from a dictionary."""
+        return cls(auto_deploy_attempt=d.get("auto_deploy_attempt", None), kind=_enum(d, "kind", VersionSourceKind))
+
+
+class VersionSourceKind(Enum):
+    """The kind of client that created a version."""
+
+    VERSION_SOURCE_KIND_AUTO_DEPLOY = "VERSION_SOURCE_KIND_AUTO_DEPLOY"
+    VERSION_SOURCE_KIND_CI_CD = "VERSION_SOURCE_KIND_CI_CD"
+    VERSION_SOURCE_KIND_CLI_INTERACTIVE = "VERSION_SOURCE_KIND_CLI_INTERACTIVE"
+    VERSION_SOURCE_KIND_WORKSPACE_UI = "VERSION_SOURCE_KIND_WORKSPACE_UI"
+    VERSION_SOURCE_KIND_ZERO_OPS = "VERSION_SOURCE_KIND_ZERO_OPS"
 
 
 class VersionStatus(Enum):
@@ -1092,6 +1266,65 @@ class BundleDeploymentsAPI:
     def __init__(self, api_client):
         self._api = api_client
 
+    def batch_update_operations(
+        self, parent: str, requests: List[UpdateOperationRequest]
+    ) -> BatchUpdateOperationsResponse:
+        """Updates between 1 and 20 operations belonging to the same in-progress version atomically.
+
+        Each request follows the update mask and sequence_id rules of UpdateOperation. Every operation must be
+        distinct and belong to parent. If any update fails, none of the operations or their resources are
+        changed. Updated operations are returned in the same order as the requests. Clients should keep the
+        total serialized request below 1 MiB.
+
+        :param parent: str
+          The parent version. Format: deployments/{deployment_id}/versions/{version_id}
+        :param requests: List[:class:`UpdateOperationRequest`]
+          Provide between 1 and 20 updates. Operations must be distinct and belong to parent. Clients should
+          keep the total serialized request size below 1 MiB.
+
+        :returns: :class:`BatchUpdateOperationsResponse`
+        """
+
+        body = {}
+        if requests is not None:
+            body["requests"] = [v.as_dict() for v in requests]
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/bundle/{parent}/operations:batchUpdate", body=body, headers=headers)
+        return BatchUpdateOperationsResponse.from_dict(res)
+
+    def check_enrollments(self, features: List[str]) -> CheckEnrollmentsResponse:
+        """Reports which of the requested features the calling workspace is enrolled in. If the call fails or the
+        method is not available, treat the workspace as not enrolled in any feature.
+
+        :param features: List[str]
+          Names of the features to check, for example ``record_history_auto``. Provide at least 1 and at most
+          100 names. Duplicates are ignored.
+
+        :returns: :class:`CheckEnrollmentsResponse`
+        """
+
+        query = {}
+        if features is not None:
+            query["features"] = [v for v in features]
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", "/api/2.0/bundle/enrollments:check", query=query, headers=headers)
+        return CheckEnrollmentsResponse.from_dict(res)
+
     def complete_version(
         self, name: str, completion_reason: VersionComplete, *, force: Optional[bool] = None
     ) -> Version:
@@ -1107,11 +1340,9 @@ class BundleDeploymentsAPI:
         :param name: str
           The name of the version to complete. Format: deployments/{deployment_id}/versions/{version_id}
         :param completion_reason: :class:`VersionComplete`
-          The reason for completing the version. Must be a terminal reason: VERSION_COMPLETE_SUCCESS,
-          VERSION_COMPLETE_FAILURE, or VERSION_COMPLETE_FORCE_ABORT.
+          The reason for completing the version. Must be VERSION_COMPLETE_SUCCESS or VERSION_COMPLETE_FAILURE.
         :param force: bool (optional)
-          If true, force-completes the version even if the caller is not the original creator. The
-          completion_reason must be VERSION_COMPLETE_FORCE_ABORT when force is true.
+          If true, force-completes the version even if the caller is not the original creator.
 
         :returns: :class:`Version`
         """
@@ -1330,7 +1561,7 @@ class BundleDeploymentsAPI:
         return HeartbeatResponse.from_dict(res)
 
     def list_deployments(
-        self, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+        self, *, page_size: Optional[int] = None, page_token: Optional[str] = None, show_deleted: Optional[bool] = None
     ) -> Iterator[Deployment]:
         """Lists deployments in the workspace.
 
@@ -1341,6 +1572,10 @@ class BundleDeploymentsAPI:
         :param page_token: str (optional)
           A page token, received from a previous ``ListDeployments`` call. Provide this to retrieve the
           subsequent page.
+        :param show_deleted: bool (optional)
+          Whether to include soft-deleted deployments in the response. Defaults to false. When true, returns
+          both live and soft-deleted deployments visible to the caller, subject to the filter. Soft-deleted
+          deployments have status ``DEPLOYMENT_STATUS_DELETED``.
 
         :returns: Iterator over :class:`Deployment`
         """
@@ -1350,6 +1585,8 @@ class BundleDeploymentsAPI:
             query["page_size"] = page_size
         if page_token is not None:
             query["page_token"] = page_token
+        if show_deleted is not None:
+            query["show_deleted"] = show_deleted
         headers = {
             "Accept": "application/json",
         }
@@ -1497,7 +1734,8 @@ class BundleDeploymentsAPI:
           carry the new values. All other fields are ignored.
         :param update_mask: FieldMask
           The fields to update; supported paths are ``display_name``, ``deployment_mode``, ``target_name``,
-          and ``workspace_info``. An empty mask or any other path returns INVALID_PARAMETER_VALUE.
+          ``workspace_info``, and ``sibling_targets``. An empty mask or any other path returns
+          INVALID_PARAMETER_VALUE.
 
         :returns: :class:`Deployment`
         """
@@ -1527,8 +1765,8 @@ class BundleDeploymentsAPI:
         value it last observed, and the server rejects the update with ``ABORTED`` if the operation has been
         modified since. On success the server increments ``sequence_id``; updates to ``state``,
         ``resource_id``, and ``dashboard_metadata`` are mirrored onto the corresponding deployment-level
-        resource. Listing ``state`` in ``update_mask`` with no value clears it, which removes the resource, so
-        a delete that is retried until it succeeds must clear ``state``. The parent version must be in
+        resource. Listing ``state`` in ``update_mask`` with no value clears it, which removes the tracked
+        resource, so a delete or unbind that succeeds must clear ``state``. The parent version must be in
         progress, and after the update is applied a succeeded operation cannot carry an ``error_message``. See
         the ``state`` and ``resource_id`` fields for the rest.
 
@@ -1543,6 +1781,16 @@ class BundleDeploymentsAPI:
           The set of fields to update. Required; supported paths are ``state``, ``error_message``,
           ``resource_id``, ``status``, and ``dashboard_metadata``. An empty mask or any other path is rejected
           with INVALID_PARAMETER_VALUE.
+
+          The field mask must be a single string, with multiple fields separated by commas (no spaces). The
+          field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
+          ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
+          the entire collection field can be specified. Field names must exactly match the resource field
+          names.
+
+          A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
+          fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
+          API changes in the future.
 
         :returns: :class:`Operation`
         """

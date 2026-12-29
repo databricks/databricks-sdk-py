@@ -20,8 +20,8 @@
         Delete a tag assignment
 
         :param entity_type: str
-          The type of entity to which the tag is assigned. Allowed values are apps, dashboards, designerfiles,
-          geniespaces, notebooks
+          The type of entity to which the tag is assigned. Allowed values are apps, dashboards, geniespaces,
+          notebooks
         :param entity_id: str
           The identifier of the entity to which the tag is assigned. For apps, the entity_id is the app name
         :param tag_key: str
@@ -35,8 +35,8 @@
         Get a tag assignment
 
         :param entity_type: str
-          The type of entity to which the tag is assigned. Allowed values are apps, dashboards, designerfiles,
-          geniespaces, notebooks
+          The type of entity to which the tag is assigned. Allowed values are apps, dashboards, geniespaces,
+          notebooks
         :param entity_id: str
           The identifier of the entity to which the tag is assigned. For apps, the entity_id is the app name
         :param tag_key: str
@@ -50,8 +50,8 @@
         List the tag assignments for an entity
 
         :param entity_type: str
-          The type of entity to which the tag is assigned. Allowed values are apps, dashboards, designerfiles,
-          geniespaces, notebooks
+          The type of entity to which the tag is assigned. Allowed values are apps, dashboards, geniespaces,
+          notebooks
         :param entity_id: str
           The identifier of the entity to which the tag is assigned. For apps, the entity_id is the app name
         :param page_size: int (optional)
@@ -67,23 +67,16 @@
         Update a tag assignment
 
         :param entity_type: str
-          The type of entity to which the tag is assigned. Allowed values are apps, dashboards, designerfiles,
-          geniespaces, notebooks
+          The type of entity to which the tag is assigned. Allowed values are apps, dashboards, geniespaces,
+          notebooks
         :param entity_id: str
           The identifier of the entity to which the tag is assigned. For apps, the entity_id is the app name
         :param tag_key: str
           The key of the tag. The characters , . : / - = and leading/trailing spaces are not allowed
         :param tag_assignment: :class:`TagAssignment`
         :param update_mask: str
-          The field mask must be a single string, with multiple fields separated by commas (no spaces). The
-          field path is relative to the resource object, using a dot (``.``) to navigate sub-fields (e.g.,
-          ``author.given_name``). Specification of elements in sequence or map fields is not allowed, as only
-          the entire collection field can be specified. Field names must exactly match the resource field
-          names.
-
-          A field mask of ``*`` indicates full replacement. It’s recommended to always explicitly list the
-          fields being updated and avoid using ``*`` wildcards, as it can lead to unintended results if the
-          API changes in the future.
+          The comma-separated list of fields to update. Only ``tag_value`` can be updated, because the entity
+          type, entity ID and tag key identify the tag assignment.
 
         :returns: :class:`TagAssignment`
         

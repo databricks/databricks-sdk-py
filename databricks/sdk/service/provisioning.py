@@ -778,10 +778,11 @@ class GcpNetworkInfo:
     Network."""
 
     subnet_region: str
+    """The region of the subnet. It must match the region of the workspace that uses this network
+    configuration."""
 
     pod_ip_range_name: str
-    """Name of the secondary range within the subnet that will be used by GKE as Pod IP range. This is
-    BYO VPC specific. DB VPC uses network.getGcpManagedNetworkConfig.getGkeClusterPodIpRange"""
+    """Name of the secondary range within the subnet that will be used by GKE as Pod IP range."""
 
     service_ip_range_name: str
     """Name of the secondary range within the subnet that will be used by GKE as Service IP range."""
@@ -995,6 +996,12 @@ class KeyUseCase(Enum):
 
 @dataclass
 class Network:
+    """A network configuration registers a customer-managed VPC with Databricks. On AWS, it holds the
+    VPC, subnets, and security groups. On Google Cloud, it holds the VPC and subnet in
+    ``gcp_network_info``. To deploy a workspace's compute resources into the VPC, pass the
+    ``network_id`` when you create the workspace. See
+    https://docs.databricks.com/aws/en/security/network/classic/customer-managed-vpc."""
+
     account_id: Optional[str] = None
     """The Databricks account ID associated with this network configuration."""
 
@@ -1005,6 +1012,7 @@ class Network:
     """Array of error messages about the network configuration."""
 
     gcp_network_info: Optional[GcpNetworkInfo] = None
+    """The Google Cloud VPC and subnet that the network configuration registers."""
 
     network_id: Optional[str] = None
     """The Databricks network configuration ID."""
@@ -1027,12 +1035,16 @@ class Network:
     networks."""
 
     vpc_status: Optional[VpcStatus] = None
+    """The validation status of the network configuration. A new network configuration is
+    ``UNATTACHED`` until a workspace uses it. ``BROKEN`` means that ``error_messages`` lists the
+    validation errors, and ``WARNED`` means that ``warning_messages`` lists the warnings."""
 
     warning_messages: Optional[List[NetworkWarning]] = None
     """Array of warning messages about the network configuration."""
 
     workspace_id: Optional[int] = None
-    """Workspace ID associated with this network configuration."""
+    """The ID of the workspace that uses this network configuration. It is empty until a workspace uses
+    the network configuration."""
 
     def as_dict(self) -> dict:
         """Serializes the Network into a dictionary suitable for use as a JSON request body."""
@@ -1122,6 +1134,7 @@ class NetworkHealth:
     """Details of the error."""
 
     error_type: Optional[ErrorType] = None
+    """The type of the network validation error."""
 
     def as_dict(self) -> dict:
         """Serializes the NetworkHealth into a dictionary suitable for use as a JSON request body."""
@@ -1186,6 +1199,7 @@ class NetworkWarning:
     """Details of the warning."""
 
     warning_type: Optional[WarningType] = None
+    """The type of the network validation warning."""
 
     def as_dict(self) -> dict:
         """Serializes the NetworkWarning into a dictionary suitable for use as a JSON request body."""
@@ -2118,10 +2132,11 @@ class NetworksAPI:
         vpc_endpoints: Optional[NetworkVpcEndpoints] = None,
         vpc_id: Optional[str] = None,
     ) -> Network:
-        """Creates a Databricks network configuration that represents an VPC and its resources. The VPC will be
+        """Creates a Databricks network configuration that represents a VPC and its resources. The VPC will be
         used for new Databricks clusters. This requires a pre-existing VPC and subnets.
 
         :param gcp_network_info: :class:`GcpNetworkInfo` (optional)
+          The Google Cloud VPC and subnet that the network configuration registers.
         :param network_name: str (optional)
           The human-readable name of the network configuration.
         :param security_group_ids: List[str] (optional)
@@ -2675,9 +2690,11 @@ class WorkspacesAPI:
         :param compute_mode: :class:`CustomerFacingComputeMode` (optional)
           If the compute mode is ``SERVERLESS``, a serverless workspace is created that comes pre-configured
           with serverless compute and default storage, providing a fully-managed, enterprise-ready SaaS
-          experience. This means you don't need to provide any resources managed by you, such as credentials,
-          storage, or network. If the compute mode is ``HYBRID`` (which is the default option), a classic
-          workspace is created that uses customer-managed resources.
+          experience. You don't need to provide any resources managed by you, such as credentials, storage, or
+          network. On AWS, you can optionally set ``storage_configuration_id`` to use your own S3 bucket for
+          workspace storage instead of default storage. When you do, ``credentials_id`` and ``network_id`` are
+          not supported. If the compute mode is ``HYBRID`` (which is the default option), a classic workspace
+          is created that uses customer-managed resources.
         :param credentials_id: str (optional)
           ID of the workspace's credential configuration object.
         :param custom_tags: Dict[str,str] (optional)
@@ -2724,7 +2741,8 @@ class WorkspacesAPI:
           connection types. Before configuring PrivateLink, read the `Databricks article about PrivateLink
           <https://docs.databricks.com/administration-guide/cloud-configurations/aws/privatelink.html>`__.",
         :param storage_configuration_id: str (optional)
-          ID of the workspace's storage configuration object.
+          ID of the workspace's storage configuration object. For ``SERVERLESS`` workspaces this is optional:
+          if set, workspace storage uses your S3 bucket instead of default storage.
         :param storage_customer_managed_key_id: str (optional)
           The ID of the workspace's storage encryption key configuration object. This is used to encrypt the
           workspace's root S3 bucket (root DBFS and system data) and, optionally, cluster EBS volumes. The

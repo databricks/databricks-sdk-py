@@ -34,6 +34,259 @@ _LOG = logging.getLogger("databricks.sdk")
 
 
 @dataclass
+class AcknowledgeAssessmentWarningsResponse:
+    """Response produced after assessment warnings are acknowledged."""
+
+    assessment: Optional[Assessment] = None
+    """The assessment after its warnings are acknowledged."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AcknowledgeAssessmentWarningsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.assessment:
+            body["assessment"] = self.assessment.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AcknowledgeAssessmentWarningsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.assessment:
+            body["assessment"] = self.assessment
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AcknowledgeAssessmentWarningsResponse:
+        """Deserializes the AcknowledgeAssessmentWarningsResponse from a dictionary."""
+        return cls(assessment=_from_dict(d, "assessment", Assessment))
+
+
+@dataclass
+class AssessMigrationResponse:
+    """Response produced after an assessment run is created."""
+
+    assessment: Optional[Assessment] = None
+    """The assessment run created for the migration."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AssessMigrationResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.assessment:
+            body["assessment"] = self.assessment.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AssessMigrationResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.assessment:
+            body["assessment"] = self.assessment
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AssessMigrationResponse:
+        """Deserializes the AssessMigrationResponse from a dictionary."""
+        return cls(assessment=_from_dict(d, "assessment", Assessment))
+
+
+@dataclass
+class Assessment:
+    """A server-managed assessment of a migration's source configuration. Completed check results are
+    immutable."""
+
+    checks: Optional[List[AssessmentCheck]] = None
+    """Output-only. Results of the checks performed by this assessment."""
+
+    complete_time: Optional[Timestamp] = None
+    """Output-only. The time when the assessment completed."""
+
+    create_time: Optional[Timestamp] = None
+    """Output-only. The time when the assessment started."""
+
+    expire_time: Optional[Timestamp] = None
+    """Output-only. The time when the assessment expires."""
+
+    name: Optional[str] = None
+    """The assessment resource name, in the format ``migrations/{migration}/assessments/{assessment}``."""
+
+    state: Optional[AssessmentState] = None
+    """Output-only. The aggregate assessment state."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Assessment into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.checks:
+            body["checks"] = [v.as_dict() for v in self.checks]
+        if self.complete_time is not None:
+            body["complete_time"] = self.complete_time.ToJsonString()
+        if self.create_time is not None:
+            body["create_time"] = self.create_time.ToJsonString()
+        if self.expire_time is not None:
+            body["expire_time"] = self.expire_time.ToJsonString()
+        if self.name is not None:
+            body["name"] = self.name
+        if self.state is not None:
+            body["state"] = self.state.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Assessment into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.checks:
+            body["checks"] = self.checks
+        if self.complete_time is not None:
+            body["complete_time"] = self.complete_time
+        if self.create_time is not None:
+            body["create_time"] = self.create_time
+        if self.expire_time is not None:
+            body["expire_time"] = self.expire_time
+        if self.name is not None:
+            body["name"] = self.name
+        if self.state is not None:
+            body["state"] = self.state
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Assessment:
+        """Deserializes the Assessment from a dictionary."""
+        return cls(
+            checks=_repeated_dict(d, "checks", AssessmentCheck),
+            complete_time=_timestamp(d, "complete_time"),
+            create_time=_timestamp(d, "create_time"),
+            expire_time=_timestamp(d, "expire_time"),
+            name=d.get("name", None),
+            state=_enum(d, "state", AssessmentState),
+        )
+
+
+@dataclass
+class AssessmentCheck:
+    """The result of one assessment check."""
+
+    blocks_migration: Optional[bool] = None
+    """Output-only. Whether this result blocks migration from starting."""
+
+    check_id: Optional[str] = None
+    """Output-only. Stable identifier of the check."""
+
+    database: Optional[str] = None
+    """Output-only. The source database the check evaluated. Unset for checks that assess the whole
+    source server rather than a single database."""
+
+    details: Optional[AssessmentCheckDetails] = None
+    """Output-only. Measurements observed by this check. Absent when unavailable."""
+
+    reason: Optional[str] = None
+    """Output-only. Explanation of the result."""
+
+    verdict: Optional[AssessmentCheckVerdict] = None
+    """Output-only. The check verdict."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AssessmentCheck into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.blocks_migration is not None:
+            body["blocks_migration"] = self.blocks_migration
+        if self.check_id is not None:
+            body["check_id"] = self.check_id
+        if self.database is not None:
+            body["database"] = self.database
+        if self.details:
+            body["details"] = self.details.as_dict()
+        if self.reason is not None:
+            body["reason"] = self.reason
+        if self.verdict is not None:
+            body["verdict"] = self.verdict.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AssessmentCheck into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.blocks_migration is not None:
+            body["blocks_migration"] = self.blocks_migration
+        if self.check_id is not None:
+            body["check_id"] = self.check_id
+        if self.database is not None:
+            body["database"] = self.database
+        if self.details:
+            body["details"] = self.details
+        if self.reason is not None:
+            body["reason"] = self.reason
+        if self.verdict is not None:
+            body["verdict"] = self.verdict
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AssessmentCheck:
+        """Deserializes the AssessmentCheck from a dictionary."""
+        return cls(
+            blocks_migration=d.get("blocks_migration", None),
+            check_id=d.get("check_id", None),
+            database=d.get("database", None),
+            details=_from_dict(d, "details", AssessmentCheckDetails),
+            reason=d.get("reason", None),
+            verdict=_enum(d, "verdict", AssessmentCheckVerdict),
+        )
+
+
+@dataclass
+class AssessmentCheckDetails:
+    """Measurements observed when an assessment check ran. Unset for older assessments."""
+
+    database_size: Optional[DatabaseSizeDetails] = None
+    """Output-only. Physical size of the source database observed by this check."""
+
+    long_transaction: Optional[LongTransactionDetails] = None
+    """Output-only. Age of the oldest source transaction observed by this check."""
+
+    def as_dict(self) -> dict:
+        """Serializes the AssessmentCheckDetails into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.database_size:
+            body["database_size"] = self.database_size.as_dict()
+        if self.long_transaction:
+            body["long_transaction"] = self.long_transaction.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the AssessmentCheckDetails into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.database_size:
+            body["database_size"] = self.database_size
+        if self.long_transaction:
+            body["long_transaction"] = self.long_transaction
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> AssessmentCheckDetails:
+        """Deserializes the AssessmentCheckDetails from a dictionary."""
+        return cls(
+            database_size=_from_dict(d, "database_size", DatabaseSizeDetails),
+            long_transaction=_from_dict(d, "long_transaction", LongTransactionDetails),
+        )
+
+
+class AssessmentCheckVerdict(Enum):
+    """The verdict of a single assessment check."""
+
+    ASSESSMENT_CHECK_VERDICT_ACTION_REQUIRED = "ASSESSMENT_CHECK_VERDICT_ACTION_REQUIRED"
+    ASSESSMENT_CHECK_VERDICT_ERROR = "ASSESSMENT_CHECK_VERDICT_ERROR"
+    ASSESSMENT_CHECK_VERDICT_PASS = "ASSESSMENT_CHECK_VERDICT_PASS"
+    ASSESSMENT_CHECK_VERDICT_UNSUPPORTED = "ASSESSMENT_CHECK_VERDICT_UNSUPPORTED"
+    ASSESSMENT_CHECK_VERDICT_WARNING = "ASSESSMENT_CHECK_VERDICT_WARNING"
+
+
+class AssessmentState(Enum):
+    """The aggregate state of an assessment run."""
+
+    ASSESSMENT_STATE_ASSESSING = "ASSESSMENT_STATE_ASSESSING"
+    ASSESSMENT_STATE_AWAITING_ACK = "ASSESSMENT_STATE_AWAITING_ACK"
+    ASSESSMENT_STATE_BLOCKED = "ASSESSMENT_STATE_BLOCKED"
+    ASSESSMENT_STATE_EXPIRED = "ASSESSMENT_STATE_EXPIRED"
+    ASSESSMENT_STATE_FAILED = "ASSESSMENT_STATE_FAILED"
+    ASSESSMENT_STATE_NEEDS_ACTION = "ASSESSMENT_STATE_NEEDS_ACTION"
+    ASSESSMENT_STATE_READY = "ASSESSMENT_STATE_READY"
+
+
+@dataclass
 class Branch:
     branch_id: Optional[str] = None
     """The part of the name, chosen by the user when the resource was created."""
@@ -52,7 +305,10 @@ class Branch:
     branching from another branch, see ``status.source_branch``."""
 
     spec: Optional[BranchSpec] = None
-    """The spec contains the branch configuration."""
+    """The spec contains the branch configuration.
+    
+    Read the resource's current values from ``status``, rather than ``spec``. ``spec`` tracks field
+    ownership for infrastructure-as-code tools and may omit unmanaged fields."""
 
     status: Optional[BranchStatus] = None
     """The current status of a Branch."""
@@ -379,7 +635,8 @@ class BranchStatusState(Enum):
 @dataclass
 class Catalog:
     catalog_id: Optional[str] = None
-    """The part of the name, chosen by the user when the resource was created."""
+    """The ID chosen when the catalog was created, which is also its name in Unity Catalog. It is the
+    last segment of the name field."""
 
     create_time: Optional[Timestamp] = None
     """A timestamp indicating when the catalog was created."""
@@ -390,13 +647,14 @@ class Catalog:
     Format: "catalogs/{catalog_id}"."""
 
     spec: Optional[CatalogCatalogSpec] = None
-    """The desired state of the Catalog."""
+    """The desired state of the Catalog. The catalog has no update method, so the spec is fixed when
+    the catalog is created."""
 
     status: Optional[CatalogCatalogStatus] = None
     """The observed state of the Catalog."""
 
     uid: Optional[str] = None
-    """System-generated unique identifier for the catalog."""
+    """The immutable UUID that identifies the catalog, assigned when the catalog is created."""
 
     update_time: Optional[Timestamp] = None
     """A timestamp indicating when the catalog was last updated."""
@@ -460,7 +718,8 @@ class CatalogCatalogSpec:
     postgres_database: str
     """The name of the Postgres database inside the specified Lakebase project and branch to be
     associated with the UC catalog. This database must already exist, unless
-    create_database_if_missing is set to true on creation.
+    create_database_if_missing is set to true on creation. The system databases postgres,
+    databricks_system, template0 and template1 cannot be registered.
     
     A database can only be registered with one UC catalog at a time. To re-register a database with
     a different catalog, the existing catalog must be deleted first.
@@ -474,7 +733,8 @@ class CatalogCatalogSpec:
     the Catalog drops the fact of registration of the database. So the user should avoid doing so."""
 
     branch: Optional[str] = None
-    """The resource path of the branch associated with the catalog.
+    """The resource path of the branch that holds the Postgres database. The branch must have a
+    read-write compute endpoint.
     
     Format: projects/{project_id}/branches/{branch_id}."""
 
@@ -613,6 +873,13 @@ class CdfConfig:
     """Output only. The full resource name of the CdfConfig. Format:
     projects/{project}/branches/{branch}/databases/{database}/cdf-configs/{cdf_config}"""
 
+    service_principal: Optional[str] = None
+    """The service principal (application id) whose identity authorizes this change data feed's ongoing
+    writes to Unity Catalog. When unset, writes are authorized as the creating identity. Changing it
+    requires a new CdfConfig, which writes to new Delta tables. Create rejects this field unless
+    run-as is enabled for Lakebase CDF in the workspace, and rejects the caller's own identity. The
+    caller also needs the Service Principal User role on the service principal."""
+
     def as_dict(self) -> dict:
         """Serializes the CdfConfig into a dictionary suitable for use as a JSON request body."""
         body = {}
@@ -628,6 +895,8 @@ class CdfConfig:
             body["postgres_schema"] = self.postgres_schema
         if self.schema is not None:
             body["schema"] = self.schema
+        if self.service_principal is not None:
+            body["service_principal"] = self.service_principal
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -645,6 +914,8 @@ class CdfConfig:
             body["postgres_schema"] = self.postgres_schema
         if self.schema is not None:
             body["schema"] = self.schema
+        if self.service_principal is not None:
+            body["service_principal"] = self.service_principal
         return body
 
     @classmethod
@@ -657,6 +928,7 @@ class CdfConfig:
             name=d.get("name", None),
             postgres_schema=d.get("postgres_schema", None),
             schema=d.get("schema", None),
+            service_principal=d.get("service_principal", None),
         )
 
 
@@ -699,10 +971,12 @@ class CdfStatus:
     """The high-watermark Log Sequence Number (LSN) committed to Delta Lake."""
 
     create_time: Optional[Timestamp] = None
-    """When replication for this table was first established."""
+    """When replication for this table was first established. Omitted when no Unity Catalog mapping is
+    available to the caller."""
 
     last_sync_time: Optional[Timestamp] = None
-    """The last time changes for this table were written to Delta Lake."""
+    """The last time changes for this table were written to Delta Lake. Omitted until the table has a
+    recorded write."""
 
     name: Optional[str] = None
     """Output only. The full resource name of the CdfStatus. Format:
@@ -720,7 +994,8 @@ class CdfStatus:
     states."""
 
     uc_table: Optional[str] = None
-    """The Unity Catalog table receiving replicated data."""
+    """The Unity Catalog table receiving replicated data. Omitted when no Unity Catalog mapping is
+    available to the caller."""
 
     def as_dict(self) -> dict:
         """Serializes the CdfStatus into a dictionary suitable for use as a JSON request body."""
@@ -1118,7 +1393,10 @@ class Database:
     """The branch containing this database. Format: projects/{project_id}/branches/{branch_id}"""
 
     spec: Optional[DatabaseDatabaseSpec] = None
-    """The desired state of the Database."""
+    """The desired state of the Database.
+    
+    Read the resource's current values from ``status``, rather than ``spec``. ``spec`` tracks field
+    ownership for infrastructure-as-code tools and may omit unmanaged fields."""
 
     status: Optional[DatabaseDatabaseStatus] = None
     """The observed state of the Database."""
@@ -1216,9 +1494,10 @@ class DatabaseDatabaseSpec:
     """The name of the role that owns the database. Format:
     projects/{project_id}/branches/{branch_id}/roles/{role_id}
     
-    To change the owner, pass valid existing Role name when updating the Database
+    The role must be in the same branch as the database. To change the owner, pass valid existing
+    Role name when updating the Database
     
-    A database always has an owner."""
+    Required when creating the Database."""
 
     postgres_database: Optional[str] = None
     """The name of the Postgres database.
@@ -1298,6 +1577,53 @@ class DatabaseDatabaseStatus:
 
 
 @dataclass
+class DatabaseMapping:
+    """A mapping between one source and target database."""
+
+    source_database: str
+    """Required. The exact PostgreSQL database name on the source server."""
+
+    effective_target_database: Optional[str] = None
+    """Output-only. The resolved target PostgreSQL database name. Equal to ``target_database`` when
+    provided; otherwise equal to ``source_database``."""
+
+    target_database: Optional[str] = None
+    """The PostgreSQL database name to create on the target branch. When omitted, the source database
+    name is preserved."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatabaseMapping into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.effective_target_database is not None:
+            body["effective_target_database"] = self.effective_target_database
+        if self.source_database is not None:
+            body["source_database"] = self.source_database
+        if self.target_database is not None:
+            body["target_database"] = self.target_database
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatabaseMapping into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.effective_target_database is not None:
+            body["effective_target_database"] = self.effective_target_database
+        if self.source_database is not None:
+            body["source_database"] = self.source_database
+        if self.target_database is not None:
+            body["target_database"] = self.target_database
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatabaseMapping:
+        """Deserializes the DatabaseMapping from a dictionary."""
+        return cls(
+            effective_target_database=d.get("effective_target_database", None),
+            source_database=d.get("source_database", None),
+            target_database=d.get("target_database", None),
+        )
+
+
+@dataclass
 class DatabaseOperationMetadata:
     def as_dict(self) -> dict:
         """Serializes the DatabaseOperationMetadata into a dictionary suitable for use as a JSON request body."""
@@ -1313,6 +1639,33 @@ class DatabaseOperationMetadata:
     def from_dict(cls, d: Dict[str, Any]) -> DatabaseOperationMetadata:
         """Deserializes the DatabaseOperationMetadata from a dictionary."""
         return cls()
+
+
+@dataclass
+class DatabaseSizeDetails:
+    """Physical database size, including indexes and bloat; not a dump archive size estimate."""
+
+    size_bytes: Optional[int] = None
+    """Size reported by pg_database_size, in bytes. Zero is a measured empty size."""
+
+    def as_dict(self) -> dict:
+        """Serializes the DatabaseSizeDetails into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.size_bytes is not None:
+            body["size_bytes"] = self.size_bytes
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the DatabaseSizeDetails into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.size_bytes is not None:
+            body["size_bytes"] = self.size_bytes
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> DatabaseSizeDetails:
+        """Deserializes the DatabaseSizeDetails from a dictionary."""
+        return cls(size_bytes=_int64(d, "size_bytes"))
 
 
 @dataclass
@@ -1413,11 +1766,16 @@ class DeltaTableSyncInfo:
 
 @dataclass
 class Endpoint:
+    """A compute endpoint of a Lakebase Postgres branch. An endpoint provides the compute that runs
+    Postgres for the branch's data and the hostnames that clients connect to. Each branch has one
+    read-write endpoint, created together with the branch, and can have additional read-only
+    endpoints (read replicas)."""
+
     create_time: Optional[Timestamp] = None
     """A timestamp indicating when the compute endpoint was created."""
 
     endpoint_id: Optional[str] = None
-    """The part of the name, chosen by the user when the resource was created."""
+    """The endpoint ID chosen when the endpoint was created. It is the final segment of ``name``."""
 
     name: Optional[str] = None
     """Output only. The full resource path of the endpoint. Format:
@@ -1428,14 +1786,19 @@ class Endpoint:
     projects/{project_id}/branches/{branch_id}"""
 
     spec: Optional[EndpointSpec] = None
-    """The spec contains the compute endpoint configuration, including autoscaling limits, suspend
-    timeout, and disabled state."""
+    """The desired configuration of the endpoint. Every field under ``spec`` except ``endpoint_type``
+    can be changed after creation. See ``status`` for the configuration that is currently in effect.
+    
+    Read the resource's current values from ``status``, rather than ``spec``. ``spec`` tracks field
+    ownership for infrastructure-as-code tools and may omit unmanaged fields."""
 
     status: Optional[EndpointStatus] = None
-    """Current operational status of the compute endpoint."""
+    """The configuration and state of the endpoint that are currently in effect, as reported by the
+    system, including the hostnames to connect to."""
 
     uid: Optional[str] = None
-    """System-generated unique ID for the endpoint."""
+    """A system-generated ID that identifies the endpoint. Unlike ``name``, it is not derived from the
+    user-chosen endpoint ID. The endpoint's connection hostnames are based on this ID."""
 
     update_time: Optional[Timestamp] = None
     """A timestamp indicating when the compute endpoint was last updated."""
@@ -1510,7 +1873,8 @@ class EndpointGroupSpec:
 
     enable_readable_secondaries: Optional[bool] = None
     """Whether to allow read-only connections to read-write endpoints. Only relevant for read-write
-    endpoints where size.max > 1."""
+    endpoints where ``max`` is greater than 1. When enabled, the endpoint also reports a read-only
+    host in ``status.hosts``."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointGroupSpec into a dictionary suitable for use as a JSON request body."""
@@ -1556,8 +1920,8 @@ class EndpointGroupStatus:
     endpoint group, set disabled to true on the EndpointSpec."""
 
     enable_readable_secondaries: Optional[bool] = None
-    """Whether read-only connections to read-write endpoints are allowed. Only relevant if read
-    replicas are configured by specifying size.max > 1."""
+    """Whether read-only connections to read-write endpoints are allowed. Only relevant if the endpoint
+    has more than one compute (``max`` greater than 1)."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointGroupStatus into a dictionary suitable for use as a JSON request body."""
@@ -1675,7 +2039,8 @@ class EndpointSettings:
     """A collection of settings for a compute endpoint."""
 
     pg_settings: Optional[Dict[str, str]] = None
-    """A raw representation of Postgres settings."""
+    """Postgres server parameters to set on the compute endpoint, keyed by parameter name. Each value
+    is given as a string."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointSettings into a dictionary suitable for use as a JSON request body."""
@@ -1704,31 +2069,40 @@ class EndpointSpec:
 
     autoscaling_limit_max_cu: Optional[float] = None
     """The maximum number of Compute Units. The maximum value is 64. The difference between the minimum
-    and maximum Compute Units (max - min) must not exceed 16."""
+    and maximum Compute Units (max - min) must not exceed 16. Set it equal to
+    ``autoscaling_limit_min_cu`` for a fixed-size compute. When omitted at creation, the project's
+    default endpoint settings apply."""
 
     autoscaling_limit_min_cu: Optional[float] = None
-    """The minimum number of Compute Units. Minimum value is 0.5."""
+    """The minimum number of Compute Units. Minimum value is 0.5, and it must not exceed
+    ``autoscaling_limit_max_cu``. When omitted at creation, the project's default endpoint settings
+    apply."""
 
     disabled: Optional[bool] = None
     """Whether to restrict connections to the compute endpoint. Enabling this option schedules a
     suspend compute operation. A disabled compute endpoint cannot be enabled by a connection or
-    console action."""
+    console action. To accept connections again, set this field back to false."""
 
     group: Optional[EndpointGroupSpec] = None
     """Settings for optional HA configuration of the endpoint. If unspecified, the endpoint defaults to
     non HA settings, with a single compute backing the endpoint (and no readable secondaries for
-    Read/Write endpoints)."""
+    Read/Write endpoints). Automatic suspension is not available for an endpoint with more than one
+    compute, so set ``no_suspension`` to true when configuring one."""
 
     no_suspension: Optional[bool] = None
-    """When set to true, explicitly disables automatic suspension (never suspend). Should be set to
+    """When set to true, explicitly disables automatic suspension (never suspend). The value must be
     true when provided. Mutually exclusive with ``suspend_timeout_duration``."""
 
     settings: Optional[EndpointSettings] = None
+    """Postgres server parameters for the compute endpoint. On update, an empty ``pg_settings`` map
+    leaves the current parameters unchanged."""
 
     suspend_timeout_duration: Optional[Duration] = None
-    """Duration of inactivity after which the compute endpoint is automatically suspended. If specified
-    should be between 60s and 604800s (1 minute to 1 week). Mutually exclusive with
-    ``no_suspension``."""
+    """Duration of inactivity after which the compute endpoint is automatically suspended. If
+    specified, the value must be between 60s and 604800s (1 minute to 1 week). A suspended endpoint
+    keeps its hostnames and configuration, and the next connection attempt restarts it. When neither
+    this field nor ``no_suspension`` is set at creation, the project's default endpoint settings
+    apply. Mutually exclusive with ``no_suspension``."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointSpec into a dictionary suitable for use as a JSON request body."""
@@ -1797,6 +2171,7 @@ class EndpointStatus:
     """The minimum number of Compute Units."""
 
     current_state: Optional[EndpointStatusState] = None
+    """The state the compute endpoint is in now."""
 
     disabled: Optional[bool] = None
     """Whether to restrict connections to the compute endpoint. Enabling this option schedules a
@@ -1804,7 +2179,7 @@ class EndpointStatus:
     console action."""
 
     endpoint_id: Optional[str] = None
-    """Part of the resource name."""
+    """The endpoint ID, which is the final segment of the endpoint's resource name."""
 
     endpoint_type: Optional[EndpointType] = None
     """The endpoint type. A branch can only have one READ_WRITE endpoint."""
@@ -1819,11 +2194,14 @@ class EndpointStatus:
     """A timestamp indicating when the compute endpoint was last active."""
 
     pending_state: Optional[EndpointStatusState] = None
+    """The state the compute endpoint is transitioning to, if a transition is in progress."""
 
     settings: Optional[EndpointSettings] = None
+    """The Postgres server parameters currently set on the compute endpoint."""
 
     suspend_timeout_duration: Optional[Duration] = None
-    """Duration of inactivity after which the compute endpoint is automatically suspended."""
+    """Duration of inactivity after which the compute endpoint is automatically suspended. Absent when
+    automatic suspension is disabled."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointStatus into a dictionary suitable for use as a JSON request body."""
@@ -2036,10 +2414,11 @@ class InitialEndpointSpec:
     """Configuration for the initial Read/Write endpoint created during project creation."""
 
     autoscaling_limit_max_cu: Optional[float] = None
-    """The maximum number of Compute Units for the initial endpoint."""
+    """The maximum number of Compute Units for the initial endpoint. Minimum value is 0.5."""
 
     autoscaling_limit_min_cu: Optional[float] = None
-    """The minimum number of Compute Units for the initial endpoint."""
+    """The minimum number of Compute Units for the initial endpoint. Minimum value is 0.5, and it must
+    not exceed autoscaling_limit_max_cu."""
 
     group: Optional[EndpointGroupSpec] = None
     """Settings for HA configuration of the endpoint."""
@@ -2092,6 +2471,42 @@ class InitialEndpointSpec:
             group=_from_dict(d, "group", EndpointGroupSpec),
             no_suspension=d.get("no_suspension", None),
             suspend_timeout_duration=_duration(d, "suspend_timeout_duration"),
+        )
+
+
+@dataclass
+class ListAssessmentsResponse:
+    """Response to list assessments."""
+
+    assessments: Optional[List[Assessment]] = None
+    """Assessment runs ordered from newest to oldest."""
+
+    next_page_token: Optional[str] = None
+    """A token for retrieving the next page. Empty when there are no more results."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListAssessmentsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.assessments:
+            body["assessments"] = [v.as_dict() for v in self.assessments]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListAssessmentsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.assessments:
+            body["assessments"] = self.assessments
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListAssessmentsResponse:
+        """Deserializes the ListAssessmentsResponse from a dictionary."""
+        return cls(
+            assessments=_repeated_dict(d, "assessments", Assessment), next_page_token=d.get("next_page_token", None)
         )
 
 
@@ -2266,6 +2681,42 @@ class ListEndpointsResponse:
 
 
 @dataclass
+class ListMigrationsResponse:
+    """Response to list migrations."""
+
+    migrations: Optional[List[Migration]] = None
+    """Migrations visible to the caller."""
+
+    next_page_token: Optional[str] = None
+    """A token for retrieving the next page. Empty when there are no more results."""
+
+    def as_dict(self) -> dict:
+        """Serializes the ListMigrationsResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.migrations:
+            body["migrations"] = [v.as_dict() for v in self.migrations]
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the ListMigrationsResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.migrations:
+            body["migrations"] = self.migrations
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> ListMigrationsResponse:
+        """Deserializes the ListMigrationsResponse from a dictionary."""
+        return cls(
+            migrations=_repeated_dict(d, "migrations", Migration), next_page_token=d.get("next_page_token", None)
+        )
+
+
+@dataclass
 class ListProjectsResponse:
     next_page_token: Optional[str] = None
     """Token to request the next page of projects."""
@@ -2359,6 +2810,219 @@ class ListSnapshotsResponse:
     def from_dict(cls, d: Dict[str, Any]) -> ListSnapshotsResponse:
         """Deserializes the ListSnapshotsResponse from a dictionary."""
         return cls(next_page_token=d.get("next_page_token", None), snapshots=_repeated_dict(d, "snapshots", Snapshot))
+
+
+@dataclass
+class LongTransactionDetails:
+    """Oldest active source transaction at assessment time."""
+
+    oldest_transaction_age: Optional[Duration] = None
+    """Age of the oldest active transaction when assessed. Zero when none is active."""
+
+    def as_dict(self) -> dict:
+        """Serializes the LongTransactionDetails into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.oldest_transaction_age is not None:
+            body["oldest_transaction_age"] = self.oldest_transaction_age.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the LongTransactionDetails into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.oldest_transaction_age is not None:
+            body["oldest_transaction_age"] = self.oldest_transaction_age
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> LongTransactionDetails:
+        """Deserializes the LongTransactionDetails from a dictionary."""
+        return cls(oldest_transaction_age=_duration(d, "oldest_transaction_age"))
+
+
+@dataclass
+class Migration:
+    """A managed migration of PostgreSQL databases into a Lakebase branch."""
+
+    source_connection: str
+    """Required. The name of the Unity Catalog connection (a UC securable name, such as
+    ``my_postgres_connection``) used to connect to the source PostgreSQL server."""
+
+    database_mappings: List[DatabaseMapping]
+    """Required. Mappings from source databases to target databases."""
+
+    migration_type: MigrationType
+    """Required. Immutable. The intended migration mode, selected when the migration is created."""
+
+    create_time: Optional[Timestamp] = None
+    """Output-only. The time when the migration was created."""
+
+    delete_time: Optional[Timestamp] = None
+    """Output-only. The time when the migration was soft-deleted. Empty if the migration is active."""
+
+    error: Optional[MigrationError] = None
+    """Output-only. The current error preventing migration progress, if any."""
+
+    name: Optional[str] = None
+    """The migration resource name, in the format ``migrations/{migration}``."""
+
+    purge_time: Optional[Timestamp] = None
+    """Output-only. The time when the soft-deleted migration is scheduled for permanent deletion. Empty
+    if the migration is active or permanent deletion is not scheduled."""
+
+    state: Optional[MigrationState] = None
+    """Output-only. The authoritative migration lifecycle state."""
+
+    target_branch: Optional[str] = None
+    """The Lakebase branch receiving the migrated databases, in the format
+    ``projects/{project_id}/branches/{branch_id}``. May be omitted during assessment, but must be
+    set before the migration starts, and may be changed until then."""
+
+    update_time: Optional[Timestamp] = None
+    """Output-only. The time when the migration was last updated."""
+
+    def as_dict(self) -> dict:
+        """Serializes the Migration into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.create_time is not None:
+            body["create_time"] = self.create_time.ToJsonString()
+        if self.database_mappings:
+            body["database_mappings"] = [v.as_dict() for v in self.database_mappings]
+        if self.delete_time is not None:
+            body["delete_time"] = self.delete_time.ToJsonString()
+        if self.error:
+            body["error"] = self.error.as_dict()
+        if self.migration_type is not None:
+            body["migration_type"] = self.migration_type.value
+        if self.name is not None:
+            body["name"] = self.name
+        if self.purge_time is not None:
+            body["purge_time"] = self.purge_time.ToJsonString()
+        if self.source_connection is not None:
+            body["source_connection"] = self.source_connection
+        if self.state is not None:
+            body["state"] = self.state.value
+        if self.target_branch is not None:
+            body["target_branch"] = self.target_branch
+        if self.update_time is not None:
+            body["update_time"] = self.update_time.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the Migration into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.create_time is not None:
+            body["create_time"] = self.create_time
+        if self.database_mappings:
+            body["database_mappings"] = self.database_mappings
+        if self.delete_time is not None:
+            body["delete_time"] = self.delete_time
+        if self.error:
+            body["error"] = self.error
+        if self.migration_type is not None:
+            body["migration_type"] = self.migration_type
+        if self.name is not None:
+            body["name"] = self.name
+        if self.purge_time is not None:
+            body["purge_time"] = self.purge_time
+        if self.source_connection is not None:
+            body["source_connection"] = self.source_connection
+        if self.state is not None:
+            body["state"] = self.state
+        if self.target_branch is not None:
+            body["target_branch"] = self.target_branch
+        if self.update_time is not None:
+            body["update_time"] = self.update_time
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> Migration:
+        """Deserializes the Migration from a dictionary."""
+        return cls(
+            create_time=_timestamp(d, "create_time"),
+            database_mappings=_repeated_dict(d, "database_mappings", DatabaseMapping),
+            delete_time=_timestamp(d, "delete_time"),
+            error=_from_dict(d, "error", MigrationError),
+            migration_type=_enum(d, "migration_type", MigrationType),
+            name=d.get("name", None),
+            purge_time=_timestamp(d, "purge_time"),
+            source_connection=d.get("source_connection", None),
+            state=_enum(d, "state", MigrationState),
+            target_branch=d.get("target_branch", None),
+            update_time=_timestamp(d, "update_time"),
+        )
+
+
+@dataclass
+class MigrationError:
+    """An error that prevents migration progress."""
+
+    code: Optional[str] = None
+    """A stable machine-readable error code."""
+
+    message: Optional[str] = None
+    """A concise explanation of the failure."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MigrationError into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.code is not None:
+            body["code"] = self.code
+        if self.message is not None:
+            body["message"] = self.message
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MigrationError into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.code is not None:
+            body["code"] = self.code
+        if self.message is not None:
+            body["message"] = self.message
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MigrationError:
+        """Deserializes the MigrationError from a dictionary."""
+        return cls(code=d.get("code", None), message=d.get("message", None))
+
+
+@dataclass
+class MigrationOperationMetadata:
+    """Metadata for a long-running operation that applies an action to a migration."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MigrationOperationMetadata into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MigrationOperationMetadata into a shallow dictionary of its immediate attributes."""
+        body = {}
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MigrationOperationMetadata:
+        """Deserializes the MigrationOperationMetadata from a dictionary."""
+        return cls()
+
+
+class MigrationState(Enum):
+    """The lifecycle state of a migration."""
+
+    MIGRATION_STATE_ASSESSING = "MIGRATION_STATE_ASSESSING"
+    MIGRATION_STATE_ASSESSMENT_NEEDS_ACTION = "MIGRATION_STATE_ASSESSMENT_NEEDS_ACTION"
+    MIGRATION_STATE_COMPLETED = "MIGRATION_STATE_COMPLETED"
+    MIGRATION_STATE_DRAFT = "MIGRATION_STATE_DRAFT"
+    MIGRATION_STATE_FAILED = "MIGRATION_STATE_FAILED"
+    MIGRATION_STATE_INITIAL_DATA_LOAD = "MIGRATION_STATE_INITIAL_DATA_LOAD"
+    MIGRATION_STATE_READY_TO_START = "MIGRATION_STATE_READY_TO_START"
+    MIGRATION_STATE_SCHEMA_LOAD = "MIGRATION_STATE_SCHEMA_LOAD"
+
+
+class MigrationType(Enum):
+    """The intended data transfer mode of a migration."""
+
+    MIGRATION_TYPE_ONE_TIME_COPY = "MIGRATION_TYPE_ONE_TIME_COPY"
 
 
 @dataclass
@@ -2560,21 +3224,27 @@ class Project:
     """Output only. The full resource path of the project. Format: projects/{project_id}"""
 
     project_id: Optional[str] = None
-    """The part of the name, chosen by the user when the resource was created."""
+    """The project ID chosen when the project was created. It is the final segment of ``name``."""
 
     purge_time: Optional[Timestamp] = None
     """A timestamp indicating when the project is scheduled for permanent deletion. Empty if the
     project is not deleted, otherwise set to a timestamp in the future."""
 
     spec: Optional[ProjectSpec] = None
-    """The spec contains the project configuration, including display_name, pg_version (Postgres
-    version), history_retention_duration, and default_endpoint_settings."""
+    """The desired configuration of the project. The fields under ``spec`` are the ones that can be
+    changed after creation, except ``pg_version``, which is fixed when the project is created. See
+    ``status`` for the configuration that is currently in effect.
+    
+    Read the resource's current values from ``status``, rather than ``spec``. ``spec`` tracks field
+    ownership for infrastructure-as-code tools and may omit unmanaged fields."""
 
     status: Optional[ProjectStatus] = None
-    """The current status of a Project."""
+    """The configuration and state of the project that are currently in effect, as reported by the
+    system."""
 
     uid: Optional[str] = None
-    """System-generated unique ID for the project."""
+    """A system-generated UUID that identifies the project. Unlike ``name``, it is not derived from the
+    user-chosen project ID."""
 
     update_time: Optional[Timestamp] = None
     """A timestamp indicating when the project was last updated."""
@@ -2772,17 +3442,20 @@ class ProjectSpec:
     policy that is actually applied to the project."""
 
     custom_tags: Optional[List[ProjectCustomTag]] = None
-    """Custom tags to associate with the project. Forwarded to LBM for billing and cost tracking. To
-    update tags, provide the new tag list and include "spec.custom_tags" in the update_mask. To
-    clear all tags, provide an empty list and include "spec.custom_tags" in the update_mask. To
-    preserve existing tags, omit this field from the update_mask (or use wildcard "*" which
-    auto-excludes empty tags)."""
+    """Custom tags to associate with the project, used for billing and cost tracking. To update tags,
+    provide the new tag list and include "spec.custom_tags" in the update_mask. To clear all tags,
+    provide an empty list and include "spec.custom_tags" in the update_mask. To preserve existing
+    tags, omit this field from the update_mask (or use wildcard "*" which auto-excludes empty tags)."""
 
     default_branch: Optional[str] = None
-    """The full resource path for the default branch of the project Format:
-    projects/{project_id}/branches/{branch_id}"""
+    """The full resource path of the default branch of the project. Format:
+    projects/{project_id}/branches/{branch_id} At creation time, the branch ID in this path names
+    the initial branch, which is called ``production`` when the field is omitted. On update, the
+    path must name an existing branch of this project, which then becomes the default branch."""
 
     default_endpoint_settings: Optional[ProjectDefaultEndpointSettings] = None
+    """Settings applied by default to compute endpoints created in this project. The initial endpoint
+    also takes these values for any setting that initial_endpoint_spec does not provide."""
 
     display_name: Optional[str] = None
     """Human-readable project name. Length should be between 1 and 256 characters."""
@@ -2792,11 +3465,12 @@ class ProjectSpec:
 
     history_retention_duration: Optional[Duration] = None
     """The number of seconds to retain the shared history for point in time recovery for all branches
-    in this project. Value should be between 172800s (2 days) and 3024000s (35 days)."""
+    in this project. Value should be between 172800s (2 days) and 3024000s (35 days). Defaults to
+    604800s (7 days) when omitted."""
 
     pg_version: Optional[int] = None
-    """The major Postgres version number. The set of supported versions may vary; consult the API
-    documentation for currently accepted values."""
+    """The major Postgres version number. Defaults to 17 when omitted. The set of versions that new
+    projects can use may change over time."""
 
     def as_dict(self) -> dict:
         """Serializes the ProjectSpec into a dictionary suitable for use as a JSON request body."""
@@ -2866,11 +3540,14 @@ class ProjectStatus:
     compute_last_active_time: Optional[Timestamp] = None
     """The most recent time when any endpoint of this project was active."""
 
+    compute_policy_id: Optional[str] = None
+    """The compute policy that is applied to the project."""
+
     custom_tags: Optional[List[ProjectCustomTag]] = None
     """The effective custom tags associated with the project."""
 
     default_branch: Optional[str] = None
-    """The full resource path of the default branch of the project"""
+    """The full resource path of the default branch of the project."""
 
     default_endpoint_settings: Optional[ProjectDefaultEndpointSettings] = None
     """The effective default endpoint settings."""
@@ -2891,7 +3568,7 @@ class ProjectStatus:
     """The effective major Postgres version number."""
 
     project_id: Optional[str] = None
-    """Part of the resource name."""
+    """The project ID, which is the final segment of the project's resource name."""
 
     synthetic_storage_size_bytes: Optional[int] = None
     """The current space occupied by the project in storage."""
@@ -2905,6 +3582,8 @@ class ProjectStatus:
             body["budget_policy_id"] = self.budget_policy_id
         if self.compute_last_active_time is not None:
             body["compute_last_active_time"] = self.compute_last_active_time.ToJsonString()
+        if self.compute_policy_id is not None:
+            body["compute_policy_id"] = self.compute_policy_id
         if self.custom_tags:
             body["custom_tags"] = [v.as_dict() for v in self.custom_tags]
         if self.default_branch is not None:
@@ -2936,6 +3615,8 @@ class ProjectStatus:
             body["budget_policy_id"] = self.budget_policy_id
         if self.compute_last_active_time is not None:
             body["compute_last_active_time"] = self.compute_last_active_time
+        if self.compute_policy_id is not None:
+            body["compute_policy_id"] = self.compute_policy_id
         if self.custom_tags:
             body["custom_tags"] = self.custom_tags
         if self.default_branch is not None:
@@ -2965,6 +3646,7 @@ class ProjectStatus:
             branch_logical_size_limit_bytes=_int64(d, "branch_logical_size_limit_bytes"),
             budget_policy_id=d.get("budget_policy_id", None),
             compute_last_active_time=_timestamp(d, "compute_last_active_time"),
+            compute_policy_id=d.get("compute_policy_id", None),
             custom_tags=_repeated_dict(d, "custom_tags", ProjectCustomTag),
             default_branch=d.get("default_branch", None),
             default_endpoint_settings=_from_dict(d, "default_endpoint_settings", ProjectDefaultEndpointSettings),
@@ -2998,8 +3680,11 @@ class ProvisioningPhase(Enum):
 @dataclass
 class RequestedClaims:
     permission_set: Optional[RequestedClaimsPermissionSet] = None
+    """The level of access that the credential grants on the listed resources. READ_ONLY covers SELECT
+    on each table, along with USE SCHEMA on its schema and USE CATALOG on its catalog."""
 
     resources: Optional[List[RequestedResource]] = None
+    """The Unity Catalog tables that the permission set applies to."""
 
     def as_dict(self) -> dict:
         """Serializes the RequestedClaims into a dictionary suitable for use as a JSON request body."""
@@ -3035,7 +3720,7 @@ class RequestedClaimsPermissionSet(Enum):
 @dataclass
 class RequestedResource:
     table_name: Optional[str] = None
-    """The full Unity Catalog table name."""
+    """The full three-level Unity Catalog name of the table, in the form catalog.schema.table."""
 
     def as_dict(self) -> dict:
         """Serializes the RequestedResource into a dictionary suitable for use as a JSON request body."""
@@ -3058,10 +3743,38 @@ class RequestedResource:
 
 
 @dataclass
+class RevealRolePasswordResponse:
+    """Response containing the password for a password-authenticated Postgres role."""
+
+    password: Optional[str] = None
+    """The current password for the Postgres role."""
+
+    def as_dict(self) -> dict:
+        """Serializes the RevealRolePasswordResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.password is not None:
+            body["password"] = self.password
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the RevealRolePasswordResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.password is not None:
+            body["password"] = self.password
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> RevealRolePasswordResponse:
+        """Deserializes the RevealRolePasswordResponse from a dictionary."""
+        return cls(password=d.get("password", None))
+
+
+@dataclass
 class Role:
     """Role represents a Postgres role within a Branch."""
 
     create_time: Optional[Timestamp] = None
+    """A timestamp indicating when the role was created."""
 
     name: Optional[str] = None
     """Output only. The full resource path of the role. Format:
@@ -3075,13 +3788,17 @@ class Role:
 
     spec: Optional[RoleRoleSpec] = None
     """The spec contains the role configuration, including identity type, authentication method, and
-    role attributes."""
+    role attributes.
+    
+    Read the resource's current values from ``status``, rather than ``spec``. ``spec`` tracks field
+    ownership for infrastructure-as-code tools and may omit unmanaged fields."""
 
     status: Optional[RoleRoleStatus] = None
     """Current status of the role, including its identity type, authentication method, and role
     attributes."""
 
     update_time: Optional[Timestamp] = None
+    """A timestamp indicating when the role was last updated."""
 
     def as_dict(self) -> dict:
         """Serializes the Role into a dictionary suitable for use as a JSON request body."""
@@ -3143,10 +3860,13 @@ class RoleAttributes:
     underscores between words."""
 
     bypassrls: Optional[bool] = None
+    """Whether the role bypasses every row-level security policy (the Postgres BYPASSRLS attribute)."""
 
     createdb: Optional[bool] = None
+    """Whether the role can create databases (the Postgres CREATEDB attribute)."""
 
     createrole: Optional[bool] = None
+    """Whether the role can create, alter and drop other roles (the Postgres CREATEROLE attribute)."""
 
     def as_dict(self) -> dict:
         """Serializes the RoleAttributes into a dictionary suitable for use as a JSON request body."""
@@ -3222,7 +3942,7 @@ class RoleOperationMetadata:
 @dataclass
 class RoleRoleSpec:
     attributes: Optional[RoleAttributes] = None
-    """The desired API-exposed Postgres role attribute to associate with the role. Optional."""
+    """The Postgres role attributes to grant to the role."""
 
     auth_method: Optional[RoleAuthMethod] = None
     """Controls how the Postgres role authenticates when a client opens a database connection.
@@ -3233,8 +3953,8 @@ class RoleRoleSpec:
       named by the role's ``postgres_role``). No static password exists for roles using this method.
     - PG_PASSWORD_SCRAM_SHA_256: the role authenticates with a Postgres password verified
       server-side using the SCRAM-SHA-256 mechanism. Lakebase generates a password for the role.
-    - NO_LOGIN: the role cannot open a Postgres session at all. Useful for roles that exist only to
-      own objects or to aggregate privileges that are then granted to other, loginable roles.
+    
+    NO_LOGIN is not currently supported for Role creation.
     
     If auth_method is left unspecified, a meaningful authentication method is derived from the
     identity_type:
@@ -3243,17 +3963,25 @@ class RoleRoleSpec:
     - For the regular postgres roles, authentication based on postgres passwords is used.
     
     NOTE: for the Databricks identity type GROUP, LAKEBASE_OAUTH_V1 is the default auth method
-    (group can login as well)."""
+    (group can login as well).
+    
+    This value cannot be changed after creation."""
 
     identity_type: Optional[RoleIdentityType] = None
-    """The type of role. When specifying a managed-identity, the chosen role_id must be a valid:
+    """The type of Databricks identity that backs the role. Leave unset to create a native Postgres
+    role that is not associated with a Databricks identity. When specifying a managed-identity, the
+    chosen postgres_role must be a valid:
     
     - application ID for SERVICE_PRINCIPAL
     - user email for USER
-    - group name for GROUP"""
+    - group name for GROUP
+    
+    This value cannot be changed after creation."""
 
     membership_roles: Optional[List[RoleMembershipRole]] = None
-    """An enum value for a standard role that this role is a member of."""
+    """An enum value for a standard role that this role is a member of. When selected in update_mask,
+    this field replaces all existing memberships. An empty or omitted list clears all memberships,
+    including DATABRICKS_SUPERUSER."""
 
     postgres_role: Optional[str] = None
     """The name of the Postgres role.
@@ -3268,7 +3996,9 @@ class RoleRoleSpec:
     
     1. user email for IdentityType.USER
     2. app ID for IdentityType.SERVICE_PRINCIPAL
-    3. group name for IdentityType.GROUP"""
+    3. group name for IdentityType.GROUP
+    
+    This value cannot be changed after creation."""
 
     def as_dict(self) -> dict:
         """Serializes the RoleRoleSpec into a dictionary suitable for use as a JSON request body."""
@@ -3315,15 +4045,16 @@ class RoleRoleSpec:
 @dataclass
 class RoleRoleStatus:
     attributes: Optional[RoleAttributes] = None
-    """The PG role attributes associated with the role."""
+    """The Postgres role attributes currently granted to the role."""
 
     auth_method: Optional[RoleAuthMethod] = None
+    """How the role authenticates when it connects to Postgres."""
 
     identity_type: Optional[RoleIdentityType] = None
-    """The type of the role."""
+    """The type of Databricks identity that backs the role, if any."""
 
     membership_roles: Optional[List[RoleMembershipRole]] = None
-    """An enum value for a standard role that this role is a member of."""
+    """The standard roles that the role is currently a member of."""
 
     postgres_role: Optional[str] = None
     """The name of the Postgres role."""
@@ -3383,9 +4114,9 @@ class ScheduleCadence:
     """One cadence at which automatic snapshots are taken."""
 
     retention: Duration
-    """How long snapshots from this cadence are kept before automatic deletion. Must be at least 1
-    hour. Applied when a snapshot is taken; not retroactive, so changing it affects only later
-    snapshots."""
+    """How long snapshots from this cadence are kept before automatic deletion. The retention must be
+    between 1 hour and 35 days. It is applied when a snapshot is taken and is not retroactive, so
+    changing it affects only later snapshots."""
 
     daily_schedule: Optional[DailySchedule] = None
     """Take a snapshot once per day."""
@@ -3436,7 +4167,9 @@ class ScheduleCadence:
 @dataclass
 class Snapshot:
     """An immutable, point-in-time copy of a branch's data within a project. It remains available after
-    the source branch is deleted."""
+    the source branch is deleted. To restore a snapshot, create a new branch with
+    ``spec.source_snapshot`` set to the snapshot's resource name. For an overview, see
+    https://docs.databricks.com/aws/en/oltp/projects/snapshots."""
 
     create_time: Optional[Timestamp] = None
     """When the snapshot was created."""
@@ -3448,7 +4181,8 @@ class Snapshot:
     """The user-chosen ID; the final segment of ``name``."""
 
     spec: Optional[SnapshotSpec] = None
-    """Client-provided configuration of the snapshot."""
+    """Client-provided configuration of the snapshot. When you create a snapshot, set exactly one of
+    ``expire_time``, ``ttl``, or ``no_expiry``."""
 
     status: Optional[SnapshotStatus] = None
     """Server-observed state of the snapshot."""
@@ -3588,24 +4322,30 @@ class SnapshotSpec:
     """Client-provided configuration of the snapshot."""
 
     source_branch: str
-    """The source branch to snapshot. Format: projects/{project_id}/branches/{branch_id}"""
+    """The source branch to snapshot. The branch must belong to the same project as the snapshot.
+    Format: projects/{project_id}/branches/{branch_id}"""
 
     expire_time: Optional[Timestamp] = None
-    """Absolute time at which the snapshot is deleted. Mutually exclusive with ``ttl`` and
-    ``no_expiry``."""
+    """Absolute time at which the snapshot is deleted. It must not be in the past. Mutually exclusive
+    with ``ttl`` and ``no_expiry``."""
 
     no_expiry: Optional[bool] = None
-    """If true, the snapshot never expires. Mutually exclusive with ``ttl`` and ``expire_time``."""
+    """If true, the snapshot never expires. The value ``false`` is rejected; set ``expire_time`` or
+    ``ttl`` instead. Mutually exclusive with ``ttl`` and ``expire_time``."""
 
     source_branch_lsn: Optional[str] = None
-    """LSN to snapshot from, e.g. ``16/B374D848``. Mutually exclusive with ``source_branch_time``."""
+    """Postgres log sequence number (LSN) to snapshot from. It must fall within the project's history
+    retention window. If neither this field nor ``source_branch_time`` is set, the snapshot captures
+    the current head of the source branch. Mutually exclusive with ``source_branch_time``."""
 
     source_branch_time: Optional[Timestamp] = None
-    """Timestamp to snapshot from. Mutually exclusive with ``source_branch_lsn``."""
+    """Timestamp to snapshot from. It must fall within the project's history retention window. Mutually
+    exclusive with ``source_branch_lsn``."""
 
     ttl: Optional[Duration] = None
-    """Time-to-live. The snapshot expires this long after it is created. Mutually exclusive with
-    ``expire_time`` and ``no_expiry``. Reads report the resolved absolute ``expire_time`` instead."""
+    """Time-to-live, as a positive duration in seconds with an ``s`` suffix. The snapshot expires this
+    long after it is created. Mutually exclusive with ``expire_time`` and ``no_expiry``. Reads
+    report the resolved absolute ``expire_time`` instead."""
 
     def as_dict(self) -> dict:
         """Serializes the SnapshotSpec into a dictionary suitable for use as a JSON request body."""
@@ -3718,28 +4458,60 @@ class SnapshotStatus:
 
 
 @dataclass
+class StartMigrationResponse:
+    """Response produced after migration preparation has started."""
+
+    migration: Optional[Migration] = None
+    """The migration after the start action is applied."""
+
+    def as_dict(self) -> dict:
+        """Serializes the StartMigrationResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.migration:
+            body["migration"] = self.migration.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the StartMigrationResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.migration:
+            body["migration"] = self.migration
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> StartMigrationResponse:
+        """Deserializes the StartMigrationResponse from a dictionary."""
+        return cls(migration=_from_dict(d, "migration", Migration))
+
+
+@dataclass
 class SyncedTable:
+    """A synced table is a read-only Postgres table that Databricks keeps up to date from a Unity
+    Catalog source table through a managed pipeline. It is also registered in Unity Catalog under
+    its three-part name. See https://docs.databricks.com/aws/en/oltp/projects/sync-tables."""
+
     create_time: Optional[Timestamp] = None
+    """The time when the synced table was created."""
 
     name: Optional[str] = None
-    """Output only. The Full resource name of the synced table in Postgres where (catalog, schema,
-    table) are the UC entity names.
+    """The full resource name of the synced table, where (catalog, schema, table) are the Unity Catalog
+    names of the synced table.
     
-    Format "synced_tables/{catalog}.{schema}.{table}"
+    Format: "synced_tables/{catalog}.{schema}.{table}".
     
-    For the corresponding source table in the Unity catalog look for the "source_table_full_name"
+    For the corresponding source table in Unity Catalog, look for the "source_table_full_name"
     attribute."""
 
     spec: Optional[SyncedTableSyncedTableSpec] = None
-    """Configuration details of the synced table, such as the source table, scheduling policy, etc.
-    This attribute is specified at creation time and most fields are returned as is on subsequent
-    queries."""
+    """Configuration details of the synced table, such as the source table, scheduling policy, etc."""
 
     status: Optional[SyncedTableSyncedTableStatus] = None
     """Synced Table data synchronization status."""
 
     synced_table_id: Optional[str] = None
-    """The part of the name, chosen by the user when the resource was created."""
+    """The three-part Unity Catalog name of the synced table, in the format
+    "{catalog}.{schema}.{table}". It is the synced_table_id that was used to create the synced table
+    and the last component of name."""
 
     uid: Optional[str] = None
     """The Unity Catalog table ID for this synced table."""
@@ -3876,6 +4648,7 @@ class SyncedTablePipelineProgress:
 @dataclass
 class SyncedTablePosition:
     delta_table_sync_info: Optional[DeltaTableSyncInfo] = None
+    """The source Delta table version that the last successful sync read."""
 
     sync_end_time: Optional[Timestamp] = None
     """The end timestamp of the most recent successful synchronization. This is the time when the data
@@ -3942,9 +4715,12 @@ class SyncedTableSyncedTableSpec:
     Sync preview."""
 
     branch: Optional[str] = None
-    """The full resource name the branch associated with the table.
+    """The full resource name of the branch that contains the synced table.
     
-    Format: "projects/{project_id}/branches/{branch_id}"."""
+    Format: "projects/{project_id}/branches/{branch_id}".
+    
+    A value must be specified when creating a synced table inside a standard catalog. Inside a
+    Lakebase catalog it can be omitted, and if specified it must match the branch of that catalog."""
 
     create_database_objects_if_missing: Optional[bool] = None
     """If true, the synced table's logical database and schema resources in PG will be created if they
@@ -3954,10 +4730,11 @@ class SyncedTableSyncedTableSpec:
     Defaults to true if omitted."""
 
     existing_pipeline_id: Optional[str] = None
-    """ID of an existing pipeline to bin-pack this synced table into. At most one of
-    existing_pipeline_id and new_pipeline_spec should be defined.
+    """ID of an existing pipeline to bin-pack this synced table into. The pipeline must be a synced
+    table pipeline that runs continuously if and only if scheduling_policy is CONTINUOUS. At most
+    one of existing_pipeline_id and new_pipeline_spec should be defined.
     
-    The pipeline used for the synced table is returned via the top level pipeline_id attribute."""
+    The pipeline used for the synced table is returned in status.pipeline_id."""
 
     extra_columns: Optional[List[SyncedTableSyncedTableSpecExtraColumn]] = None
     """Extra PostgreSQL-only columns to add to the synced table."""
@@ -3966,22 +4743,20 @@ class SyncedTableSyncedTableSpec:
     """Specification for creating a new pipeline. At most one of existing_pipeline_id and
     new_pipeline_spec should be defined.
     
-    The pipeline used for the synced table is returned via the top level pipeline_id attribute."""
+    The pipeline used for the synced table is returned in status.pipeline_id."""
 
     postgres_database: Optional[str] = None
-    """The Postgres database name where the synced table will be created in.
-    
-    If this synced table is created inside a Lakebase Catalog, this attribute can be omitted on
-    creation and is inferred from the postgres_database associated with the Lakebase Catalog. If
-    specified when inside a Lakebase Catalog, the value must match.
-    
-    A value must be specified when creating a synced table inside a Standard Catalog."""
+    """The name of the Postgres database where the synced table is created. A value must be specified
+    on creation. If the synced table is created inside a Lakebase catalog, the value must match the
+    Postgres database of that catalog."""
 
     primary_key_columns: Optional[List[str]] = None
-    """Primary Key columns to be used for data insert/update in the destination."""
+    """Primary Key columns to be used for data insert/update in the destination. At least one column
+    must be specified."""
 
     scheduling_policy: Optional[SyncedTableSyncedTableSpecSyncedTableSchedulingPolicy] = None
-    """Scheduling policy of the underlying pipeline."""
+    """Scheduling policy of the underlying pipeline. A value must be specified on creation. See
+    https://docs.databricks.com/aws/en/oltp/projects/sync-tables for how to choose a sync mode."""
 
     source_table_full_name: Optional[str] = None
     """Three-part (catalog, schema, table) name of the source Delta table.
@@ -4215,6 +4990,8 @@ class SyncedTableSyncedTableStatus:
     """A text description of the current state of the synced table."""
 
     ongoing_sync_progress: Optional[SyncedTablePipelineProgress] = None
+    """Progress of the sync that is currently running, either the initial data load or an update of a
+    triggered or snapshot synced table."""
 
     pipeline_id: Optional[str] = None
     """ID of the associated pipeline."""
@@ -4298,6 +5075,33 @@ class SyncedTableSyncedTableStatus:
 
 
 @dataclass
+class UndeleteMigrationResponse:
+    """Response produced after a soft-deleted migration is restored."""
+
+    migration: Optional[Migration] = None
+    """The restored migration."""
+
+    def as_dict(self) -> dict:
+        """Serializes the UndeleteMigrationResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.migration:
+            body["migration"] = self.migration.as_dict()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the UndeleteMigrationResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.migration:
+            body["migration"] = self.migration
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> UndeleteMigrationResponse:
+        """Deserializes the UndeleteMigrationResponse from a dictionary."""
+        return cls(migration=_from_dict(d, "migration", Migration))
+
+
+@dataclass
 class WeeklySchedule:
     """Take a snapshot once per week, on the configured day at the configured hour."""
 
@@ -4348,6 +5152,53 @@ class PostgresAPI:
     def __init__(self, api_client):
         self._api = api_client
 
+    def acknowledge_assessment_warnings(self, name: str) -> AcknowledgeAssessmentWarningsOperation:
+        """Acknowledges non-blocking warnings on a specific assessment.
+
+        :param name: str
+          Required. The assessment resource name, in the format
+          ``migrations/{migration}/assessments/{assessment}``.
+
+        :returns: :class:`Operation`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/postgres/{name}/acknowledgeWarnings", body=body, headers=headers)
+        operation = Operation.from_dict(res)
+        return AcknowledgeAssessmentWarningsOperation(self, operation)
+
+    def assess_migration(self, name: str) -> AssessMigrationOperation:
+        """Creates an immutable assessment run for the migration's current source configuration.
+
+        :param name: str
+          Required. The migration resource name, in the format ``migrations/{migration}``.
+
+        :returns: :class:`Operation`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/postgres/{name}/assess", body=body, headers=headers)
+        operation = Operation.from_dict(res)
+        return AssessMigrationOperation(self, operation)
+
     def create_branch(
         self, parent: str, branch: Branch, branch_id: str, *, replace_existing: Optional[bool] = None
     ) -> CreateBranchOperation:
@@ -4388,12 +5239,16 @@ class PostgresAPI:
         return CreateBranchOperation(self, operation)
 
     def create_catalog(self, catalog: Catalog, catalog_id: str) -> CreateCatalogOperation:
-        """Register a Postgres database in the Unity Catalog.
+        """Registers a Postgres database from a Lakebase project branch as a catalog in Unity Catalog, so that
+        its schemas, tables and views are governed and discoverable through Unity Catalog. The catalog is
+        read-only; the data stays managed through Postgres. Returns a long-running operation. Poll it until
+        done is true; its response holds the new catalog. For an overview, see
+        https://docs.databricks.com/aws/en/oltp/projects/register-uc.
 
         :param catalog: :class:`Catalog`
         :param catalog_id: str
-          The ID in the Unity Catalog. It becomes the full resource name, for example "my_catalog" becomes
-          "catalogs/my_catalog".
+          The ID of the catalog to create, which is also its name in Unity Catalog. It becomes the last
+          segment of the catalog's resource name, catalogs/{catalog_id}.
 
         :returns: :class:`Operation`
         """
@@ -4420,14 +5275,17 @@ class PostgresAPI:
     ) -> CreateCdfConfigOperation:
         """Create a CDF configuration that materializes the change data feed for all tables in a Postgres schema
         as open-format Delta tables in Unity Catalog. Once created, each table's change history is
-        continuously written to its corresponding Lakehouse table.
+        continuously written to its corresponding Lakehouse table. The creating identity, or the run-as
+        service principal, needs USE CATALOG on the catalog and USE SCHEMA and CREATE TABLE on the schema. The
+        returned operation is already done: it means the configuration was saved, not that the initial
+        snapshot has finished. Track each table's progress with its CdfStatus.
 
         :param parent: str
           The parent database under which to create the CdfConfig. Format:
           projects/{project}/branches/{branch}/databases/{database}
         :param cdf_config: :class:`CdfConfig`
-          The CdfConfig to create. The catalog, schema, and postgres_schema fields are required; all other
-          fields are output only and ignored on input.
+          The CdfConfig to create. The catalog, schema, and postgres_schema fields are required;
+          service_principal is optional. All other fields are output only and ignored on input.
         :param cdf_config_id: str (optional)
           The user-specified id for the CdfConfig, forming the final segment of its resource name. Must match
           the pattern ``[a-z][a-z0-9_]{0,62}``. Defaults to the Postgres schema name when omitted.
@@ -4495,15 +5353,17 @@ class PostgresAPI:
         :param database: :class:`Database`
           The desired specification of a Database.
         :param database_id: str (optional)
-          The ID to use for the Database, which will become the final component of the database's resource
-          name. This ID becomes the database name in postgres.
+          The ID used to identify and manage the Database resource through the API. The Postgres database name
+          is specified in ``spec.postgres_database``.
 
-          This value should be 4-63 characters, and only use characters available in DNS names, as defined by
-          RFC-1123
+          This value should be 3-63 characters, start with a lowercase letter, end with a lowercase letter or
+          digit, and contain only lowercase letters, digits, and hyphens.
 
           If database_id is not specified in the request, it is generated automatically.
         :param replace_existing: bool (optional)
-          If true, update the database if it already exists instead of returning an error.
+          If true, update the database if it already exists instead of returning an error. This requires
+          ``database_id`` to be set. Without ``database_id``, the request follows the normal create path and
+          fails if the database name already exists.
 
         :returns: :class:`Operation`
         """
@@ -4530,19 +5390,24 @@ class PostgresAPI:
     def create_endpoint(
         self, parent: str, endpoint: Endpoint, endpoint_id: str, *, replace_existing: Optional[bool] = None
     ) -> CreateEndpointOperation:
-        """Creates a new compute endpoint in the branch.
+        """Creates a compute endpoint in the branch. Each branch gets its read-write endpoint when the branch is
+        created, so use this method to add read-only endpoints (read replicas) or, with ``replace_existing``,
+        to reconfigure the existing read-write endpoint.
 
         :param parent: str
           The Branch where this Endpoint will be created. Format: projects/{project_id}/branches/{branch_id}
         :param endpoint: :class:`Endpoint`
-          The Endpoint to create.
+          The endpoint to create. Only ``spec`` is read from this message; the system sets the other fields.
         :param endpoint_id: str
-          The ID to use for the Endpoint. This becomes the final component of the endpoint's resource name.
-          The ID is required and must be 1-63 characters long, start with a lowercase letter, and contain only
-          lowercase letters, numbers, and hyphens. For example, ``primary`` becomes
-          ``projects/my-app/branches/development/endpoints/primary``.
+          The ID to use for the endpoint. It becomes the final segment of the endpoint's resource name,
+          ``projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}``. The ID must be 3 to 63
+          characters long, start with a lowercase letter, end with a lowercase letter or digit, and contain
+          only lowercase letters, digits, and hyphens.
         :param replace_existing: bool (optional)
-          If true, update the endpoint if it already exists instead of returning an error.
+          If true, update the endpoint if it already exists instead of returning an error. The request's
+          ``spec.endpoint_type`` must match the existing endpoint's type, and the other ``spec`` fields are
+          applied as an update. Use this to configure the read-write endpoint that was created together with
+          the branch.
 
         :returns: :class:`Operation`
         """
@@ -4566,16 +5431,48 @@ class PostgresAPI:
         operation = Operation.from_dict(res)
         return CreateEndpointOperation(self, operation)
 
+    def create_migration(self, migration: Migration, migration_id: str) -> CreateMigrationOperation:
+        """Creates a migration.
+
+        :param migration: :class:`Migration`
+          Required. The migration to create.
+        :param migration_id: str
+          Required. The ID to use for the migration. It becomes the final component of the resource name
+          (``migrations/{migration_id}``). It must be 1-63 characters long, start with a lowercase letter, and
+          contain only lowercase letters, numbers, and hyphens.
+
+        :returns: :class:`Operation`
+        """
+
+        body = migration.as_dict()
+        query = {}
+        if migration_id is not None:
+            query["migration_id"] = migration_id
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", "/api/2.0/postgres/migrations", query=query, body=body, headers=headers)
+        operation = Operation.from_dict(res)
+        return CreateMigrationOperation(self, operation)
+
     def create_project(self, project: Project, project_id: str) -> CreateProjectOperation:
         """Creates a new Lakebase Autoscaling Postgres database project, which contains branches and compute
-        endpoints.
+        endpoints. The new project starts with a single branch, a read-write compute endpoint on that branch,
+        a Postgres database named ``databricks_postgres``, and a Postgres role for the calling identity.
 
         :param project: :class:`Project`
           The Project to create.
         :param project_id: str
-          The ID to use for the Project. This becomes the final component of the project's resource name. The
-          ID is required and must be 1-63 characters long, start with a lowercase letter, and contain only
-          lowercase letters, numbers, and hyphens. For example, ``my-app`` becomes ``projects/my-app``.
+          The ID to use for the project. It becomes the final segment of the project's resource name,
+          ``projects/{project_id}``. The ID must be 3 to 63 characters long, start with a lowercase letter,
+          end with a lowercase letter or digit, and contain only lowercase letters, digits, and hyphens. The
+          ID of a soft-deleted project stays reserved until that project is permanently deleted.
 
         :returns: :class:`Operation`
         """
@@ -4607,18 +5504,24 @@ class PostgresAPI:
         :param role: :class:`Role`
           The desired specification of a Role.
         :param replace_existing: bool (optional)
-          If true, update the role if it already exists instead of returning an error.
+          If true, update the role if it already exists instead of returning an error. This requires
+          ``role_id`` to be set. Without ``role_id``, the request follows the normal create path and fails if
+          the role name already exists.
 
-          When the role already exists, the provided ``role`` spec fully replaces the existing one:
-          ``membership_roles`` is overwritten, not merged. Leaving ``membership_roles`` empty clears all of
-          the role's existing memberships, including ``DATABRICKS_SUPERUSER``. Always send the complete
-          desired list of memberships when using this field.
+          When the role already exists, only mutable fields are updated. Attributes omitted from the request
+          retain their current values. Set an attribute explicitly to false to disable it. ``identity_type``,
+          ``auth_method``, and ``postgres_role`` retain their existing values. Omit these fields or supply
+          their current values. A differing supplied value returns INVALID_PARAMETER_VALUE and rejects the
+          entire request, including changes to mutable fields. ``membership_roles`` is overwritten, not
+          merged. Leaving ``membership_roles`` empty clears all of the role's existing memberships, including
+          ``DATABRICKS_SUPERUSER``. Always send the complete desired list of memberships when using this
+          field.
         :param role_id: str (optional)
-          The ID to use for the Role, which will become the final component of the role's resource name. This
-          ID becomes the role in Postgres.
+          The ID used to identify and manage the Role resource through the API. The Postgres role name is
+          specified in ``spec.postgres_role``.
 
-          This value should be 4-63 characters, and valid characters are lowercase letters, numbers, and
-          hyphens, as defined by RFC 1123.
+          This value should be 3-63 characters, start with a lowercase letter, end with a lowercase letter or
+          digit, and contain only lowercase letters, digits, and hyphens.
 
           If role_id is not specified in the request, it is generated automatically.
 
@@ -4645,15 +5548,18 @@ class PostgresAPI:
         return CreateRoleOperation(self, operation)
 
     def create_snapshot(self, parent: str, snapshot: Snapshot, snapshot_id: str) -> CreateSnapshotOperation:
-        """Creates a snapshot, an immutable point-in-time copy of a branch's data, within the project.
+        """Creates a snapshot, an immutable point-in-time copy of a branch's data, within the project. Returns a
+        long-running operation. Poll it until done is true; its response holds the new snapshot.
 
         :param parent: str
           The project in which to create the snapshot. Format: projects/{project_id}
         :param snapshot: :class:`Snapshot`
-          The snapshot to create.
+          The snapshot to create. Only ``spec`` is read from this message; the system sets the other fields.
         :param snapshot_id: str
           Client-chosen ID for the snapshot. It becomes the final segment of the snapshot resource name and
-          cannot be changed after creation.
+          cannot be changed after creation. The ID must be 3 to 63 characters long, start with a lowercase
+          letter, end with a lowercase letter or digit, and contain only lowercase letters, digits, and
+          hyphens.
 
         :returns: :class:`Operation`
         """
@@ -4676,9 +5582,12 @@ class PostgresAPI:
         return CreateSnapshotOperation(self, operation)
 
     def create_synced_table(self, synced_table: SyncedTable, synced_table_id: str) -> CreateSyncedTableOperation:
-        """Create a Synced Table.
+        """Create a Synced Table. Creates the synced table in Unity Catalog and the Postgres table on the branch,
+        and starts the pipeline that loads the initial data from the source table.
 
         :param synced_table: :class:`SyncedTable`
+          The synced table to create. Its configuration is read from spec, and its name comes from
+          synced_table_id.
         :param synced_table_id: str
           The ID to use for the Synced Table. This becomes the final component of the SyncedTable's resource
           name. ID is required and is the synced table name, containing (catalog, schema, table) tuple.
@@ -4738,7 +5647,9 @@ class PostgresAPI:
         return DeleteBranchOperation(self, operation)
 
     def delete_catalog(self, name: str) -> DeleteCatalogOperation:
-        """Delete a Database Catalog.
+        """Deletes the catalog from Unity Catalog. The Postgres database and its tables remain in the branch, and
+        the database can be registered again afterwards. Returns a long-running operation. Poll it until done
+        is true.
 
         :param name: str
           The full resource path of the catalog to delete.
@@ -4763,7 +5674,8 @@ class PostgresAPI:
     def delete_cdf_config(self, name: str, *, force: Optional[bool] = None) -> DeleteCdfConfigOperation:
         """Delete a CDF configuration and stop materializing the change data feed. When force=true, also drops
         the Delta tables in Unity Catalog. When force=false (default), the existing tables are preserved at
-        their last state.
+        their last state. Returns NOT_FOUND if the configuration does not exist. The returned operation is
+        already done.
 
         :param name: str
           The resource name of the CdfConfig to delete. Format:
@@ -4812,7 +5724,7 @@ class PostgresAPI:
         return DeleteDataApiOperation(self, operation)
 
     def delete_database(self, name: str) -> DeleteDatabaseOperation:
-        """Delete a Database.
+        """Deletes the specified Postgres database.
 
         :param name: str
           The resource name of the postgres database. Format:
@@ -4834,7 +5746,9 @@ class PostgresAPI:
         return DeleteDatabaseOperation(self, operation)
 
     def delete_endpoint(self, name: str) -> DeleteEndpointOperation:
-        """Deletes the specified compute endpoint.
+        """Deletes the specified compute endpoint. Deletion is permanent. Only read-only endpoints can be deleted
+        this way, because a branch's read-write endpoint is deleted together with the branch. To stop the
+        compute costs of a read-write endpoint without deleting the branch, set ``spec.disabled`` to true.
 
         :param name: str
           The full resource path of the endpoint to delete. Format:
@@ -4855,13 +5769,39 @@ class PostgresAPI:
         operation = Operation.from_dict(res)
         return DeleteEndpointOperation(self, operation)
 
+    def delete_migration(self, name: str) -> DeleteMigrationOperation:
+        """Soft-deletes a migration.
+
+        :param name: str
+          Required. The migration resource name, in the format ``migrations/{migration}``.
+
+        :returns: :class:`Operation`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("DELETE", f"/api/2.0/postgres/{name}", headers=headers)
+        operation = Operation.from_dict(res)
+        return DeleteMigrationOperation(self, operation)
+
     def delete_project(self, name: str, *, purge: Optional[bool] = None) -> DeleteProjectOperation:
-        """Deletes the specified database project.
+        """Deletes the specified database project. By default the project is soft-deleted and can be restored
+        with Undelete during its retention period; set ``purge`` to delete it permanently.
 
         :param name: str
           The full resource path of the project to delete. Format: projects/{project_id}
         :param purge: bool (optional)
-          If true, permanently deletes the project (hard delete). If false or unset, performs a soft delete.
+          If true, permanently deletes the project and all of its data immediately. If false or unset, the
+          project is soft-deleted: it stops accepting connections and is retained for 7 days, during which it
+          can be restored with Undelete, and is then permanently deleted. Deleting an already soft-deleted
+          project with ``purge`` set to true removes it immediately. See
+          https://docs.databricks.com/aws/en/oltp/projects/manage-projects for details.
 
         :returns: :class:`Operation`
         """
@@ -4889,7 +5829,8 @@ class PostgresAPI:
           projects/{project_id}/branches/{branch_id}/roles/{role_id}
         :param reassign_owned_to: str (optional)
           Reassign objects. If this is set, all objects owned by the role are reassigned to the role specified
-          in this parameter.
+          in this parameter. The role must already exist. Format:
+          projects/{project_id}/branches/{branch_id}/roles/{role_id}
 
           NOTE: setting this requires spinning up a compute to succeed, since it involves running SQL queries.
 
@@ -4912,7 +5853,8 @@ class PostgresAPI:
         return DeleteRoleOperation(self, operation)
 
     def delete_snapshot(self, name: str) -> DeleteSnapshotOperation:
-        """Deletes the specified snapshot.
+        """Deletes the specified snapshot. A deleted snapshot cannot be recovered. Returns a long-running
+        operation. Poll it until done is true.
 
         :param name: str
           The resource name of the snapshot to delete. Format: projects/{project_id}/snapshots/{snapshot_id}
@@ -4933,7 +5875,8 @@ class PostgresAPI:
         return DeleteSnapshotOperation(self, operation)
 
     def delete_synced_table(self, name: str) -> DeleteSyncedTableOperation:
-        """Delete a Synced Table.
+        """Delete a Synced Table. Drops the Postgres table, removes the synced table from its pipeline, and
+        deletes it from Unity Catalog. The pipeline itself is deleted when no other synced table uses it.
 
         :param name: str
           The Full resource name of the synced table, of the format
@@ -4960,18 +5903,29 @@ class PostgresAPI:
         *,
         claims: Optional[List[RequestedClaims]] = None,
         expire_time: Optional[Timestamp] = None,
+        group_name: Optional[str] = None,
         ttl: Optional[Duration] = None,
     ) -> DatabaseCredential:
-        """Generate OAuth credentials for a Postgres database.
+        """Generates a short-lived OAuth token for connecting to a Postgres endpoint. Use the token as the
+        password and the caller's Databricks identity as the user name. The identity must have a corresponding
+        Postgres role. When the request sets no expiration, the token expires after one hour. For connection
+        steps, see https://docs.databricks.com/aws/en/oltp/projects/authentication.
 
         :param endpoint: str
           The endpoint resource name for which this credential will be generated. Format:
-          projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}
+          projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id} The endpoint must exist in the
+          caller's workspace.
         :param claims: List[:class:`RequestedClaims`] (optional)
-          The returned token will be scoped to UC tables with the specified permissions.
+          The returned token will be scoped to UC tables with the specified permissions. A token that carries
+          claims cannot connect through the built-in connection pooler, so it needs a direct connection to the
+          endpoint.
         :param expire_time: Timestamp (optional)
           Timestamp in UTC of when this credential should expire. Must be at least 300 seconds (5 minutes) and
           at most 1 hour from the current time.
+        :param group_name: str (optional)
+          The display name of a ``Databricks`` workspace group. When set, the returned credential is scoped to
+          this group, so the caller connects directly as the group's Postgres role. The caller must be a
+          member of the group. When omitted, the credential is scoped to the caller's own identity.
         :param ttl: Duration (optional)
           The requested time-to-live for the generated credential token. Must be at least 300 seconds (5
           minutes) and at most 3600 seconds (1 hour).
@@ -4986,6 +5940,8 @@ class PostgresAPI:
             body["endpoint"] = endpoint
         if expire_time is not None:
             body["expire_time"] = expire_time.ToJsonString()
+        if group_name is not None:
+            body["group_name"] = group_name
         if ttl is not None:
             body["ttl"] = ttl.ToJsonString()
         headers = {
@@ -4999,6 +5955,27 @@ class PostgresAPI:
 
         res = self._api.do("POST", "/api/2.0/postgres/credentials", body=body, headers=headers)
         return DatabaseCredential.from_dict(res)
+
+    def get_assessment(self, name: str) -> Assessment:
+        """Gets a migration assessment run.
+
+        :param name: str
+          Required. The assessment resource name, in the format
+          ``migrations/{migration}/assessments/{assessment}``.
+
+        :returns: :class:`Assessment`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/postgres/{name}", headers=headers)
+        return Assessment.from_dict(res)
 
     def get_branch(self, name: str) -> Branch:
         """Retrieves information about the specified database branch.
@@ -5021,7 +5998,8 @@ class PostgresAPI:
         return Branch.from_dict(res)
 
     def get_catalog(self, name: str) -> Catalog:
-        """Get a Database Catalog.
+        """Gets the catalog with the given name. The status reports the Postgres database, project and branch
+        that the catalog registers.
 
         :param name: str
           The full resource path of the catalog to retrieve.
@@ -5043,8 +6021,8 @@ class PostgresAPI:
         return Catalog.from_dict(res)
 
     def get_cdf_config(self, name: str) -> CdfConfig:
-        """Get a single Lakebase CDF configuration, including the source Postgres schema, target Unity Catalog
-        schema, and the identity under which writes are authorized.
+        """Get a single Lakebase CDF configuration, including the source Postgres schema and target Unity Catalog
+        schema. Returns NOT_FOUND if the configuration does not exist.
 
         :param name: str
           The resource name of the CdfConfig to retrieve. Format:
@@ -5066,7 +6044,8 @@ class PostgresAPI:
 
     def get_cdf_status(self, name: str) -> CdfStatus:
         """Get the CDF status of a single table within a Lakebase CDF configuration, including its current state
-        and the last committed position in the feed.
+        and the last committed position in the feed. Returns RESOURCE_DOES_NOT_EXIST if the table is not
+        currently replicated under the configuration.
 
         :param name: str
           The resource name of the CdfStatus to retrieve. Format:
@@ -5107,7 +6086,7 @@ class PostgresAPI:
         return DataApi.from_dict(res)
 
     def get_database(self, name: str) -> Database:
-        """Get a Database.
+        """Retrieves information about the specified Postgres database.
 
         :param name: str
           The name of the Database to retrieve. Format:
@@ -5149,8 +6128,32 @@ class PostgresAPI:
         res = self._api.do("GET", f"/api/2.0/postgres/{name}", headers=headers)
         return Endpoint.from_dict(res)
 
+    def get_migration(self, name: str) -> Migration:
+        """Gets a migration.
+
+        :param name: str
+          Required. The migration resource name, in the format ``migrations/{migration}``.
+
+        :returns: :class:`Migration`
+        """
+
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("GET", f"/api/2.0/postgres/{name}", headers=headers)
+        return Migration.from_dict(res)
+
     def get_operation(self, name: str) -> Operation:
-        """Retrieves the status of a long-running operation.
+        """Retrieves the status of a long-running operation. Methods that create, update or delete Postgres
+        resources, such as projects, branches and endpoints, return an operation. Pass the full operation name
+        that such a call returned. While the operation runs, done is false. When it finishes, done is true and
+        either response holds the result of the method or error explains why the operation failed or was
+        cancelled.
 
         :param name: str
           The name of the operation resource.
@@ -5233,7 +6236,8 @@ class PostgresAPI:
 
     def get_snapshot_schedule(self, name: str) -> SnapshotSchedule:
         """Retrieves the snapshot schedule for a branch. A branch with no configured schedule returns an empty
-        schedule (not NOT_FOUND).
+        schedule (not NOT_FOUND). Snapshots that the schedule takes are returned by List Snapshots along with
+        the project's other snapshots.
 
         :param name: str
           The resource name of the branch's snapshot schedule. Format:
@@ -5273,6 +6277,44 @@ class PostgresAPI:
 
         res = self._api.do("GET", f"/api/2.0/postgres/{name}", headers=headers)
         return SyncedTable.from_dict(res)
+
+    def list_assessments(
+        self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
+    ) -> Iterator[Assessment]:
+        """Lists assessment runs for a migration.
+
+        :param parent: str
+          Required. The parent migration resource name, in the format ``migrations/{migration}``.
+        :param page_size: int (optional)
+          The maximum number of assessments to return. The server default is 100; values above 1000 are capped
+          to 1000.
+        :param page_token: str (optional)
+          A page token from a previous call.
+
+        :returns: Iterator over :class:`Assessment`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do("GET", f"/api/2.0/postgres/{parent}/assessments", query=query, headers=headers)
+            if "assessments" in json:
+                for v in json["assessments"]:
+                    yield Assessment.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
 
     def list_branches(
         self,
@@ -5331,7 +6373,8 @@ class PostgresAPI:
           The parent database to list CdfConfigs for. Format:
           projects/{project}/branches/{branch}/databases/{database}
         :param page_size: int (optional)
-          Maximum number of CdfConfigs to return.
+          Maximum number of CdfConfigs to return. Defaults to 50 when unset or zero, and larger values are
+          capped at 50. Negative values are rejected.
         :param page_token: str (optional)
           Pagination token returned by a previous ListCdfConfigs call. Empty on the first page.
 
@@ -5370,7 +6413,8 @@ class PostgresAPI:
           The parent CdfConfig to list CdfStatuses for. Format:
           projects/{project}/branches/{branch}/databases/{database}/cdf-configs/{cdf_config}
         :param page_size: int (optional)
-          Maximum number of CdfStatuses to return.
+          Maximum number of CdfStatuses to return. Defaults to 100 when unset or zero, and larger values are
+          capped at the server's maximum page size. Negative values are rejected.
         :param page_token: str (optional)
           Pagination token returned by a previous ListCdfStatuses call. Empty on the first page.
 
@@ -5402,7 +6446,7 @@ class PostgresAPI:
     def list_databases(
         self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> Iterator[Database]:
-        """List Databases.
+        """Returns a list of Postgres databases in the branch.
 
         :param parent: str
           The Branch that owns this collection of databases. Format:
@@ -5440,13 +6484,14 @@ class PostgresAPI:
     def list_endpoints(
         self, parent: str, *, page_size: Optional[int] = None, page_token: Optional[str] = None
     ) -> Iterator[Endpoint]:
-        """Returns a paginated list of compute endpoints in the branch.
+        """Lists the compute endpoints in the branch, including its read-write endpoint and any read-only
+        endpoints.
 
         :param parent: str
           The Branch that owns this collection of endpoints. Format:
           projects/{project_id}/branches/{branch_id}
         :param page_size: int (optional)
-          Upper bound for items returned. Cannot be negative.
+          Upper bound for the number of endpoints returned. If set, the value must be at least 10.
         :param page_token: str (optional)
           Page token from a previous response. If not provided, returns the first page.
 
@@ -5475,13 +6520,57 @@ class PostgresAPI:
                 return
             query["page_token"] = json["next_page_token"]
 
+    def list_migrations(
+        self, *, page_size: Optional[int] = None, page_token: Optional[str] = None, show_deleted: Optional[bool] = None
+    ) -> Iterator[Migration]:
+        """Lists migrations in the workspace.
+
+        :param page_size: int (optional)
+          The maximum number of migrations to return. The server default is 100; values above 1000 are capped
+          to 1000.
+        :param page_token: str (optional)
+          A page token from a previous call.
+        :param show_deleted: bool (optional)
+          Whether to include soft-deleted migrations in the response. Hard-deleted and already-purged
+          migrations are never returned.
+
+        :returns: Iterator over :class:`Migration`
+        """
+
+        query = {}
+        if page_size is not None:
+            query["page_size"] = page_size
+        if page_token is not None:
+            query["page_token"] = page_token
+        if show_deleted is not None:
+            query["show_deleted"] = show_deleted
+        headers = {
+            "Accept": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do("GET", "/api/2.0/postgres/migrations", query=query, headers=headers)
+            if "migrations" in json:
+                for v in json["migrations"]:
+                    yield Migration.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            query["page_token"] = json["next_page_token"]
+
     def list_projects(
         self, *, page_size: Optional[int] = None, page_token: Optional[str] = None, show_deleted: Optional[bool] = None
     ) -> Iterator[Project]:
         """Returns a paginated list of database projects in the workspace that the user has permission to access.
 
         :param page_size: int (optional)
-          Upper bound for items returned. Cannot be negative. The maximum value is 100.
+          The requested number of projects in one page. Cannot be negative. If not set or 0, the default is
+          10. A value above 100 is lowered to 100 without an error. A page can contain fewer projects, or
+          none, while ``next_page_token`` is set; keep reading pages until ``next_page_token`` is empty. A
+          page can contain more projects than this number when several projects were created at the same time.
         :param page_token: str (optional)
           Page token from a previous response. If not provided, returns the first page.
         :param show_deleted: bool (optional)
@@ -5589,6 +6678,54 @@ class PostgresAPI:
                 return
             query["page_token"] = json["next_page_token"]
 
+    def reveal_role_password(self, name: str) -> RevealRolePasswordResponse:
+        """Reveals the current password for a password-authenticated Postgres role.
+
+        :param name: str
+          The full resource path of the role whose password should be revealed. Format:
+          projects/{project_id}/branches/{branch_id}/roles/{role_id}
+
+        :returns: :class:`RevealRolePasswordResponse`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/postgres/{name}/password", body=body, headers=headers)
+        return RevealRolePasswordResponse.from_dict(res)
+
+    def start_migration(self, name: str) -> StartMigrationOperation:
+        """Starts the assessed migration named in the request, moving it from READY_TO_START into execution. Its
+        first phase, SCHEMA_LOAD, creates the target databases, roles, and schema on the migration's target
+        Lakebase branch without copying any table data, ahead of INITIAL_DATA_LOAD.
+
+        :param name: str
+          Required. The migration resource name, in the format ``migrations/{migration}``.
+
+        :returns: :class:`Operation`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/postgres/{name}/start", body=body, headers=headers)
+        operation = Operation.from_dict(res)
+        return StartMigrationOperation(self, operation)
+
     def undelete_branch(self, name: str) -> UndeleteBranchOperation:
         """Undeletes the specified database branch.
 
@@ -5612,8 +6749,33 @@ class PostgresAPI:
         operation = Operation.from_dict(res)
         return UndeleteBranchOperation(self, operation)
 
+    def undelete_migration(self, name: str) -> UndeleteMigrationOperation:
+        """Restores a soft-deleted migration before it is permanently purged.
+
+        :param name: str
+          Required. The migration resource name, in the format ``migrations/{migration}``.
+
+        :returns: :class:`Operation`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/postgres/{name}/undelete", body=body, headers=headers)
+        operation = Operation.from_dict(res)
+        return UndeleteMigrationOperation(self, operation)
+
     def undelete_project(self, name: str) -> UndeleteProjectOperation:
-        """Undeletes a soft-deleted project.
+        """Restores a soft-deleted project together with its branches and their data, compute endpoints, Postgres
+        databases and roles, project settings, and permissions. A project can be restored until its
+        ``purge_time``; after that it is permanently deleted and cannot be recovered.
 
         :param name: str
           The full resource path of the project to undelete. Format: projects/{project_id}
@@ -5701,7 +6863,7 @@ class PostgresAPI:
         return UpdateDataApiOperation(self, operation)
 
     def update_database(self, name: str, database: Database, update_mask: FieldMask) -> UpdateDatabaseOperation:
-        """Update a Database.
+        """Updates the specified Postgres database. Only the fields named in ``update_mask`` change.
 
         :param name: str
           The resource name of the database. Format:
@@ -5712,7 +6874,7 @@ class PostgresAPI:
           The database's ``name`` field is used to identify the database to update. Format:
           projects/{project_id}/branches/{branch_id}/databases/{database_id}
         :param update_mask: FieldMask
-          The list of fields to update.
+          The list of fields to update. The updatable fields are ``spec.role`` and ``spec.postgres_database``.
 
         :returns: :class:`Operation`
         """
@@ -5735,8 +6897,9 @@ class PostgresAPI:
         return UpdateDatabaseOperation(self, operation)
 
     def update_endpoint(self, name: str, endpoint: Endpoint, update_mask: FieldMask) -> UpdateEndpointOperation:
-        """Updates the specified compute endpoint. You can update autoscaling limits, suspend timeout, or
-        enable/disable the compute endpoint.
+        """Updates the configuration of the specified compute endpoint. Only the ``spec`` fields named in
+        ``update_mask`` change, and ``spec.endpoint_type`` cannot be changed. The endpoint keeps its hostnames
+        across updates, so existing connection strings stay valid.
 
         :param name: str
           Output only. The full resource path of the endpoint. Format:
@@ -5747,7 +6910,10 @@ class PostgresAPI:
           The endpoint's ``name`` field is used to identify the endpoint to update. Format:
           projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}
         :param update_mask: FieldMask
-          The list of fields to update.
+          The fields to update, as paths relative to the endpoint, for example
+          ``spec.autoscaling_limit_max_cu``. Pass ``spec`` to update every field that is set in ``spec``. Only
+          fields under ``spec`` can be updated. To change the suspension setting, include ``spec.suspension``
+          or the specific suspension field.
 
         :returns: :class:`Operation`
         """
@@ -5769,8 +6935,39 @@ class PostgresAPI:
         operation = Operation.from_dict(res)
         return UpdateEndpointOperation(self, operation)
 
+    def update_migration(self, name: str, migration: Migration, update_mask: FieldMask) -> UpdateMigrationOperation:
+        """Updates user-owned migration configuration.
+
+        :param name: str
+          The migration resource name, in the format ``migrations/{migration}``.
+        :param migration: :class:`Migration`
+          Required. The migration containing the user-owned fields to update.
+        :param update_mask: FieldMask
+          Required. The fields to update.
+
+        :returns: :class:`Operation`
+        """
+
+        body = migration.as_dict()
+        query = {}
+        if update_mask is not None:
+            query["update_mask"] = update_mask.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("PATCH", f"/api/2.0/postgres/{name}", query=query, body=body, headers=headers)
+        operation = Operation.from_dict(res)
+        return UpdateMigrationOperation(self, operation)
+
     def update_project(self, name: str, project: Project, update_mask: FieldMask) -> UpdateProjectOperation:
-        """Updates the specified database project.
+        """Updates the configuration of the specified database project. Only the fields named in ``update_mask``
+        change.
 
         :param name: str
           Output only. The full resource path of the project. Format: projects/{project_id}
@@ -5780,7 +6977,8 @@ class PostgresAPI:
           The project's ``name`` field is used to identify the project to update. Format:
           projects/{project_id}
         :param update_mask: FieldMask
-          The list of fields to update.
+          The fields to update, as paths relative to the project, for example ``spec.display_name``. Pass
+          ``*`` to update every field that is set in the request. Only fields under ``spec`` can be updated.
 
         :returns: :class:`Operation`
         """
@@ -5803,7 +7001,12 @@ class PostgresAPI:
         return UpdateProjectOperation(self, operation)
 
     def update_role(self, name: str, role: Role, update_mask: FieldMask) -> UpdateRoleOperation:
-        """Update a role for a branch.
+        """Updates the mutable fields of a Postgres role for a branch.
+
+        The fields ``spec.identity_type``, ``spec.auth_method``, and ``spec.postgres_role`` are fixed when the
+        role is created. UpdateRole ignores values supplied for these fields in the request body and retains
+        their existing values. Explicitly naming one of these fields in ``update_mask`` returns an
+        INVALID_PARAMETER_VALUE error.
 
         :param name: str
           Output only. The full resource path of the role. Format:
@@ -5814,7 +7017,16 @@ class PostgresAPI:
           The role's ``name`` field is used to identify the role to update. Format:
           projects/{project_id}/branches/{branch_id}/roles/{role_id}
         :param update_mask: FieldMask
-          The list of fields to update.
+          The list of fields to update. Supported fields are ``spec.membership_roles``,
+          ``spec.attributes.createdb``, ``spec.attributes.createrole``, and ``spec.attributes.bypassrls``.
+
+          ``spec.identity_type``, ``spec.auth_method``, and ``spec.postgres_role`` cannot be changed.
+          Including an immutable field as an explicit path in update_mask returns INVALID_PARAMETER_VALUE.
+          With ``*`` or masks containing only mutable fields, supplied values for these immutable fields are
+          ignored. ``*`` by itself selects all supported mutable fields. For this mask, all three attributes
+          (``createdb``, ``createrole``, and ``bypassrls``) must be supplied; omitting any returns an
+          INVALID_PARAMETER_VALUE error. The ``*`` mask replaces ``membership_roles``. Omitting it or
+          supplying an empty list clears all memberships, including ``DATABRICKS_SUPERUSER``.
 
         :returns: :class:`Operation`
         """
@@ -5840,7 +7052,7 @@ class PostgresAPI:
         self, name: str, snapshot_schedule: SnapshotSchedule, update_mask: FieldMask
     ) -> UpdateSnapshotScheduleOperation:
         """Sets the snapshot schedule for a branch. The ``schedule`` field is replaced wholesale; an empty
-        schedule disables automatic snapshots.
+        schedule disables automatic snapshots. The caller needs CAN_MANAGE permission on the project.
 
         :param name: str
           The resource name of the branch's snapshot schedule. Format:
@@ -5871,6 +7083,199 @@ class PostgresAPI:
         res = self._api.do("PATCH", f"/api/2.0/postgres/{name}", query=query, body=body, headers=headers)
         operation = Operation.from_dict(res)
         return UpdateSnapshotScheduleOperation(self, operation)
+
+    def update_synced_table(
+        self, name: str, synced_table: SyncedTable, update_mask: FieldMask
+    ) -> UpdateSyncedTableOperation:
+        """Update a Synced Table.
+
+        :param name: str
+          The full resource name of the synced table, where (catalog, schema, table) are the Unity Catalog
+          names of the synced table.
+
+          Format: "synced_tables/{catalog}.{schema}.{table}".
+
+          For the corresponding source table in Unity Catalog, look for the "source_table_full_name"
+          attribute.
+        :param synced_table: :class:`SyncedTable`
+        :param update_mask: FieldMask
+          The list of fields to update. Updatable paths include spec.accelerated_sync and *.
+
+        :returns: :class:`Operation`
+        """
+
+        body = synced_table.as_dict()
+        query = {}
+        if update_mask is not None:
+            query["update_mask"] = update_mask.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("PATCH", f"/api/2.0/postgres/{name}", query=query, body=body, headers=headers)
+        operation = Operation.from_dict(res)
+        return UpdateSyncedTableOperation(self, operation)
+
+
+class AcknowledgeAssessmentWarningsOperation:
+    """Long-running operation for acknowledge_assessment_warnings"""
+
+    def __init__(self, impl: PostgresAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> AcknowledgeAssessmentWarningsResponse:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`AcknowledgeAssessmentWarningsResponse`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            acknowledge_assessment_warnings_response = AcknowledgeAssessmentWarningsResponse.from_dict(
+                operation.response
+            )
+
+            return acknowledge_assessment_warnings_response, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MigrationOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MigrationOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MigrationOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
+class AssessMigrationOperation:
+    """Long-running operation for assess_migration"""
+
+    def __init__(self, impl: PostgresAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> AssessMigrationResponse:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`AssessMigrationResponse`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            assess_migration_response = AssessMigrationResponse.from_dict(operation.response)
+
+            return assess_migration_response, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MigrationOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MigrationOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MigrationOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
 
 
 class CreateBranchOperation:
@@ -6320,6 +7725,83 @@ class CreateEndpointOperation:
             return None
 
         return EndpointOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
+class CreateMigrationOperation:
+    """Long-running operation for create_migration"""
+
+    def __init__(self, impl: PostgresAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> Migration:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`Migration`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            migration = Migration.from_dict(operation.response)
+
+            return migration, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MigrationOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MigrationOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MigrationOperationMetadata.from_dict(self._operation.metadata)
 
     def done(self) -> bool:
         """Done reports whether the long-running operation has completed.
@@ -7093,6 +8575,83 @@ class DeleteEndpointOperation:
         return operation.done
 
 
+class DeleteMigrationOperation:
+    """Long-running operation for delete_migration"""
+
+    def __init__(self, impl: PostgresAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> Migration:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`Migration`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            migration = Migration.from_dict(operation.response)
+
+            return migration, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MigrationOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MigrationOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MigrationOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
 class DeleteProjectOperation:
     """Long-running operation for delete_project"""
 
@@ -7393,6 +8952,83 @@ class DeleteSyncedTableOperation:
         return operation.done
 
 
+class StartMigrationOperation:
+    """Long-running operation for start_migration"""
+
+    def __init__(self, impl: PostgresAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> StartMigrationResponse:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`StartMigrationResponse`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            start_migration_response = StartMigrationResponse.from_dict(operation.response)
+
+            return start_migration_response, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MigrationOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MigrationOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MigrationOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
 class UndeleteBranchOperation:
     """Long-running operation for undelete_branch"""
 
@@ -7453,6 +9089,83 @@ class UndeleteBranchOperation:
             return None
 
         return BranchOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
+class UndeleteMigrationOperation:
+    """Long-running operation for undelete_migration"""
+
+    def __init__(self, impl: PostgresAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> UndeleteMigrationResponse:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`UndeleteMigrationResponse`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            undelete_migration_response = UndeleteMigrationResponse.from_dict(operation.response)
+
+            return undelete_migration_response, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MigrationOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MigrationOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MigrationOperationMetadata.from_dict(self._operation.metadata)
 
     def done(self) -> bool:
         """Done reports whether the long-running operation has completed.
@@ -7851,6 +9564,83 @@ class UpdateEndpointOperation:
         return operation.done
 
 
+class UpdateMigrationOperation:
+    """Long-running operation for update_migration"""
+
+    def __init__(self, impl: PostgresAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> Migration:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`Migration`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            migration = Migration.from_dict(operation.response)
+
+            return migration, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> MigrationOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`MigrationOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return MigrationOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
 class UpdateProjectOperation:
     """Long-running operation for update_project"""
 
@@ -8067,6 +9857,83 @@ class UpdateSnapshotScheduleOperation:
             return None
 
         return SnapshotScheduleOperationMetadata.from_dict(self._operation.metadata)
+
+    def done(self) -> bool:
+        """Done reports whether the long-running operation has completed.
+
+        :returns: bool
+        """
+        # Refresh the operation state first
+        operation = self._impl.get_operation(name=self._operation.name)
+
+        # Update local operation state
+        self._operation = operation
+
+        return operation.done
+
+
+class UpdateSyncedTableOperation:
+    """Long-running operation for update_synced_table"""
+
+    def __init__(self, impl: PostgresAPI, operation: Operation):
+        self._impl = impl
+        self._operation = operation
+
+    def wait(self, opts: Optional[lro.LroOptions] = None) -> SyncedTable:
+        """Wait blocks until the long-running operation is completed. If no timeout is
+        specified, this will poll indefinitely. If a timeout is provided and the operation
+        didn't finish within the timeout, this function will raise an error of type
+        TimeoutError, otherwise returns successful response and any errors encountered.
+
+        :param opts: :class:`LroOptions`
+          Timeout options (default: polls indefinitely)
+
+        :returns: :class:`SyncedTable`
+        """
+
+        def poll_operation():
+            operation = self._impl.get_operation(name=self._operation.name)
+
+            # Update local operation state
+            self._operation = operation
+
+            if not operation.done:
+                return None, RetryError.continues("operation still in progress")
+
+            if operation.error:
+                error_msg = operation.error.message if operation.error.message else "unknown error"
+                if operation.error.error_code:
+                    error_msg = f"[{operation.error.error_code}] {error_msg}"
+                return None, RetryError.halt(Exception(f"operation failed: {error_msg}"))
+
+            # Operation completed successfully, unmarshal response.
+            if operation.response is None:
+                return None, RetryError.halt(Exception("operation completed but no response available"))
+
+            synced_table = SyncedTable.from_dict(operation.response)
+
+            return synced_table, None
+
+        return poll(poll_operation, timeout=opts.timeout if opts is not None else None)
+
+    def name(self) -> str:
+        """Name returns the name of the long-running operation. The name is assigned
+        by the server and is unique within the service from which the operation is created.
+
+        :returns: str
+        """
+        return self._operation.name
+
+    def metadata(self) -> SyncedTableOperationMetadata:
+        """Metadata returns metadata associated with the long-running operation.
+        If the metadata is not available, the returned metadata is None.
+
+        :returns: :class:`SyncedTableOperationMetadata` or None
+        """
+        if self._operation.metadata is None:
+            return None
+
+        return SyncedTableOperationMetadata.from_dict(self._operation.metadata)
 
     def done(self) -> bool:
         """Done reports whether the long-running operation has completed.

@@ -9,6 +9,7 @@ from datetime import timedelta
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Callable, Optional
 
+from google.protobuf.timestamp_pb2 import Timestamp
 
 import time
 import random
@@ -20,6 +21,7 @@ from databricks.sdk.service._internal import (
     _from_dict,
     _int64,
     _repeated_dict,
+    _timestamp,
     Wait,
 )
 
@@ -216,10 +218,14 @@ class DeltaSyncVectorIndexSpecRequest:
     source column or embedding vector column are always synced."""
 
     embedding_source_columns: Optional[List[EmbeddingSourceColumn]] = None
-    """The columns that contain the embedding source."""
+    """The source table column whose text Databricks embeds, together with the embedding model endpoint
+    to use. Set this for an index with Databricks-managed embeddings. Exactly one of
+    ``embedding_source_columns`` or ``embedding_vector_columns`` must be specified unless the index
+    subtype is ``FULL_TEXT``, and only one column is supported."""
 
     embedding_vector_columns: Optional[List[EmbeddingVectorColumn]] = None
-    """The columns that contain the embedding vectors."""
+    """The source table column that contains precomputed embedding vectors. Set this instead of
+    ``embedding_source_columns`` for an index with self-managed embeddings."""
 
     embedding_writeback_table: Optional[str] = None
     """[Optional] Name of the Delta table to sync the vector index contents and computed embeddings to."""
@@ -234,7 +240,7 @@ class DeltaSyncVectorIndexSpecRequest:
       it arrives in the source table to keep vector index fresh."""
 
     source_table: Optional[str] = None
-    """The name of the source table."""
+    """Three-level Unity Catalog name of the source table that the index is synced from."""
 
     def as_dict(self) -> dict:
         """Serializes the DeltaSyncVectorIndexSpecRequest into a dictionary suitable for use as a JSON request body."""
@@ -302,10 +308,14 @@ class DeltaSyncVectorIndexSpecResponse:
     source column or embedding vector column are always synced."""
 
     embedding_source_columns: Optional[List[EmbeddingSourceColumn]] = None
-    """The columns that contain the embedding source."""
+    """The source table column whose text Databricks embeds, together with the embedding model endpoint
+    to use. Set this for an index with Databricks-managed embeddings. Exactly one of
+    ``embedding_source_columns`` or ``embedding_vector_columns`` must be specified unless the index
+    subtype is ``FULL_TEXT``, and only one column is supported."""
 
     embedding_vector_columns: Optional[List[EmbeddingVectorColumn]] = None
-    """The columns that contain the embedding vectors."""
+    """The source table column that contains precomputed embedding vectors. Set this instead of
+    ``embedding_source_columns`` for an index with self-managed embeddings."""
 
     embedding_writeback_table: Optional[str] = None
     """[Optional] Name of the Delta table to sync the vector index contents and computed embeddings to."""
@@ -323,7 +333,7 @@ class DeltaSyncVectorIndexSpecResponse:
       it arrives in the source table to keep vector index fresh."""
 
     source_table: Optional[str] = None
-    """The name of the source table."""
+    """Three-level Unity Catalog name of the source table that the index is synced from."""
 
     def as_dict(self) -> dict:
         """Serializes the DeltaSyncVectorIndexSpecResponse into a dictionary suitable for use as a JSON request body."""
@@ -385,15 +395,19 @@ class DeltaSyncVectorIndexSpecResponse:
 @dataclass
 class DirectAccessVectorIndexSpec:
     embedding_source_columns: Optional[List[EmbeddingSourceColumn]] = None
-    """The columns that contain the embedding source. The format should be array[double]."""
+    """Embedding source configuration used to embed ``query_text`` when the index is queried with text,
+    naming the embedding model endpoint to use. The index stores the vectors you supply through
+    upsert; this setting never computes embeddings for them."""
 
     embedding_vector_columns: Optional[List[EmbeddingVectorColumn]] = None
-    """The columns that contain the embedding vectors. The format should be array[double]."""
+    """The column that holds the embedding vectors you write to the index. Exactly one column must be
+    specified, and ``schema_json`` must declare it as ``array<float>`` or ``array<double>``."""
 
     schema_json: Optional[str] = None
-    """The schema of the index in JSON format. Supported types are ``integer``, ``long``, ``float``,
-    ``double``, ``boolean``, ``string``, ``date``, ``timestamp``. Supported types for vector column:
-    ``array<float>``, ``array<double>``,`."""
+    """JSON object that maps each column name of the index to its type, serialized to a string. The
+    primary key and the embedding vector column must be present. Supported types are ``integer``,
+    ``long``, ``float``, ``double``, ``boolean``, ``string``, ``date``, ``timestamp``. Supported
+    types for vector column: ``array<float>``, ``array<double>``."""
 
     def as_dict(self) -> dict:
         """Serializes the DirectAccessVectorIndexSpec into a dictionary suitable for use as a JSON request body."""
@@ -436,7 +450,7 @@ class EmbeddingSourceColumn:
     """Name of the embedding model endpoint which, if specified, is used for querying (not ingestion)."""
 
     name: Optional[str] = None
-    """Name of the column"""
+    """Name of the column that contains the text to embed."""
 
     def as_dict(self) -> dict:
         """Serializes the EmbeddingSourceColumn into a dictionary suitable for use as a JSON request body."""
@@ -476,7 +490,7 @@ class EmbeddingVectorColumn:
     """Dimension of the embedding vector"""
 
     name: Optional[str] = None
-    """Name of the column"""
+    """Name of the column that contains the embedding vectors."""
 
     def as_dict(self) -> dict:
         """Serializes the EmbeddingVectorColumn into a dictionary suitable for use as a JSON request body."""
@@ -508,31 +522,35 @@ class EndpointInfo:
     """The user-selected budget policy id for the endpoint."""
 
     creation_timestamp: Optional[int] = None
-    """Timestamp of endpoint creation"""
+    """Time at which the endpoint was created, in milliseconds since the Unix epoch."""
 
     creator: Optional[str] = None
-    """Creator of the endpoint"""
+    """User or service principal that created the endpoint. Users are identified by username and
+    service principals by application ID."""
 
     custom_tags: Optional[List[CustomTag]] = None
     """The custom tags assigned to the endpoint"""
 
     effective_budget_policy_id: Optional[str] = None
-    """The budget policy id applied to the endpoint"""
+    """Budget policy ID in effect for the endpoint. This is the policy set on the endpoint when one was
+    set, and otherwise the default budget policy."""
 
     endpoint_status: Optional[EndpointStatus] = None
     """Current status of the endpoint"""
 
     endpoint_type: Optional[EndpointType] = None
-    """Type of endpoint"""
+    """Type of the endpoint. See
+    https://docs.databricks.com/aws/en/ai-search/ai-search#endpoint-options for how the types
+    differ."""
 
     id: Optional[str] = None
     """Unique identifier of the endpoint"""
 
     last_updated_timestamp: Optional[int] = None
-    """Timestamp of last update to the endpoint"""
+    """Time at which the endpoint was last updated, in milliseconds since the Unix epoch."""
 
     last_updated_user: Optional[str] = None
-    """User who last updated the endpoint"""
+    """User or service principal that last updated the endpoint, in the same form as creator."""
 
     name: Optional[str] = None
     """Name of the AI Search endpoint"""
@@ -541,7 +559,8 @@ class EndpointInfo:
     """Number of indexes on the endpoint"""
 
     scaling_info: Optional[EndpointScalingInfo] = None
-    """Scaling information for the endpoint"""
+    """Scaling information for the endpoint. Present only for STANDARD endpoints that have a Target QPS
+    set."""
 
     def as_dict(self) -> dict:
         """Serializes the EndpointInfo into a dictionary suitable for use as a JSON request body."""
@@ -627,6 +646,27 @@ class EndpointInfo:
 
 @dataclass
 class EndpointScalingInfo:
+    """Scaling information for a Standard endpoint: the current scaling state, the requested QPS
+    target, and the progress of an in-progress scaling change."""
+
+    delayed_reason: Optional[EndpointScalingInfoScalingDelayReason] = None
+    """Reason the in-progress scaling change is delayed. When set, ``estimated_completion_timestamp``
+    is unset. Unset when the change is not delayed or no scaling change is in progress."""
+
+    estimated_completion_timestamp: Optional[int] = None
+    """Estimated time at which the in-progress scaling change will complete, in milliseconds since the
+    Unix epoch. The estimate may change as the scaling change progresses. Unset when no scaling
+    change is in progress, when no current estimate is available, or when the change is delayed (see
+    ``delayed_reason``)."""
+
+    index_initialization_percentage: Optional[int] = None
+    """Percentage of index initialization completed, from 0 to 100. Set only during the
+    ``INITIALIZING_INDEX`` phase; unset in other phases or when progress is not available."""
+
+    phase: Optional[EndpointScalingInfoScalingPhase] = None
+    """Current phase of the in-progress scaling change. Unset when no scaling change is in progress or
+    the phase is not available."""
+
     requested_target_qps: Optional[int] = None
     """The requested QPS target for the endpoint. Best-effort; the system does not guarantee this QPS
     will be achieved."""
@@ -634,28 +674,78 @@ class EndpointScalingInfo:
     state: Optional[ScalingChangeState] = None
     """The current state of the scaling change request."""
 
+    target_qps_change_allowed_after_timestamp: Optional[int] = None
+    """Earliest time a new Target QPS change is accepted, in milliseconds since the Unix epoch. Set
+    only while a scaling change is in progress, the change lock is on, and the endpoint has a
+    recorded last throughput change; may be in the past once the lock has expired."""
+
     def as_dict(self) -> dict:
         """Serializes the EndpointScalingInfo into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.delayed_reason is not None:
+            body["delayed_reason"] = self.delayed_reason.value
+        if self.estimated_completion_timestamp is not None:
+            body["estimated_completion_timestamp"] = self.estimated_completion_timestamp
+        if self.index_initialization_percentage is not None:
+            body["index_initialization_percentage"] = self.index_initialization_percentage
+        if self.phase is not None:
+            body["phase"] = self.phase.value
         if self.requested_target_qps is not None:
             body["requested_target_qps"] = self.requested_target_qps
         if self.state is not None:
             body["state"] = self.state.value
+        if self.target_qps_change_allowed_after_timestamp is not None:
+            body["target_qps_change_allowed_after_timestamp"] = self.target_qps_change_allowed_after_timestamp
         return body
 
     def as_shallow_dict(self) -> dict:
         """Serializes the EndpointScalingInfo into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.delayed_reason is not None:
+            body["delayed_reason"] = self.delayed_reason
+        if self.estimated_completion_timestamp is not None:
+            body["estimated_completion_timestamp"] = self.estimated_completion_timestamp
+        if self.index_initialization_percentage is not None:
+            body["index_initialization_percentage"] = self.index_initialization_percentage
+        if self.phase is not None:
+            body["phase"] = self.phase
         if self.requested_target_qps is not None:
             body["requested_target_qps"] = self.requested_target_qps
         if self.state is not None:
             body["state"] = self.state
+        if self.target_qps_change_allowed_after_timestamp is not None:
+            body["target_qps_change_allowed_after_timestamp"] = self.target_qps_change_allowed_after_timestamp
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> EndpointScalingInfo:
         """Deserializes the EndpointScalingInfo from a dictionary."""
-        return cls(requested_target_qps=_int64(d, "requested_target_qps"), state=_enum(d, "state", ScalingChangeState))
+        return cls(
+            delayed_reason=_enum(d, "delayed_reason", EndpointScalingInfoScalingDelayReason),
+            estimated_completion_timestamp=_int64(d, "estimated_completion_timestamp"),
+            index_initialization_percentage=d.get("index_initialization_percentage", None),
+            phase=_enum(d, "phase", EndpointScalingInfoScalingPhase),
+            requested_target_qps=_int64(d, "requested_target_qps"),
+            state=_enum(d, "state", ScalingChangeState),
+            target_qps_change_allowed_after_timestamp=_int64(d, "target_qps_change_allowed_after_timestamp"),
+        )
+
+
+class EndpointScalingInfoScalingDelayReason(Enum):
+    """Reason an in-progress scaling change is delayed."""
+
+    CAPACITY_UNAVAILABLE = "CAPACITY_UNAVAILABLE"
+    SCALE_DOWN_BLOCKED = "SCALE_DOWN_BLOCKED"
+    TAKING_LONGER_THAN_EXPECTED = "TAKING_LONGER_THAN_EXPECTED"
+
+
+class EndpointScalingInfoScalingPhase(Enum):
+    """Phase of an in-progress scaling change."""
+
+    ADJUSTING_CAPACITY = "ADJUSTING_CAPACITY"
+    ESTIMATING = "ESTIMATING"
+    FINALIZING = "FINALIZING"
+    INITIALIZING_INDEX = "INITIALIZING_INDEX"
 
 
 @dataclass
@@ -663,7 +753,8 @@ class EndpointStatus:
     """Status information of an endpoint"""
 
     message: Optional[str] = None
-    """Additional status message"""
+    """Additional detail about the state, such as the reason the endpoint is OFFLINE. Absent when there
+    is nothing to report."""
 
     state: Optional[EndpointStatusState] = None
     """Current state of the endpoint"""
@@ -700,6 +791,9 @@ class EndpointStatusState(Enum):
     ONLINE = "ONLINE"
     PROVISIONING = "PROVISIONING"
     RED_STATE = "RED_STATE"
+    STARTING = "STARTING"
+    STOPPED = "STOPPED"
+    STOPPING = "STOPPING"
     YELLOW_STATE = "YELLOW_STATE"
 
 
@@ -745,6 +839,61 @@ class FacetResultData:
 
 
 @dataclass
+class FailedStatus:
+    """Failure details for an index or its latest ingestion update."""
+
+    error_code: Optional[str] = None
+    """Error code associated with the error message, when available."""
+
+    error_message: Optional[str] = None
+    """Error message, when available."""
+
+    last_processed_commit_timestamp: Optional[Timestamp] = None
+    """[Standard endpoint] timestamp when the last processed commit was committed to the source table.
+    [Storage Optimized endpoint] timestamp when the last processed commit was processed by the
+    pipeline."""
+
+    last_processed_commit_version: Optional[int] = None
+    """Last source Delta table version fully processed while the index is still queryable."""
+
+    def as_dict(self) -> dict:
+        """Serializes the FailedStatus into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.error_code is not None:
+            body["error_code"] = self.error_code
+        if self.error_message is not None:
+            body["error_message"] = self.error_message
+        if self.last_processed_commit_timestamp is not None:
+            body["last_processed_commit_timestamp"] = self.last_processed_commit_timestamp.ToJsonString()
+        if self.last_processed_commit_version is not None:
+            body["last_processed_commit_version"] = self.last_processed_commit_version
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the FailedStatus into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.error_code is not None:
+            body["error_code"] = self.error_code
+        if self.error_message is not None:
+            body["error_message"] = self.error_message
+        if self.last_processed_commit_timestamp is not None:
+            body["last_processed_commit_timestamp"] = self.last_processed_commit_timestamp
+        if self.last_processed_commit_version is not None:
+            body["last_processed_commit_version"] = self.last_processed_commit_version
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> FailedStatus:
+        """Deserializes the FailedStatus from a dictionary."""
+        return cls(
+            error_code=d.get("error_code", None),
+            error_message=d.get("error_message", None),
+            last_processed_commit_timestamp=_timestamp(d, "last_processed_commit_timestamp"),
+            last_processed_commit_version=_int64(d, "last_processed_commit_version"),
+        )
+
+
+@dataclass
 class GetVectorSearchEndpointPermissionLevelsResponse:
     permission_levels: Optional[List[VectorSearchEndpointPermissionsDescription]] = None
     """Specific permission levels"""
@@ -767,6 +916,26 @@ class GetVectorSearchEndpointPermissionLevelsResponse:
     def from_dict(cls, d: Dict[str, Any]) -> GetVectorSearchEndpointPermissionLevelsResponse:
         """Deserializes the GetVectorSearchEndpointPermissionLevelsResponse from a dictionary."""
         return cls(permission_levels=_repeated_dict(d, "permission_levels", VectorSearchEndpointPermissionsDescription))
+
+
+class IndexStatus(Enum):
+    """Lifecycle and ingestion state of an index."""
+
+    DOWNLOADING = "DOWNLOADING"
+    OFFLINE = "OFFLINE"
+    OFFLINE_FAILED = "OFFLINE_FAILED"
+    ONLINE = "ONLINE"
+    ONLINE_CONTINUOUS_UPDATE = "ONLINE_CONTINUOUS_UPDATE"
+    ONLINE_DIRECT_ACCESS = "ONLINE_DIRECT_ACCESS"
+    ONLINE_NO_PENDING_UPDATE = "ONLINE_NO_PENDING_UPDATE"
+    ONLINE_PIPELINE_FAILED = "ONLINE_PIPELINE_FAILED"
+    ONLINE_TRIGGERED_UPDATE = "ONLINE_TRIGGERED_UPDATE"
+    ONLINE_UPDATING_PIPELINE_RESOURCES = "ONLINE_UPDATING_PIPELINE_RESOURCES"
+    PROVISIONING = "PROVISIONING"
+    PROVISIONING_ENDPOINT = "PROVISIONING_ENDPOINT"
+    PROVISIONING_INDEX = "PROVISIONING_INDEX"
+    PROVISIONING_INITIAL_SNAPSHOT = "PROVISIONING_INITIAL_SNAPSHOT"
+    PROVISIONING_PIPELINE_RESOURCES = "PROVISIONING_PIPELINE_RESOURCES"
 
 
 class IndexSubtype(Enum):
@@ -848,6 +1017,8 @@ class ListVectorIndexesResponse:
     results to show."""
 
     vector_indexes: Optional[List[MiniVectorIndex]] = None
+    """Indexes served by the endpoint. Each entry is a summary without the index specification and
+    status; use Get an index to retrieve them."""
 
     def as_dict(self) -> dict:
         """Serializes the ListVectorIndexesResponse into a dictionary suitable for use as a JSON request body."""
@@ -915,13 +1086,19 @@ class Metric:
     """Metric specification"""
 
     labels: Optional[List[MetricLabel]] = None
-    """Metric labels"""
+    """Labels that restrict the metric to matching series, for example to a single index.
+    Endpoint-level metrics do not accept labels."""
 
     name: Optional[str] = None
-    """Metric name"""
+    """Metric name. Supported metrics include: ``EndpointHealthStatus``, ``IndexRequestCount``,
+    ``IndexRequestLatency``, ``IndexRequestErrorSourceCount``, ``IndexRequestGuidanceCount``,
+    ``IndexRequestGuidancePeakRate``, ``IndexIngestedRows``, and ``IndexEmbeddedRows``. Availability
+    depends on the endpoint type and region. An unknown name is rejected with an error that lists
+    the available metric names."""
 
     percentile: Optional[float] = None
-    """Percentile for the metric"""
+    """Percentile for latency metrics, such as ``IndexRequestLatency``, which require it. One of 0.5,
+    0.75, 0.9, 0.95, or 0.99."""
 
     def as_dict(self) -> dict:
         """Serializes the Metric into a dictionary suitable for use as a JSON request body."""
@@ -960,10 +1137,13 @@ class MetricLabel:
     """Label for a metric"""
 
     name: Optional[str] = None
-    """Label name"""
+    """Label name, such as ``error_source``, ``failure_cause``, ``operation``, ``request_path``,
+    ``query_type``, ``response_code``, or ``index_name``. Supported labels depend on the metric."""
 
     value: Optional[str] = None
-    """Label value"""
+    """Label value, as an RE2 regular expression. The label also splits the result by its values, so
+    ``.+`` returns one series per value. Some labels, such as ``operation``, accept only ``.+``,
+    ``.*``, or listed values joined by ``|``."""
 
     def as_dict(self) -> dict:
         """Serializes the MetricLabel into a dictionary suitable for use as a JSON request body."""
@@ -994,10 +1174,10 @@ class MetricValue:
     """Single metric value at a specific timestamp"""
 
     timestamp: Optional[int] = None
-    """Timestamp of the metric value (milliseconds since epoch)"""
+    """Timestamp of the metric value, in seconds since the Unix epoch."""
 
     value: Optional[float] = None
-    """Metric value"""
+    """Value of the metric at ``timestamp``."""
 
     def as_dict(self) -> dict:
         """Serializes the MetricValue into a dictionary suitable for use as a JSON request body."""
@@ -1028,10 +1208,10 @@ class MetricValues:
     """Collection of metric values for a specific metric"""
 
     metric: Optional[Metric] = None
-    """Metric specification"""
+    """The metric this time series was computed for, including the labels that identify the series."""
 
     values: Optional[List[MetricValue]] = None
-    """Time series of metric values"""
+    """Each entry is one data point of the time series."""
 
     def as_dict(self) -> dict:
         """Serializes the MetricValues into a dictionary suitable for use as a JSON request body."""
@@ -1059,6 +1239,13 @@ class MetricValues:
 
 @dataclass
 class MiniVectorIndex:
+    """An AI Search index stores vectors and metadata on an endpoint and serves vector similarity,
+    full-text and hybrid search queries over them. A Delta Sync index is kept in sync with a source
+    table, with embeddings either computed by Databricks from a text column or supplied by you in a
+    vector column; a Direct Vector Access index holds rows that you write through the upsert and
+    delete data APIs. See https://docs.databricks.com/aws/en/ai-search/create-ai-search for how to
+    choose between them."""
+
     creator: Optional[str] = None
     """The user who created the index."""
 
@@ -1066,18 +1253,21 @@ class MiniVectorIndex:
     """ID of the endpoint associated with the index."""
 
     endpoint_name: Optional[str] = None
-    """Name of the endpoint associated with the index"""
+    """Name of the endpoint that serves the index."""
 
     index_subtype: Optional[IndexSubtype] = None
-    """The subtype of the index."""
+    """Subtype of the index. A ``HYBRID`` index supports vector similarity, full-text and hybrid
+    queries; a ``FULL_TEXT`` index has no embeddings and supports only full-text queries."""
 
     index_type: Optional[VectorIndexType] = None
+    """Type of the index, which determines whether ``delta_sync_index_spec`` or
+    ``direct_access_index_spec`` describes it."""
 
     name: Optional[str] = None
-    """Name of the index"""
+    """Three-level Unity Catalog name of the index."""
 
     primary_key: Optional[str] = None
-    """Primary key of the index"""
+    """Name of the column that uniquely identifies each row of the index."""
 
     def as_dict(self) -> dict:
         """Serializes the MiniVectorIndex into a dictionary suitable for use as a JSON request body."""
@@ -1134,6 +1324,7 @@ class MiniVectorIndex:
 @dataclass
 class PatchEndpointBudgetPolicyResponse:
     budget_policy_id: Optional[str] = None
+    """The requested budget policy ID, returned when the endpoint was already using it."""
 
     effective_budget_policy_id: Optional[str] = None
     """The budget policy applied to the AI Search endpoint."""
@@ -1269,6 +1460,8 @@ class RerankerConfig:
 @dataclass
 class RerankerConfigRerankerParameters:
     columns_to_rerank: Optional[List[str]] = None
+    """Names of the columns whose values are sent to the reranker. List the most relevant column first,
+    since the order affects the ranking."""
 
     def as_dict(self) -> dict:
         """Serializes the RerankerConfigRerankerParameters into a dictionary suitable for use as a JSON request body."""
@@ -1382,11 +1575,11 @@ class RetrieveUserVisibleMetricsResponse:
     """Response containing user-visible metrics"""
 
     metric_values: Optional[List[MetricValues]] = None
-    """Collection of metric values"""
+    """One time series for each requested metric and each combination of label values it was broken
+    down by."""
 
     next_page_token: Optional[str] = None
-    """A token that can be used to get the next page of results. If not present, there are no more
-    results to show."""
+    """Not set. The response returns all data points in one page."""
 
     def as_dict(self) -> dict:
         """Serializes the RetrieveUserVisibleMetricsResponse into a dictionary suitable for use as a JSON request body."""
@@ -1658,31 +1851,46 @@ class Value:
 
 @dataclass
 class VectorIndex:
+    """An AI Search index stores vectors and metadata on an endpoint and serves vector similarity,
+    full-text and hybrid search queries over them. A Delta Sync index is kept in sync with a source
+    table, with embeddings either computed by Databricks from a text column or supplied by you in a
+    vector column; a Direct Vector Access index holds rows that you write through the upsert and
+    delete data APIs. See https://docs.databricks.com/aws/en/ai-search/create-ai-search for how to
+    choose between them."""
+
     creator: Optional[str] = None
     """The user who created the index."""
 
     delta_sync_index_spec: Optional[DeltaSyncVectorIndexSpecResponse] = None
+    """Specification of a Delta Sync index. Present only when ``index_type`` is ``DELTA_SYNC``."""
 
     direct_access_index_spec: Optional[DirectAccessVectorIndexSpec] = None
+    """Specification of a Direct Vector Access index. Present only when ``index_type`` is
+    ``DIRECT_ACCESS``."""
 
     endpoint_id: Optional[str] = None
     """ID of the endpoint associated with the index."""
 
     endpoint_name: Optional[str] = None
-    """Name of the endpoint associated with the index"""
+    """Name of the endpoint that serves the index."""
 
     index_subtype: Optional[IndexSubtype] = None
-    """The subtype of the index."""
+    """Subtype of the index. A ``HYBRID`` index supports vector similarity, full-text and hybrid
+    queries; a ``FULL_TEXT`` index has no embeddings and supports only full-text queries."""
 
     index_type: Optional[VectorIndexType] = None
+    """Type of the index, which determines whether ``delta_sync_index_spec`` or
+    ``direct_access_index_spec`` describes it."""
 
     name: Optional[str] = None
-    """Name of the index"""
+    """Three-level Unity Catalog name of the index."""
 
     primary_key: Optional[str] = None
-    """Primary key of the index"""
+    """Name of the column that uniquely identifies each row of the index."""
 
     status: Optional[VectorIndexStatus] = None
+    """Current status of the index, including whether it is ready to serve queries and how many rows it
+    holds."""
 
     def as_dict(self) -> dict:
         """Serializes the VectorIndex into a dictionary suitable for use as a JSON request body."""
@@ -1753,6 +1961,12 @@ class VectorIndex:
 
 @dataclass
 class VectorIndexStatus:
+    detailed_state: Optional[IndexStatus] = None
+    """Lifecycle and ingestion state. An online index can still have a failed update."""
+
+    failed_status: Optional[FailedStatus] = None
+    """Failure details, when available, for OFFLINE_FAILED or ONLINE_PIPELINE_FAILED."""
+
     index_url: Optional[str] = None
     """Index API Url to be used to perform operations on the index"""
 
@@ -1760,14 +1974,19 @@ class VectorIndexStatus:
     """Number of rows indexed"""
 
     message: Optional[str] = None
-    """Message associated with the index status"""
+    """Human-readable description of the current status."""
 
     ready: Optional[bool] = None
-    """Whether the index is ready for search"""
+    """Whether the index can serve queries. This does not mean the latest update succeeded or that all
+    source-table changes have been indexed; check detailed_state for update failures."""
 
     def as_dict(self) -> dict:
         """Serializes the VectorIndexStatus into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.detailed_state is not None:
+            body["detailed_state"] = self.detailed_state.value
+        if self.failed_status:
+            body["failed_status"] = self.failed_status.as_dict()
         if self.index_url is not None:
             body["index_url"] = self.index_url
         if self.indexed_row_count is not None:
@@ -1781,6 +2000,10 @@ class VectorIndexStatus:
     def as_shallow_dict(self) -> dict:
         """Serializes the VectorIndexStatus into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.detailed_state is not None:
+            body["detailed_state"] = self.detailed_state
+        if self.failed_status:
+            body["failed_status"] = self.failed_status
         if self.index_url is not None:
             body["index_url"] = self.index_url
         if self.indexed_row_count is not None:
@@ -1795,6 +2018,8 @@ class VectorIndexStatus:
     def from_dict(cls, d: Dict[str, Any]) -> VectorIndexStatus:
         """Deserializes the VectorIndexStatus from a dictionary."""
         return cls(
+            detailed_state=_enum(d, "detailed_state", IndexStatus),
+            failed_status=_from_dict(d, "failed_status", FailedStatus),
             index_url=d.get("index_url", None),
             indexed_row_count=_int64(d, "indexed_row_count"),
             message=d.get("message", None),
@@ -2096,15 +2321,19 @@ class VectorSearchEndpointsAPI:
         """Create a new endpoint.
 
         :param name: str
-          Name of the AI Search endpoint
+          Name of the AI Search endpoint. The name must be unique within the workspace, have at most 50
+          characters, contain only lowercase letters, digits, hyphens, underscores and periods, and start and
+          end with a letter or digit.
         :param endpoint_type: :class:`EndpointType`
-          Type of endpoint
+          Type of endpoint to create. STANDARD endpoints are optimized for low-latency queries and support
+          Target QPS scaling. STORAGE_OPTIMIZED endpoints hold much larger indexes and index faster, with
+          higher query latency. See https://docs.databricks.com/aws/en/ai-search/ai-search#endpoint-options.
         :param budget_policy_id: str (optional)
-          The budget policy id to be applied
+          Budget policy to attribute the endpoint's usage to. If omitted, the default budget policy applies.
         :param target_qps: int (optional)
-          Target QPS for the endpoint. Mutually exclusive with num_replicas. The actual replica count is
-          calculated at index creation/sync time based on this value. Best-effort target; the system does not
-          guarantee this QPS will be achieved.
+          Target queries per second (QPS) for the endpoint. Supported for STANDARD endpoints only. The actual
+          replica count is calculated at index creation/sync time based on this value. Best-effort target; the
+          system does not guarantee this QPS will be achieved.
         :param usage_policy_id: str (optional)
           The usage policy id to be applied once we've migrated to usage policies
 
@@ -2270,12 +2499,14 @@ class VectorSearchEndpointsAPI:
             query["page_token"] = json["next_page_token"]
 
     def patch_endpoint(self, endpoint_name: str, *, target_qps: Optional[int] = None) -> EndpointInfo:
-        """Update an endpoint
+        """Update the Target QPS of a STANDARD endpoint. The response is the updated endpoint; its scaling_info
+        shows whether the resulting scaling change is applied or still in progress.
 
         :param endpoint_name: str
           Name of the AI Search endpoint
         :param target_qps: int (optional)
           Target QPS for the endpoint. Best-effort; the system does not guarantee this QPS will be achieved.
+          Set to -1 to clear the Target QPS, as if it had never been set.
 
         :returns: :class:`EndpointInfo`
         """
@@ -2305,20 +2536,24 @@ class VectorSearchEndpointsAPI:
         page_token: Optional[str] = None,
         start_time: Optional[str] = None,
     ) -> RetrieveUserVisibleMetricsResponse:
-        """Retrieve user-visible metrics for an endpoint
+        """Retrieve time series of usage and health metrics for an endpoint and its indexes, such as request
+        counts, request latency percentiles and endpoint utilization.
 
         :param name: str
-          AI Search endpoint name
+          Name of the endpoint whose metrics to retrieve.
         :param end_time: str (optional)
-          End time for metrics query
+          End of the time range. Defaults to the current time. Must be later than ``start_time``.
         :param granularity_in_seconds: int (optional)
-          Granularity in seconds
+          Requested interval between data points, in seconds. Defaults to 60, which is also the minimum. The
+          server may return a finer or coarser interval: 60 seconds only for time ranges of 1 hour or less,
+          otherwise 300 seconds or more. Read the interval from the returned timestamps.
         :param metrics: List[:class:`Metric`] (optional)
-          List of metrics to retrieve
+          Metrics to retrieve. Each entry names a metric and optionally narrows it with labels or a
+          percentile. An unknown metric name fails the whole request, and an empty list returns no series.
         :param page_token: str (optional)
-          Token for pagination
+          Not used. The response returns all data points in one page.
         :param start_time: str (optional)
-          Start time for metrics query
+          Start of the time range. Required. Must be within the last 169 hours.
 
         :returns: :class:`RetrieveUserVisibleMetricsResponse`
         """
@@ -2376,10 +2611,57 @@ class VectorSearchEndpointsAPI:
         )
         return VectorSearchEndpointPermissions.from_dict(res)
 
+    def start_endpoint(self, endpoint_name: str) -> EndpointInfo:
+        """Start a stopped endpoint. The endpoint serves the same indexes it had when it stopped.
+
+        :param endpoint_name: str
+          Name of the AI Search endpoint
+
+        :returns: :class:`EndpointInfo`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do(
+            "POST", f"/api/2.0/vector-search/endpoints/{endpoint_name}/start", body=body, headers=headers
+        )
+        return EndpointInfo.from_dict(res)
+
+    def stop_endpoint(self, endpoint_name: str) -> EndpointInfo:
+        """Stop an endpoint. Stopping removes the endpoint's serving compute and retains its indexes. A stopped
+        endpoint can't serve queries or sync indexes until it is started.
+
+        :param endpoint_name: str
+          Name of the AI Search endpoint
+
+        :returns: :class:`EndpointInfo`
+        """
+
+        body = {}
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        res = self._api.do("POST", f"/api/2.0/vector-search/endpoints/{endpoint_name}/stop", body=body, headers=headers)
+        return EndpointInfo.from_dict(res)
+
     def update_endpoint_budget_policy(
         self, endpoint_name: str, budget_policy_id: str
     ) -> PatchEndpointBudgetPolicyResponse:
-        """Update the budget policy of an endpoint
+        """Update the budget policy that the endpoint's usage is attributed to.
 
         :param endpoint_name: str
           Name of the AI Search endpoint
@@ -2468,8 +2750,8 @@ class VectorSearchEndpointsAPI:
 
 
 class VectorSearchIndexesAPI:
-    """**Index**: An efficient representation of your embedding vectors that supports real-time and efficient
-    approximate nearest neighbor (ANN) search queries.
+    """**Index**: An efficient representation of your data that supports real-time vector (approximate nearest
+    neighbor, ANN), full-text keyword, and hybrid search queries.
 
     There are 2 types of AI Search indexes:
 
@@ -2492,15 +2774,20 @@ class VectorSearchIndexesAPI:
         direct_access_index_spec: Optional[DirectAccessVectorIndexSpec] = None,
         index_subtype: Optional[IndexSubtype] = None,
     ) -> VectorIndex:
-        """Create a new index.
+        """Create a new index on an endpoint. Creating a Delta Sync index also creates the pipeline that
+        populates it from the source table; a Direct Vector Access index starts empty and is populated through
+        Upsert data into an index.
 
         :param name: str
-          Name of the index
+          Three-level Unity Catalog name of the index to create.
         :param endpoint_name: str
           Name of the endpoint to be used for serving the index
         :param primary_key: str
-          Primary key of the index
+          Name of the column that uniquely identifies each row. For a Delta Sync index it is a column of the
+          source table; for a Direct Vector Access index it must be declared in ``schema_json``. It cannot be
+          the embedding source or embedding vector column.
         :param index_type: :class:`VectorIndexType`
+          Type of index to create, which determines which spec field is required.
         :param delta_sync_index_spec: :class:`DeltaSyncVectorIndexSpecRequest` (optional)
           Specification for Delta Sync Index. Required if ``index_type`` is ``DELTA_SYNC``.
         :param direct_access_index_spec: :class:`DirectAccessVectorIndexSpec` (optional)
@@ -2539,12 +2826,13 @@ class VectorSearchIndexesAPI:
         return VectorIndex.from_dict(res)
 
     def delete_data_vector_index(self, index_name: str, primary_keys: List[str]) -> DeleteDataVectorIndexResponse:
-        """Handles the deletion of data from a specified vector index.
+        """Delete rows from a Direct Vector Access index by primary key. The response reports how many rows were
+        deleted and the primary keys of the rows that failed.
 
         :param index_name: str
           Name of the vector index where data is to be deleted. Must be a Direct Vector Access Index.
         :param primary_keys: List[str]
-          List of primary keys for the data to be deleted.
+          Primary keys of the rows to delete. At least one key is required.
 
         :returns: :class:`DeleteDataVectorIndexResponse`
         """
@@ -2566,10 +2854,10 @@ class VectorSearchIndexesAPI:
         return DeleteDataVectorIndexResponse.from_dict(res)
 
     def delete_index(self, index_name: str):
-        """Delete an index.
+        """Delete an index and the data it holds. The source table of a Delta Sync index is not affected.
 
         :param index_name: str
-          Name of the index
+          Three-level Unity Catalog name of the index.
 
 
         """
@@ -2588,7 +2876,7 @@ class VectorSearchIndexesAPI:
         """Get an index.
 
         :param index_name: str
-          Name of the index
+          Three-level Unity Catalog name of the index.
         :param ensure_reranker_compatible: bool (optional)
           If true, the URL returned for the index is guaranteed to be compatible with the reranker. Currently
           this means we return the CP URL regardless of how the index is being accessed. If not set or set to
@@ -2615,9 +2903,9 @@ class VectorSearchIndexesAPI:
         """List all indexes in the given endpoint.
 
         :param endpoint_name: str
-          Name of the endpoint
+          Name of the endpoint whose indexes to list.
         :param page_token: str (optional)
-          Token for pagination
+          Page token returned by a previous call, used to get the next page of results.
 
         :returns: Iterator over :class:`MiniVectorIndex`
         """
@@ -2661,12 +2949,14 @@ class VectorSearchIndexesAPI:
         score_threshold: Optional[float] = None,
         sort_columns: Optional[List[str]] = None,
     ) -> QueryVectorIndexResponse:
-        """Query the specified vector index.
+        """Query an index with a vector, text, or both, and return the requested columns of the best-matching
+        rows.
 
         :param index_name: str
           Name of the vector index to query.
         :param columns: List[str]
-          List of column names to include in the response.
+          Names of the columns to return for each result. At least one column is required, and only columns
+          that are part of the index can be returned.
         :param columns_to_rerank: List[str] (optional)
           Column names used to retrieve data to send to the reranker.
         :param facets: List[str] (optional)
@@ -2675,26 +2965,29 @@ class VectorSearchIndexesAPI:
           BUCKETS [[from,to],...]"`` - inclusive numeric ranges ``TOP`` and ``BUCKETS`` are case-insensitive.
           A column may appear at most once.
         :param filters_json: str (optional)
-          JSON string representing query filters.
-
-          Example filters:
-
-          - ``{"id <": 5}``: Filter for id less than 5.
-          - ``{"id >": 5}``: Filter for id greater than 5.
-          - ``{"id <=": 5}``: Filter for id less than equal to 5.
-          - ``{"id >=": 5}``: Filter for id greater than equal to 5.
-          - ``{"id": 5}``: Filter for id equal to 5.
+          Filters to apply to the results, as a JSON object serialized to a string. Each key is a column name,
+          optionally followed by a space and an operator, and each value is the value or list of values to
+          compare the column against. A key without an operator matches the value exactly, or any of the
+          listed values. Supported operators are ``NOT``, ``<``, ``<=``, ``>``, ``>=``, ``OR`` and ``LIKE``;
+          see https://docs.databricks.com/aws/en/ai-search/query-ai-search for their semantics. This field is
+          not supported on storage-optimized endpoints.
         :param num_results: int (optional)
-          Number of results to return. Defaults to 10.
+          Maximum number of results to return. It must be greater than 0 and defaults to 10. By default, a
+          ``HYBRID`` query can return at most 200 results.
         :param query_columns: List[str] (optional)
           Text columns to search for ``query_text``. When empty, all text columns are searched.
         :param query_text: str (optional)
-          Query text. Required for Delta Sync Index using model endpoint.
+          Text to search for. Use it for an index with Databricks-managed embeddings, which embeds the text
+          with the index's embedding model endpoint, and for ``FULL_TEXT`` queries on any index. A ``HYBRID``
+          query on an index with managed embeddings requires only ``query_text``.
         :param query_type: str (optional)
           The query type to use. Choices are ``ANN`` and ``HYBRID`` and ``FULL_TEXT``. Defaults to ``ANN``.
         :param query_vector: List[float] (optional)
-          Query vector. Required for Direct Vector Access Index and Delta Sync Index using self-managed
-          vectors.
+          Embedding vector to search for. Use it for an index whose embeddings you compute yourself: a Direct
+          Vector Access index or a Delta Sync index with ``embedding_vector_columns``. A ``HYBRID`` query on a
+          Delta Sync index with ``embedding_vector_columns``, or on a Direct Vector Access index without
+          ``embedding_source_columns``, requires both ``query_vector`` and ``query_text``. A Direct Vector
+          Access index with ``embedding_source_columns`` can be queried with ``query_text`` alone.
         :param reranker: :class:`RerankerConfig` (optional)
           If set, the top 50 results are reranked with the Databricks Reranker model before returning the
           ``num_results`` results to the user. The setting ``columns_to_rerank`` selects which columns are
@@ -2756,7 +3049,7 @@ class VectorSearchIndexesAPI:
         :param index_name: str
           Name of the vector index to query.
         :param endpoint_name: str (optional)
-          Name of the endpoint.
+          Name of the endpoint that serves the index.
         :param page_token: str (optional)
           Page token returned from previous ``QueryVectorIndex`` or ``QueryVectorIndexNextPage`` API.
 
@@ -2785,8 +3078,8 @@ class VectorSearchIndexesAPI:
     def scan_index(
         self, index_name: str, *, last_primary_key: Optional[str] = None, num_results: Optional[int] = None
     ) -> ScanVectorIndexResponse:
-        """Scan the specified vector index and return the first ``num_results`` entries after the exclusive
-        ``primary_key``.
+        """Scan an index and return the first ``num_results`` rows after the exclusive ``last_primary_key``.
+        Repeat the call with the returned ``last_primary_key`` to read the whole index.
 
         :param index_name: str
           Name of the vector index to scan.
@@ -2816,7 +3109,8 @@ class VectorSearchIndexesAPI:
         return ScanVectorIndexResponse.from_dict(res)
 
     def sync_index(self, index_name: str):
-        """Triggers a synchronization process for a specified vector index.
+        """Start a sync of a Delta Sync index with a ``TRIGGERED`` pipeline from its source table. An index with
+        a ``CONTINUOUS`` pipeline syncs automatically and rejects manual syncs.
 
         :param index_name: str
           Name of the vector index to synchronize. Must be a Delta Sync Index.
@@ -2837,12 +3131,15 @@ class VectorSearchIndexesAPI:
         self._api.do("POST", f"/api/2.0/vector-search/indexes/{index_name}/sync", body=body, headers=headers)
 
     def upsert_data_vector_index(self, index_name: str, inputs_json: str) -> UpsertDataVectorIndexResponse:
-        """Handles the upserting of data into a specified vector index.
+        """Insert rows into a Direct Vector Access index, replacing existing rows that have the same primary key.
+        The response reports how many rows succeeded and the primary keys of the rows that failed.
 
         :param index_name: str
           Name of the vector index where data is to be upserted. Must be a Direct Vector Access Index.
         :param inputs_json: str
-          JSON string representing the data to be upserted.
+          Rows to upsert, as a JSON array of objects serialized to a string. Each object maps column names
+          from ``schema_json`` to values and must include the primary key. A row whose primary key already
+          exists in the index is replaced.
 
         :returns: :class:`UpsertDataVectorIndexResponse`
         """

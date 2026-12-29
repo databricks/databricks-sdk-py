@@ -31,7 +31,7 @@ class AclItem:
     associated scope point."""
 
     principal: str
-    """The principal in which the permission is applied."""
+    """The user name or group name of an existing Databricks principal that the permission applies to."""
 
     permission: AclPermission
     """The permission level applied to the principal."""
@@ -73,10 +73,10 @@ class AzureKeyVaultSecretScopeMetadata:
     """The metadata of the Azure KeyVault for a secret scope of type ``AZURE_KEYVAULT``"""
 
     resource_id: str
-    """The resource id of the azure KeyVault that user wants to associate the scope with."""
+    """The Azure resource ID of the key vault to associate with the scope."""
 
     dns_name: str
-    """The DNS of the KeyVault"""
+    """The DNS name of the key vault, for example ``https://my-key-vault.vault.azure.net/``."""
 
     def as_dict(self) -> dict:
         """Serializes the AzureKeyVaultSecretScopeMetadata into a dictionary suitable for use as a JSON request body."""
@@ -123,10 +123,11 @@ class CreateCredentialsResponse:
     Required for AWS CodeCommit."""
 
     is_default_for_provider: Optional[bool] = None
-    """if the credential is the default for the given provider"""
+    """Whether this credential is the default for its Git provider. The default credential is the
+    fallback that is used when no specific credential is selected."""
 
     name: Optional[str] = None
-    """the name of the git credential, used for identification and ease of lookup"""
+    """The name of the Git credential, used for identification and ease of lookup."""
 
     def as_dict(self) -> dict:
         """Serializes the CreateCredentialsResponse into a dictionary suitable for use as a JSON request body."""
@@ -190,12 +191,14 @@ class CreateRepoResponse:
     """Path of the Git folder (repo) in the workspace."""
 
     provider: Optional[str] = None
-    """Git provider of the linked Git repository, e.g. ``gitHub``, ``azureDevOpsServices``,
+    """Git provider of the linked Git repository. Supported providers are ``gitHub``,
+    ``bitbucketCloud``, ``gitLab``, ``azureDevOpsServices``, ``gitHubEnterprise``,
     ``bitbucketServer`` (Bitbucket Data Center), ``gitLabEnterpriseEdition`` (GitLab Self-Managed),
-    or ``awsCodeCommit``."""
+    and ``awsCodeCommit``."""
 
     sparse_checkout: Optional[SparseCheckout] = None
-    """Sparse checkout settings for the Git folder (repo)."""
+    """Sparse checkout settings for the Git folder (repo). Only present when sparse checkout is enabled
+    for the Git folder."""
 
     url: Optional[str] = None
     """URL of the linked Git repository."""
@@ -254,6 +257,10 @@ class CreateRepoResponse:
 
 @dataclass
 class CredentialInfo:
+    """A Git credential that Databricks uses to authenticate to a Git provider on behalf of a user or
+    service principal. Each user has one default credential per Git provider, which is used when no
+    specific credential is selected."""
+
     credential_id: int
     """ID of the credential object in the workspace."""
 
@@ -276,10 +283,12 @@ class CredentialInfo:
     Required for AWS CodeCommit."""
 
     is_default_for_provider: Optional[bool] = None
-    """if the credential is the default for the given provider"""
+    """Whether this credential is the default for its Git provider. The default credential is the
+    fallback that is used when no specific credential is selected. See
+    https://docs.databricks.com/aws/en/repos/repos-setup#how-default-credentials-work."""
 
     name: Optional[str] = None
-    """the name of the git credential, used for identification and ease of lookup"""
+    """The name of the Git credential, used for identification and ease of lookup."""
 
     def as_dict(self) -> dict:
         """Serializes the CredentialInfo into a dictionary suitable for use as a JSON request body."""
@@ -454,11 +463,13 @@ class ExportResponse:
     returned by this endpoint."""
 
     content: Optional[str] = None
-    """The base64-encoded content. If the limit (10MB) is exceeded, exception with error code
-    **MAX_NOTEBOOK_SIZE_EXCEEDED** is thrown."""
+    """The base64-encoded content of the exported object. If the content exceeds the size limit (10
+    MB), the call fails with error code ``MAX_NOTEBOOK_SIZE_EXCEEDED``."""
 
     file_type: Optional[str] = None
-    """The file type of the exported file."""
+    """The file extension that matches the exported content, for example ``py`` for a Python notebook
+    exported as ``SOURCE``, ``ipynb`` for ``JUPYTER``, ``html`` for ``HTML``, ``dbc`` for ``DBC``,
+    and ``zip`` for a directory exported as ``SOURCE`` or ``AUTO``. It is empty for workspace files."""
 
     def as_dict(self) -> dict:
         """Serializes the ExportResponse into a dictionary suitable for use as a JSON request body."""
@@ -505,10 +516,11 @@ class GetCredentialsResponse:
     Required for AWS CodeCommit."""
 
     is_default_for_provider: Optional[bool] = None
-    """if the credential is the default for the given provider"""
+    """Whether this credential is the default for its Git provider. The default credential is the
+    fallback that is used when no specific credential is selected."""
 
     name: Optional[str] = None
-    """the name of the git credential, used for identification and ease of lookup"""
+    """The name of the Git credential, used for identification and ease of lookup."""
 
     def as_dict(self) -> dict:
         """Serializes the GetCredentialsResponse into a dictionary suitable for use as a JSON request body."""
@@ -585,7 +597,8 @@ class GetRepoPermissionLevelsResponse:
 @dataclass
 class GetRepoResponse:
     branch: Optional[str] = None
-    """Branch that the local version of the repo is checked out to."""
+    """Branch that the local version of the repo is checked out to. Omitted when the Git folder (repo)
+    is in a detached HEAD state, for example after checking out a tag."""
 
     git_cli_enabled: Optional[bool] = None
     """Whether the Git CLI is enabled for this Git folder (repo). When true, Git commands can be run
@@ -601,12 +614,14 @@ class GetRepoResponse:
     """Path of the Git folder (repo) in the workspace."""
 
     provider: Optional[str] = None
-    """Git provider of the linked Git repository, e.g. ``gitHub``, ``azureDevOpsServices``,
+    """Git provider of the linked Git repository. Supported providers are ``gitHub``,
+    ``bitbucketCloud``, ``gitLab``, ``azureDevOpsServices``, ``gitHubEnterprise``,
     ``bitbucketServer`` (Bitbucket Data Center), ``gitLabEnterpriseEdition`` (GitLab Self-Managed),
-    or ``awsCodeCommit``."""
+    and ``awsCodeCommit``."""
 
     sparse_checkout: Optional[SparseCheckout] = None
-    """Sparse checkout settings for the Git folder (repo)."""
+    """Sparse checkout settings for the Git folder (repo). Only present when sparse checkout is enabled
+    for the Git folder."""
 
     url: Optional[str] = None
     """URL of the linked Git repository."""
@@ -674,7 +689,8 @@ class GetSecretResponse:
     """A unique name to identify the secret."""
 
     value: Optional[str] = None
-    """The value of the secret in its byte representation."""
+    """The secret value, base64-encoded. A secret written with ``string_value`` is returned as the
+    base64 encoding of its UTF-8 bytes."""
 
     def as_dict(self) -> dict:
         """Serializes the GetSecretResponse into a dictionary suitable for use as a JSON request body."""
@@ -945,7 +961,8 @@ class ObjectInfo:
     """The information of the object in workspace. It will be returned by ``list`` and ``get-status``."""
 
     created_at: Optional[int] = None
-    """Only applicable to files. The creation UTC timestamp."""
+    """The time the object was created, as a UTC timestamp in milliseconds since the epoch. It is
+    returned for notebooks and files."""
 
     directory_info: Optional[DirectoryInfo] = None
     """Additional metadata about the directory. Only set for objects of type ``DIRECTORY``."""
@@ -955,7 +972,8 @@ class ObjectInfo:
     Jupyter (.ipynb) notebooks, this is always ``PYTHON``."""
 
     modified_at: Optional[int] = None
-    """Only applicable to files, the last modified UTC timestamp."""
+    """The time the object was last modified, as a UTC timestamp in milliseconds since the epoch. It is
+    returned for notebooks and files."""
 
     object_id: Optional[int] = None
     """Unique identifier for the object."""
@@ -977,7 +995,7 @@ class ObjectInfo:
     """A unique identifier for the object that is consistent across all Databricks APIs."""
 
     size: Optional[int] = None
-    """Only applicable to files. The file size in bytes can be returned."""
+    """The size of the file in bytes. It is returned only for objects of type ``FILE``."""
 
     def as_dict(self) -> dict:
         """Serializes the ObjectInfo into a dictionary suitable for use as a JSON request body."""
@@ -1163,30 +1181,34 @@ class RepoAccessControlResponse:
 
 @dataclass
 class RepoInfo:
-    """Git folder (repo) information."""
+    """Git folder (repo) information. A Git folder is a workspace folder that is linked to a remote Git
+    repository and tracks the branch or commit that is checked out."""
 
     branch: Optional[str] = None
-    """Name of the current git branch of the git folder (repo)."""
+    """Name of the branch that the Git folder (repo) is checked out to. Omitted when the Git folder is
+    in a detached HEAD state, for example after checking out a tag."""
 
     head_commit_id: Optional[str] = None
-    """Current git commit id of the git folder (repo)."""
+    """SHA-1 hash of the commit that the Git folder (repo) is currently checked out to."""
 
     id: Optional[int] = None
-    """Id of the git folder (repo) in the Workspace."""
+    """ID of the Git folder (repo) object in the workspace."""
 
     path: Optional[str] = None
     """Root path of the git folder (repo) in the Workspace."""
 
     provider: Optional[str] = None
-    """Git provider of the remote git repository, e.g. ``gitHub``, ``azureDevOpsServices``,
+    """Git provider of the remote Git repository. Supported providers are ``gitHub``,
+    ``bitbucketCloud``, ``gitLab``, ``azureDevOpsServices``, ``gitHubEnterprise``,
     ``bitbucketServer`` (Bitbucket Data Center), ``gitLabEnterpriseEdition`` (GitLab Self-Managed),
-    or ``awsCodeCommit``."""
+    and ``awsCodeCommit``."""
 
     sparse_checkout: Optional[SparseCheckout] = None
-    """Sparse checkout config for the git folder (repo)."""
+    """Sparse checkout configuration of the Git folder (repo). Only present when sparse checkout is
+    enabled for the Git folder."""
 
     url: Optional[str] = None
-    """URL of the remote git repository."""
+    """HTTPS URL of the remote Git repository."""
 
     def as_dict(self) -> dict:
         """Serializes the RepoInfo into a dictionary suitable for use as a JSON request body."""
@@ -1362,8 +1384,7 @@ class RepoPermissionsDescription:
 
 
 class ScopeBackendType(Enum):
-    """The types of secret scope backends in the Secret Manager. Azure KeyVault backed secret scopes
-    will be supported in a later release."""
+    """The types of secret scope backends in the Secret Manager."""
 
     AZURE_KEYVAULT = "AZURE_KEYVAULT"
     DATABRICKS = "DATABRICKS"
@@ -1378,7 +1399,7 @@ class SecretMetadata:
     """A unique name to identify the secret."""
 
     last_updated_timestamp: Optional[int] = None
-    """The last updated timestamp (in milliseconds) for the secret."""
+    """The time the secret was last written, in milliseconds since the Unix epoch."""
 
     def as_dict(self) -> dict:
         """Serializes the SecretMetadata into a dictionary suitable for use as a JSON request body."""
@@ -1406,15 +1427,15 @@ class SecretMetadata:
 
 @dataclass
 class SecretScope:
-    """An organizational resource for storing secrets. Secret scopes can be different types
-    (Databricks-managed, Azure KeyVault backed, etc), and ACLs can be applied to control permissions
-    for all secrets within a scope."""
+    """An organizational resource for storing secrets. A secret scope is either Databricks-backed or
+    Azure Key Vault-backed, and ACLs can be applied to control permissions for all secrets within a
+    scope."""
 
     backend_type: Optional[ScopeBackendType] = None
     """The type of secret scope backend."""
 
     keyvault_metadata: Optional[AzureKeyVaultSecretScopeMetadata] = None
-    """The metadata for the secret scope if the type is ``AZURE_KEYVAULT``"""
+    """The metadata for the secret scope if the type is ``AZURE_KEYVAULT``."""
 
     name: Optional[str] = None
     """A unique name to identify the secret scope."""
@@ -1812,16 +1833,18 @@ class GitCredentialsAPI:
           required for authentication depending on your Git provider / token requirements. Required for AWS
           CodeCommit.
         :param is_default_for_provider: bool (optional)
-          if the credential is the default for the given provider
+          Set to true to make the new credential the default for its Git provider, replacing the current
+          default. The first credential created for a provider becomes the default regardless of this value.
         :param name: str (optional)
-          the name of the git credential, used for identification and ease of lookup
+          The name of the Git credential, used for identification and ease of lookup. It must not exceed 100
+          characters.
         :param personal_access_token: str (optional)
           The personal access token used to authenticate to the corresponding Git provider. For certain
           providers, support may exist for other types of scoped access tokens. `Learn more
           <https://docs.databricks.com/repos/get-access-tokens-from-git-provider.html>`__.
         :param principal_id: int (optional)
-          The ID of the service principal whose credentials will be modified. Only service principal managers
-          can perform this action.
+          The ID of the service principal for which the credential will be created. Only service principal
+          managers can perform this action.
 
         :returns: :class:`CreateCredentialsResponse`
         """
@@ -1859,7 +1882,7 @@ class GitCredentialsAPI:
         :param credential_id: int
           The ID for the corresponding credential to access.
         :param principal_id: int (optional)
-          The ID of the service principal whose credentials will be modified. Only service principal managers
+          The ID of the service principal whose credential will be deleted. Only service principal managers
           can perform this action.
 
 
@@ -1884,7 +1907,7 @@ class GitCredentialsAPI:
         :param credential_id: int
           The ID for the corresponding credential to access.
         :param principal_id: int (optional)
-          The ID of the service principal whose credentials will be modified. Only service principal managers
+          The ID of the service principal whose credential will be returned. Only service principal managers
           can perform this action.
 
         :returns: :class:`GetCredentialsResponse`
@@ -1941,7 +1964,7 @@ class GitCredentialsAPI:
         personal_access_token: Optional[str] = None,
         principal_id: Optional[int] = None,
     ):
-        """Updates the specified Git credential.
+        """Updates the specified Git credential. Fields that are omitted keep their current values.
 
         :param credential_id: int
           The ID for the corresponding credential to access.
@@ -1949,7 +1972,8 @@ class GitCredentialsAPI:
           Git provider. This field is case-insensitive. The available Git providers are ``gitHub``,
           ``bitbucketCloud``, ``gitLab``, ``azureDevOpsServices`` (Azure DevOps Services, including Microsoft
           Entra ID authentication), ``gitHubEnterprise``, ``bitbucketServer`` (Bitbucket Data Center),
-          ``gitLabEnterpriseEdition`` (GitLab Self-Managed), and ``awsCodeCommit``.
+          ``gitLabEnterpriseEdition`` (GitLab Self-Managed), and ``awsCodeCommit``. Must match the Git
+          provider of the existing credential; the provider cannot be changed.
         :param git_email: str (optional)
           The authenticating email associated with your Git provider user account. Used for authentication
           with the remote repository and also sets the author & committer identity for commits. Required for
@@ -1961,9 +1985,11 @@ class GitCredentialsAPI:
           required for authentication depending on your Git provider / token requirements. Required for AWS
           CodeCommit.
         :param is_default_for_provider: bool (optional)
-          if the credential is the default for the given provider
+          Set to true to make this credential the default for its Git provider, replacing the current default.
+          Cannot be set to false; make another credential the default instead.
         :param name: str (optional)
-          the name of the git credential, used for identification and ease of lookup
+          The name of the Git credential, used for identification and ease of lookup. It must not exceed 100
+          characters.
         :param personal_access_token: str (optional)
           The personal access token used to authenticate to the corresponding Git provider. For certain
           providers, support may exist for other types of scoped access tokens. `Learn more
@@ -2029,7 +2055,7 @@ class ReposAPI:
         programmatically must be linked to a remote Git repo, unlike repos created in the browser.
 
         :param url: str
-          URL of the Git repository to be linked.
+          HTTPS URL of the Git repository to be linked. SSH URLs are not supported.
         :param provider: str
           Git provider. This field is case-insensitive. The available Git providers are ``gitHub``,
           ``bitbucketCloud``, ``gitLab``, ``azureDevOpsServices`` (Azure DevOps Services, including Microsoft
@@ -2040,7 +2066,10 @@ class ReposAPI:
           current user.
         :param path: str (optional)
           Desired path for the repo in the workspace. Almost any path in the workspace can be chosen. If repo
-          is created in ``/Repos``, path must be in the format ``/Repos/{folder}/{repo-name}``.
+          is created in ``/Repos``, path must be in the format ``/Repos/{folder}/{repo-name}``. If omitted,
+          the repo is created in the calling user's home folder (``/Users/{user}``, or ``/Repos/{user}`` in
+          workspaces without workspace files). The repo name is the last path segment of ``url``, for example
+          ``cli.git``.
         :param sparse_checkout: :class:`SparseCheckout` (optional)
           If specified, the repo will be created with sparse checkout enabled. You cannot enable/disable
           sparse checkout after the repo is created.
@@ -2072,10 +2101,11 @@ class ReposAPI:
         return CreateRepoResponse.from_dict(res)
 
     def delete(self, repo_id: int):
-        """Deletes the specified repo.
+        """Deletes the Git folder (repo) and its contents from the workspace. The remote Git repository is not
+        affected.
 
         :param repo_id: int
-          The ID for the corresponding repo to delete.
+          ID of the Git folder (repo) to delete.
 
 
         """
@@ -2155,8 +2185,10 @@ class ReposAPI:
         through additional pages.
 
         Deprecated: This operation does not return a complete list of the repos in the workspace, because
-        repos with the Git CLI enabled are not included in its results. Instead, use the Repos and Workspace
-        APIs to find repos and their associated metadata in the workspace.
+        repos with the Git CLI enabled are not included in its results. Instead, find Git folders with ``GET
+        /api/2.0/workspace/get-status`` (for one path) or ``GET /api/2.0/workspace/list`` (keep objects with
+        ``object_type == "REPO"`` or ``directory_info.is_git_folder == true``), then call ``GET
+        /api/2.0/repos/{object_id}`` for Git metadata.
 
         :param next_page_token: str (optional)
           Token used to get the next page of results. If not specified, returns the first page of results as
@@ -2230,12 +2262,13 @@ class ReposAPI:
         tag: Optional[str] = None,
     ):
         """Updates the repo to a different branch or tag, or updates the repo to the latest commit on the same
-        branch.
+        branch. Exactly one of ``branch`` or ``tag`` must be specified.
 
         :param repo_id: int
           ID of the Git folder (repo) object in the workspace.
         :param branch: str (optional)
-          Branch that the local version of the repo is checked out to.
+          Branch to check out. The Git folder (repo) is then updated to the latest commit of the branch.
+          Mutually exclusive with ``tag``.
         :param dangerously_force_discard_all: bool (optional)
           WARNING: DESTRUCTIVE AND IRREVERSIBLE. If true, permanently deletes ALL uncommitted changes in the
           Git folder — staged, unstaged, and untracked files — before updating. Lost data CANNOT be
@@ -2252,11 +2285,11 @@ class ReposAPI:
           current user.
         :param sparse_checkout: :class:`SparseCheckoutUpdate` (optional)
           If specified, update the sparse checkout settings. The update will fail if sparse checkout is not
-          enabled for the repo.
+          enabled for the repo. Must be sent together with ``branch`` or ``tag``.
         :param tag: str (optional)
           Tag that the local version of the repo is checked out to. Updating the repo to a tag puts the repo
           in a detached HEAD state. Before committing new changes, you must update the repo to a branch
-          instead of the detached HEAD.
+          instead of the detached HEAD. Mutually exclusive with ``branch``.
 
 
         """
@@ -2338,36 +2371,23 @@ class SecretsAPI:
         The scope name must consist of alphanumeric characters, dashes, underscores, and periods, and may not
         exceed 128 characters.
 
-        Example request:
-
-        .. code::
-
-        { "scope": "my-simple-databricks-scope", "initial_manage_principal": "users" "scope_backend_type":
-        "databricks|azure_keyvault",
-
-        below is only required if scope type is azure_keyvault
-
-        "backend_azure_keyvault": { "resource_id":
-        "/subscriptions/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx/resourceGroups/xxxx/providers/Microsoft.KeyVault/vaults/xxxx",
-        "tenant_id": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", "dns_name": "https://xxxx.vault.azure.net/", } }
-
         If ``initial_manage_principal`` is specified, the initial ACL applied to the scope is applied to the
         supplied principal (user or group) with ``MANAGE`` permissions. The only supported principal for this
         option is the group ``users``, which contains all users in the workspace. If
         ``initial_manage_principal`` is not specified, the initial ACL with ``MANAGE`` permission applied to
         the scope is assigned to the API request issuer's user identity.
 
-        If ``scope_backend_type`` is ``azure_keyvault``, a secret scope is created with secrets from a given
-        Azure KeyVault. The caller must provide the keyvault_resource_id and the tenant_id for the key vault.
-        If ``scope_backend_type`` is ``databricks`` or is unspecified, an empty secret scope is created and
-        stored in Databricks's own storage.
+        If ``scope_backend_type`` is ``AZURE_KEYVAULT``, a secret scope is created with secrets from an
+        existing Azure key vault. The caller must provide the key vault's resource ID and DNS name in
+        ``backend_azure_keyvault``. If ``scope_backend_type`` is ``DATABRICKS`` or is unspecified, an empty
+        secret scope is created and stored in Databricks-managed storage.
 
         Throws ``RESOURCE_ALREADY_EXISTS`` if a scope with the given name already exists. Throws
         ``RESOURCE_LIMIT_EXCEEDED`` if maximum number of scopes in the workspace is exceeded. Throws
         ``INVALID_PARAMETER_VALUE`` if the scope name is invalid. Throws ``BAD_REQUEST`` if request violated
-        constraints. Throws ``CUSTOMER_UNAUTHORIZED`` if normal user attempts to create a scope with name
-        reserved for databricks internal usage. Throws ``UNAUTHENTICATED`` if unable to verify user access
-        permission on Azure KeyVault
+        constraints. Throws ``CUSTOMER_UNAUTHORIZED`` if the scope name is reserved for Databricks internal
+        use. Throws ``UNAUTHENTICATED`` if Databricks cannot verify the caller's access to the Azure key
+        vault.
 
         :param scope: str
           Scope name requested by the user. Scope names are unique.
@@ -2376,7 +2396,7 @@ class SecretsAPI:
         :param initial_manage_principal: str (optional)
           The principal that is initially granted ``MANAGE`` permission to the created scope.
         :param scope_backend_type: :class:`ScopeBackendType` (optional)
-          The backend type the scope will be created with. If not specified, will default to ``DATABRICKS``
+          The backend type of the new scope. Defaults to ``DATABRICKS``.
 
 
         """
@@ -2404,12 +2424,6 @@ class SecretsAPI:
         """Deletes the given ACL on the given scope.
 
         Users must have the ``MANAGE`` permission to invoke this API.
-
-        Example request:
-
-        .. code::
-
-        { "scope": "my-secret-scope", "principal": "data-scientists" }
 
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope, principal, or ACL exists. Throws
         ``PERMISSION_DENIED`` if the user does not have permission to make this API call. Throws
@@ -2441,15 +2455,8 @@ class SecretsAPI:
     def delete_scope(self, scope: str):
         """Deletes a secret scope.
 
-        Example request:
-
-        .. code::
-
-        { "scope": "my-secret-scope" }
-
         Throws ``RESOURCE_DOES_NOT_EXIST`` if the scope does not exist. Throws ``PERMISSION_DENIED`` if the
-        user does not have permission to make this API call. Throws ``BAD_REQUEST`` if system user attempts to
-        delete internal secret scope.
+        user does not have permission to make this API call.
 
         :param scope: str
           Name of the scope to delete.
@@ -2474,16 +2481,9 @@ class SecretsAPI:
         """Deletes the secret stored in this secret scope. You must have ``WRITE`` or ``MANAGE`` permission on
         the Secret Scope.
 
-        Example request:
-
-        .. code::
-
-        { "scope": "my-secret-scope", "key": "my-secret-key" }
-
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope or secret exists. Throws
         ``PERMISSION_DENIED`` if the user does not have permission to make this API call. Throws
-        ``BAD_REQUEST`` if system user attempts to delete an internal secret, or request is made against Azure
-        KeyVault backed scope.
+        ``BAD_REQUEST`` if the request is made against an Azure Key Vault-backed scope.
 
         :param scope: str
           The name of the scope that contains the secret to delete.
@@ -2514,12 +2514,6 @@ class SecretsAPI:
 
         Users must have the ``MANAGE`` permission to invoke this API.
 
-        Example response:
-
-        .. code::
-
-        { "principal": "data-scientists", "permission": "READ" }
-
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``PERMISSION_DENIED`` if the
         user does not have permission to make this API call. Throws ``INVALID_PARAMETER_VALUE`` if the
         permission or principal is invalid.
@@ -2549,30 +2543,18 @@ class SecretsAPI:
         return AclItem.from_dict(res)
 
     def get_secret(self, scope: str, key: str) -> GetSecretResponse:
-        """Gets a secret for a given key and scope. This API can only be called from the DBUtils interface. Users
-        need the READ permission to make this call.
+        """Gets the bytes representation of a secret value for the specified scope and key. Users need the READ
+        permission to make this call.
 
-        Example response:
-
-        .. code::
-
-        { "key": "my-string-key", "value": <bytes of the secret value> }
-
-        Note that the secret value returned is in bytes. The interpretation of the bytes is determined by the
-        caller in DBUtils and the type the data is decoded into.
+        The secret value is returned as bytes regardless of whether it was written with ``string_value`` or
+        ``bytes_value``, so the caller decides how to decode it. Values returned by this API are not redacted.
 
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret or secret scope exists. Throws
-        ``PERMISSION_DENIED`` if the user does not have permission to make this API call.
-
-        Note: This is explicitly an undocumented API. It also doesn't need to be supported for the /preview
-        prefix, because it's not a customer-facing API (i.e. only used for DBUtils SecretUtils to fetch
-        secrets).
-
-        Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope or secret exists. Throws ``BAD_REQUEST`` if
-        normal user calls get secret outside of a notebook. AKV specific errors: Throws
-        ``INVALID_PARAMETER_VALUE`` if secret name is not alphanumeric or too long. Throws
-        ``PERMISSION_DENIED`` if secret manager cannot access AKV with 403 error Throws ``MALFORMED_REQUEST``
-        if secret manager cannot access AKV with any other 4xx error
+        ``PERMISSION_DENIED`` if the user does not have permission to make this API call. Azure Key
+        Vault-backed scopes can also return the following errors: Throws ``INVALID_PARAMETER_VALUE`` if the
+        secret name is not alphanumeric or is too long. Throws ``PERMISSION_DENIED`` if Databricks cannot
+        access the key vault (HTTP 403). Throws ``MALFORMED_REQUEST`` if Databricks cannot access the key
+        vault with any other 4xx error.
 
         :param scope: str
           The name of the scope that contains the secret.
@@ -2603,13 +2585,6 @@ class SecretsAPI:
 
         Users must have the ``MANAGE`` permission to invoke this API.
 
-        Example response:
-
-        .. code::
-
-        { "acls": [{ "principal": "admins", "permission": "MANAGE" },{ "principal": "data-scientists",
-        "permission": "READ" }] }
-
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``PERMISSION_DENIED`` if the
         user does not have permission to make this API call.
 
@@ -2637,13 +2612,6 @@ class SecretsAPI:
     def list_scopes(self) -> Iterator[SecretScope]:
         """Lists all secret scopes available in the workspace.
 
-        Example response:
-
-        .. code::
-
-        { "scopes": [{ "name": "my-databricks-scope", "backend_type": "DATABRICKS" },{ "name": "mount-points",
-        "backend_type": "DATABRICKS" }] }
-
         Throws ``PERMISSION_DENIED`` if the user does not have permission to make this API call.
 
 
@@ -2665,15 +2633,6 @@ class SecretsAPI:
     def list_secrets(self, scope: str) -> Iterator[SecretMetadata]:
         """Lists the secret keys that are stored at this scope. This is a metadata-only operation; secret data
         cannot be retrieved using this API. Users need the READ permission to make this call.
-
-        Example response:
-
-        .. code::
-
-        { "secrets": [ { "key": "my-string-key"", "last_updated_timestamp": "1520467595000" }, { "key":
-        "my-byte-key", "last_updated_timestamp": "1520467595000" }, ] }
-
-        The lastUpdatedTimestamp returned is in milliseconds since epoch.
 
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``PERMISSION_DENIED`` if the
         user does not have permission to make this API call.
@@ -2708,31 +2667,16 @@ class SecretsAPI:
         - ``WRITE`` - Allowed to read and write to this secret scope.
         - ``READ`` - Allowed to read this secret scope and list what secrets are available.
 
-        Note that in general, secret values can only be read from within a command on a cluster (for example,
-        through a notebook). There is no API to read the actual secret value material outside of a cluster.
-        However, the user's permission will be applied based on who is executing the command, and they must
-        have at least READ permission.
-
         Users must have the ``MANAGE`` permission to invoke this API.
 
-        Example request:
-
-        .. code::
-
-        { "scope": "my-secret-scope", "principal": "data-scientists", "permission": "READ" }
-
-        The principal is a user or group name corresponding to an existing Databricks principal to be granted
-        or revoked access.
-
-        Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``RESOURCE_ALREADY_EXISTS``
-        if a permission for the principal already exists. Throws ``INVALID_PARAMETER_VALUE`` if the permission
-        or principal is invalid. Throws ``PERMISSION_DENIED`` if the user does not have permission to make
-        this API call.
+        Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``INVALID_PARAMETER_VALUE``
+        if the permission or principal is invalid. Throws ``PERMISSION_DENIED`` if the user does not have
+        permission to make this API call.
 
         :param scope: str
           The name of the scope to apply permissions to.
         :param principal: str
-          The principal in which the permission is applied.
+          The user name or group name of an existing Databricks principal that the permission applies to.
         :param permission: :class:`AclPermission`
           The permission level applied to the principal.
 
@@ -2768,14 +2712,8 @@ class SecretsAPI:
         exceed 128 characters. The maximum allowed secret value size is 128 KB. The maximum number of secrets
         in a given scope is 1000.
 
-        Example request:
-
-        .. code::
-
-        { "scope": "my-databricks-scope", "key": "my-string-key", "string_value": "foobar" }
-
-        The input fields "string_value" or "bytes_value" specify the type of the secret, which will determine
-        the value returned when the secret value is requested. Exactly one must be specified.
+        Exactly one of ``string_value`` or ``bytes_value`` must be specified. The server stores both kinds of
+        value as bytes and does not record which one was used.
 
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``RESOURCE_LIMIT_EXCEEDED``
         if maximum number of secrets in scope is exceeded. Throws ``INVALID_PARAMETER_VALUE`` if the request
@@ -2784,13 +2722,13 @@ class SecretsAPI:
         ``BAD_REQUEST`` if request is made against Azure KeyVault backed scope.
 
         :param scope: str
-          The name of the scope to which the secret will be associated with.
+          The name of the scope to store the secret in.
         :param key: str
           A unique name to identify the secret.
         :param bytes_value: str (optional)
-          If specified, value will be stored as bytes.
+          The secret value as raw bytes. The bytes must be base64-encoded in the JSON request body.
         :param string_value: str (optional)
-          If specified, note that the value will be stored in UTF-8 (MB4) form.
+          The secret value as text. The server stores it as the UTF-8 encoding of the string.
 
 
         """
@@ -2838,9 +2776,9 @@ class WorkspaceAPI:
         :param path: str
           The absolute path of the notebook or directory.
         :param recursive: bool (optional)
-          The flag that specifies whether to delete the object recursively. It is ``false`` by default. Please
-          note this deleting directory is not atomic. If it fails in the middle, some of objects under this
-          directory may be deleted and cannot be undone.
+          The flag that specifies whether to delete the object recursively. It is ``false`` by default.
+          Deleting a directory recursively is not atomic. If the call fails part way, some objects under the
+          directory may already be deleted and cannot be restored.
 
 
         """
@@ -3006,10 +2944,9 @@ class WorkspaceAPI:
           The absolute path of the object or directory. Importing a directory is only supported for the
           ``DBC`` and ``SOURCE`` formats.
         :param content: str (optional)
-          The base64-encoded content. This has a limit of 10 MB.
-
-          If the limit (10MB) is exceeded, exception with error code **MAX_NOTEBOOK_SIZE_EXCEEDED** is thrown.
-          This parameter might be absent, and instead a posted file is used.
+          The base64-encoded content to import. The content is limited to 10 MB. If the limit is exceeded, the
+          call fails with error code ``MAX_NOTEBOOK_SIZE_EXCEEDED``. This parameter might be absent, and
+          instead a posted file is used.
         :param format: :class:`ImportFormat` (optional)
           This specifies the format of the file to be imported.
 
@@ -3024,10 +2961,12 @@ class WorkspaceAPI:
           - ``DBC``: The notebook is imported in Databricks archive format. Required for directories.
           - ``R_MARKDOWN``: The notebook is imported from R Markdown format.
         :param language: :class:`Language` (optional)
-          The language of the object. This value is set only if the object type is ``NOTEBOOK``.
+          The language of the notebook. It applies only to the ``SOURCE`` format: set it to import a single
+          notebook, or leave it unset to import a directory.
         :param overwrite: bool (optional)
           The flag that specifies whether to overwrite existing object. It is ``false`` by default. For
-          ``DBC`` format, ``overwrite`` is not supported since it may contain a directory.
+          ``DBC`` format, ``overwrite`` is not supported since it may contain a directory. Importing a
+          directory in ``SOURCE`` format does not support ``overwrite`` either.
 
 
         """
@@ -3061,7 +3000,9 @@ class WorkspaceAPI:
         :param path: str
           The absolute path of the notebook or directory.
         :param notebooks_modified_after: int (optional)
-          UTC timestamp in milliseconds
+          A UTC timestamp in milliseconds since the epoch. When it is set and ``path`` is a directory, the
+          response includes only the notebooks that were modified after this time. Objects that are not
+          notebooks are always included.
 
         :returns: Iterator over :class:`ObjectInfo`
         """

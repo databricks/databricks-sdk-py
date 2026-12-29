@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Any, Iterator, Optional
 
+from google.protobuf.duration_pb2 import Duration
 from google.protobuf.timestamp_pb2 import Timestamp
 
 import logging
@@ -17,6 +18,7 @@ from databricks.sdk.service._internal import (
     _from_dict,
     _int64,
     _repeated_dict,
+    _repeated_enum,
     _timestamp,
 )
 from databricks.sdk.common.types.fieldmask import FieldMask
@@ -147,31 +149,33 @@ class DeltaSyncIndexSpec:
     """Specification for a Delta Sync index — the index is kept in sync with a source Delta table."""
 
     pipeline_type: PipelineType
-    """Pipeline execution mode. Required on create — the backend rejects an unset value. Storage
-    Optimized endpoints accept only ``TRIGGERED``; Standard endpoints accept both. No explicit
-    ``stage`` — a REQUIRED field staged below its service would be dropped from combined specs
-    while remaining in ``required``, tripping the OpenAPI required-vs-properties consistency check.
-    The field inherits the service's launch stage."""
+    """Sync mode of the pipeline that keeps the index up to date. ``TRIGGERED`` syncs at creation and
+    then each time SyncIndex is called; ``CONTINUOUS`` processes source changes as they arrive.
+    Storage Optimized endpoints accept only ``TRIGGERED``, and an unset value is rejected."""
 
     columns_to_sync: Optional[List[str]] = None
-    """[Optional] Select the columns to sync with the index. If left blank, all columns from the source
-    table are synced. The primary key column and embedding source or vector column are always
-    synced."""
+    """Columns of the source table to include in the index. When empty, all columns are synced. The
+    primary key and the embedding source or vector column are always synced. Only synced columns can
+    be returned in query results or used in filters."""
 
     embedding_source_columns: Optional[List[EmbeddingSourceColumn]] = None
-    """The columns that contain the embedding source."""
+    """Columns whose text Databricks embeds during sync, using the model endpoint named on each column.
+    Set either this field or ``embedding_vector_columns``, not both."""
 
     embedding_vector_columns: Optional[List[EmbeddingVectorColumn]] = None
-    """The columns that contain the embedding vectors."""
+    """Columns of the source table that already hold precomputed embedding vectors. Set either this
+    field or ``embedding_source_columns``, not both."""
 
     embedding_writeback_table: Optional[str] = None
-    """[Optional] Name of the Delta table to sync the index contents and computed embeddings to."""
+    """Three-level name of a Delta table to write the synced rows and computed embeddings to. It
+    applies only when embeddings are computed from ``embedding_source_columns``, and the table must
+    not already exist."""
 
     pipeline_id: Optional[str] = None
     """The ID of the pipeline that is used to sync the index."""
 
     source_table: Optional[str] = None
-    """The full name of the source Delta table."""
+    """Three-level Unity Catalog name of the source Delta table, in the form ``catalog.schema.table``."""
 
     def as_dict(self) -> dict:
         """Serializes the DeltaSyncIndexSpec into a dictionary suitable for use as a JSON request body."""
@@ -230,15 +234,18 @@ class DirectAccessIndexSpec:
     """Specification for a Direct Access index — the customer manages vectors and metadata directly."""
 
     embedding_source_columns: Optional[List[EmbeddingSourceColumn]] = None
-    """The columns that contain the embedding source."""
+    """Columns that contain the text to embed, each with the model endpoint that computes its
+    embeddings."""
 
     embedding_vector_columns: Optional[List[EmbeddingVectorColumn]] = None
-    """The columns that contain the embedding vectors."""
+    """Columns that hold precomputed embedding vectors. A single vector column is supported, and it
+    cannot be the primary key."""
 
     schema_json: Optional[str] = None
-    """The schema of the index in JSON format. Supported types are ``integer``, ``long``, ``float``,
-    ``double``, ``boolean``, ``string``, ``date``, ``timestamp``. Supported types for vector
-    columns: ``array<float>``, ``array<double>``."""
+    """The schema of the index in JSON format, mapping each column name to its type. Supported types
+    are ``integer``, ``long``, ``float``, ``double``, ``boolean``, ``string``, ``date``,
+    ``timestamp``. Supported types for vector columns: ``array<float>``, ``array<double>``. The
+    schema must include the primary key column and the embedding vector column."""
 
     def as_dict(self) -> dict:
         """Serializes the DirectAccessIndexSpec into a dictionary suitable for use as a JSON request body."""
@@ -283,7 +290,7 @@ class EmbeddingSourceColumn:
     """Name of the embedding model endpoint which, if specified, is used for querying (not ingestion)."""
 
     name: Optional[str] = None
-    """Name of the source column."""
+    """Name of the column whose text is embedded."""
 
     def as_dict(self) -> dict:
         """Serializes the EmbeddingSourceColumn into a dictionary suitable for use as a JSON request body."""
@@ -322,10 +329,10 @@ class EmbeddingVectorColumn:
     """Name and dimension of an embedding vector column."""
 
     embedding_dimension: Optional[int] = None
-    """Dimension of the embedding vector."""
+    """Number of elements in each embedding vector. It must be positive."""
 
     name: Optional[str] = None
-    """Name of the column."""
+    """Name of the column that holds the precomputed embedding vectors."""
 
     def as_dict(self) -> dict:
         """Serializes the EmbeddingVectorColumn into a dictionary suitable for use as a JSON request body."""
@@ -361,40 +368,50 @@ class Endpoint:
     """Type of endpoint. Required on create and immutable thereafter."""
 
     budget_policy_id: Optional[str] = None
-    """The user-selected budget policy id for the endpoint."""
+    """ID of the serverless budget policy to apply to the endpoint. The caller must have permission to
+    use the policy. Set either this field or ``usage_policy_id``, not both. Responses do not echo
+    this field; they report the applied policy in ``effective_budget_policy_id``."""
 
     create_time: Optional[Timestamp] = None
     """Time the endpoint was created."""
 
     creator: Optional[str] = None
-    """Creator of the endpoint"""
+    """User name of the principal that created the endpoint. For a user, it is the user's email
+    address; for any other principal, it is the principal's unique name."""
 
     custom_tags: Optional[List[CustomTag]] = None
-    """The custom tags assigned to the endpoint"""
+    """Custom tags assigned to the endpoint. On update, the list replaces all of the endpoint's
+    existing tags."""
 
     effective_budget_policy_id: Optional[str] = None
-    """The budget policy id applied to the endpoint"""
+    """ID of the budget policy that is currently applied to the endpoint."""
 
     endpoint_status: Optional[EndpointStatus] = None
-    """Current status of the endpoint"""
+    """Current lifecycle state of the endpoint, with an optional message that explains it."""
+
+    guidance: Optional[EndpointGuidance] = None
+    """Guidance for this endpoint: the guidance types that can apply to it, when Target QPS was last
+    changed and, when the ``GetEndpoint`` request sets ``include_target_qps_recommendation``, Target
+    QPS recommendations. Returned by ``GetEndpoint`` and ``UpdateEndpoint`` when endpoint guidance
+    is available in the workspace; unset otherwise."""
 
     id: Optional[str] = None
-    """Unique identifier of the endpoint"""
+    """System-generated UUID that uniquely identifies the endpoint."""
 
     index_count: Optional[int] = None
     """Number of indexes on the endpoint"""
 
     last_updated_user: Optional[str] = None
-    """User who last updated the endpoint"""
+    """User name of the principal that last updated the endpoint, in the same format as ``creator``."""
 
     name: Optional[str] = None
-    """Name of the AI Search endpoint. Server-assigned full resource path
-    (``workspaces/{workspace}/endpoints/{endpoint}``) on output. On create, the user-supplied short
-    name is conveyed via ``CreateEndpointRequest.endpoint_id``; the server composes the full
-    ``name`` and returns it on the response."""
+    """Full resource name of the endpoint, in the form
+    ``workspaces/{workspace_id}/endpoints/{endpoint_id}``. On create, the server composes it from
+    ``parent`` and ``endpoint_id`` and ignores any value supplied in the request body."""
 
     replica_count: Optional[int] = None
-    """The client-supplied desired number of replicas for the endpoint, applied at create/update time.
+    """Deprecated: use ``target_qps`` to size the endpoint by query throughput instead. The
+    client-supplied desired number of replicas for the endpoint, applied at create/update time.
     Mutually exclusive with ``target_qps``."""
 
     scaling_info: Optional[EndpointScalingInfo] = None
@@ -402,7 +419,8 @@ class Endpoint:
 
     target_qps: Optional[int] = None
     """Target QPS for the endpoint. Mutually exclusive with ``replica_count``. Best-effort; the system
-    does not guarantee this QPS will be achieved."""
+    does not guarantee this QPS will be achieved. Responses report the requested value in
+    ``scaling_info.requested_target_qps``."""
 
     throughput_info: Optional[EndpointThroughputInfo] = None
     """Throughput information for the endpoint"""
@@ -411,7 +429,13 @@ class Endpoint:
     """Time the endpoint was last updated."""
 
     usage_policy_id: Optional[str] = None
-    """The usage policy id applied to the endpoint."""
+    """ID of the usage policy to apply to the endpoint. The server treats it as the same setting as
+    ``budget_policy_id``, so set only one of the two."""
+
+    warnings: Optional[List[EndpointWarning]] = None
+    """Advisory warnings about the endpoint's indexes that can limit its query throughput, covering
+    only the indexes the caller can access. Returned only by ``GetEndpoint`` when the request sets
+    ``include_warnings``, and only for a Standard endpoint with a Target QPS set. Can be empty."""
 
     def as_dict(self) -> dict:
         """Serializes the Endpoint into a dictionary suitable for use as a JSON request body."""
@@ -430,6 +454,8 @@ class Endpoint:
             body["endpoint_status"] = self.endpoint_status.as_dict()
         if self.endpoint_type is not None:
             body["endpoint_type"] = self.endpoint_type.value
+        if self.guidance:
+            body["guidance"] = self.guidance.as_dict()
         if self.id is not None:
             body["id"] = self.id
         if self.index_count is not None:
@@ -450,6 +476,8 @@ class Endpoint:
             body["update_time"] = self.update_time.ToJsonString()
         if self.usage_policy_id is not None:
             body["usage_policy_id"] = self.usage_policy_id
+        if self.warnings:
+            body["warnings"] = [v.as_dict() for v in self.warnings]
         return body
 
     def as_shallow_dict(self) -> dict:
@@ -469,6 +497,8 @@ class Endpoint:
             body["endpoint_status"] = self.endpoint_status
         if self.endpoint_type is not None:
             body["endpoint_type"] = self.endpoint_type
+        if self.guidance:
+            body["guidance"] = self.guidance
         if self.id is not None:
             body["id"] = self.id
         if self.index_count is not None:
@@ -489,6 +519,8 @@ class Endpoint:
             body["update_time"] = self.update_time
         if self.usage_policy_id is not None:
             body["usage_policy_id"] = self.usage_policy_id
+        if self.warnings:
+            body["warnings"] = self.warnings
         return body
 
     @classmethod
@@ -502,6 +534,7 @@ class Endpoint:
             effective_budget_policy_id=d.get("effective_budget_policy_id", None),
             endpoint_status=_from_dict(d, "endpoint_status", EndpointStatus),
             endpoint_type=_enum(d, "endpoint_type", EndpointType),
+            guidance=_from_dict(d, "guidance", EndpointGuidance),
             id=d.get("id", None),
             index_count=d.get("index_count", None),
             last_updated_user=d.get("last_updated_user", None),
@@ -512,13 +545,247 @@ class Endpoint:
             throughput_info=_from_dict(d, "throughput_info", EndpointThroughputInfo),
             update_time=_timestamp(d, "update_time"),
             usage_policy_id=d.get("usage_policy_id", None),
+            warnings=_repeated_dict(d, "warnings", EndpointWarning),
+        )
+
+
+@dataclass
+class EndpointGuidance:
+    """Guidance that applies to an AI Search endpoint."""
+
+    applicable_types: Optional[List[GuidanceType]] = None
+    """Guidance types that can apply to this endpoint's type. Empty for Storage Optimized endpoints.
+    When the endpoint's Target QPS can't be read, the Target QPS types (``TARGET_QPS_NOT_SET``,
+    ``RAISE_TARGET_QPS``, ``REDUCE_TARGET_QPS`` and ``NEAR_TARGET_QPS``) are left out."""
+
+    target_qps_increase: Optional[TargetQpsIncreaseRecommendation] = None
+    """A higher or starting Target QPS for the endpoint's recent query traffic. Set only when the
+    request sets ``include_target_qps_recommendation``; best effort, so it can be unset even then."""
+
+    target_qps_recommendation: Optional[TargetQpsRecommendation] = None
+    """A lower Target QPS that would still serve the endpoint's recent peak query traffic. Set only
+    when the request sets ``include_target_qps_recommendation``; best effort, so it can be unset
+    even then."""
+
+    target_qps_update_time: Optional[Timestamp] = None
+    """When Target QPS was last changed. Unset when it has never been changed or the time is not
+    available."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointGuidance into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.applicable_types:
+            body["applicable_types"] = [v.value for v in self.applicable_types]
+        if self.target_qps_increase:
+            body["target_qps_increase"] = self.target_qps_increase.as_dict()
+        if self.target_qps_recommendation:
+            body["target_qps_recommendation"] = self.target_qps_recommendation.as_dict()
+        if self.target_qps_update_time is not None:
+            body["target_qps_update_time"] = self.target_qps_update_time.ToJsonString()
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointGuidance into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.applicable_types:
+            body["applicable_types"] = self.applicable_types
+        if self.target_qps_increase:
+            body["target_qps_increase"] = self.target_qps_increase
+        if self.target_qps_recommendation:
+            body["target_qps_recommendation"] = self.target_qps_recommendation
+        if self.target_qps_update_time is not None:
+            body["target_qps_update_time"] = self.target_qps_update_time
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointGuidance:
+        """Deserializes the EndpointGuidance from a dictionary."""
+        return cls(
+            applicable_types=_repeated_enum(d, "applicable_types", GuidanceType),
+            target_qps_increase=_from_dict(d, "target_qps_increase", TargetQpsIncreaseRecommendation),
+            target_qps_recommendation=_from_dict(d, "target_qps_recommendation", TargetQpsRecommendation),
+            target_qps_update_time=_timestamp(d, "target_qps_update_time"),
+        )
+
+
+@dataclass
+class EndpointMetric:
+    """An endpoint metric, optionally narrowed by labels or a percentile."""
+
+    name: str
+    """Metric name, such as ``IndexRequestCount`` or ``IndexRequestLatency``. An unknown name fails the
+    request with an error that lists the available names. Not every metric is available on every
+    endpoint; requesting one that isn't fails the request."""
+
+    labels: Optional[List[EndpointMetricLabel]] = None
+    """Labels that restrict the metric to matching series and split it by their values. Endpoint-level
+    metrics, such as ``EndpointHealthStatus``, and peak metrics accept no labels."""
+
+    percentile: Optional[float] = None
+    """Percentile, required for the latency metrics ``IndexRequestLatency`` and
+    ``IndexRequestPhaseLatency``. One of 0.5, 0.75, 0.9, 0.95, or 0.99."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetric into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.labels:
+            body["labels"] = [v.as_dict() for v in self.labels]
+        if self.name is not None:
+            body["name"] = self.name
+        if self.percentile is not None:
+            body["percentile"] = self.percentile
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetric into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.labels:
+            body["labels"] = self.labels
+        if self.name is not None:
+            body["name"] = self.name
+        if self.percentile is not None:
+            body["percentile"] = self.percentile
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetric:
+        """Deserializes the EndpointMetric from a dictionary."""
+        return cls(
+            labels=_repeated_dict(d, "labels", EndpointMetricLabel),
+            name=d.get("name", None),
+            percentile=d.get("percentile", None),
+        )
+
+
+@dataclass
+class EndpointMetricLabel:
+    """A label that narrows and splits an endpoint metric."""
+
+    name: str
+    """Label name, such as ``index_name``, ``request_path``, ``query_type`` or ``response_code``.
+    Supported labels depend on the metric."""
+
+    value: str
+    """In a request, an RE2 regular expression the label value must fully match. The label also splits
+    the result by its values, so ``.+`` returns one series per value. ``operation`` and ``reason``
+    accept only ``.+``, ``.*``, or their values joined by ``|``, such as ``UPDATE|DELETE``. In a
+    response, the label value of the series."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetricLabel into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetricLabel into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.name is not None:
+            body["name"] = self.name
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetricLabel:
+        """Deserializes the EndpointMetricLabel from a dictionary."""
+        return cls(name=d.get("name", None), value=d.get("value", None))
+
+
+@dataclass
+class EndpointMetricPoint:
+    """One data point of an endpoint metric series."""
+
+    sample_time: Optional[Timestamp] = None
+    """Time of the data point."""
+
+    value: Optional[float] = None
+    """Value of the metric at ``sample_time``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetricPoint into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.sample_time is not None:
+            body["sample_time"] = self.sample_time.ToJsonString()
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetricPoint into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.sample_time is not None:
+            body["sample_time"] = self.sample_time
+        if self.value is not None:
+            body["value"] = self.value
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetricPoint:
+        """Deserializes the EndpointMetricPoint from a dictionary."""
+        return cls(sample_time=_timestamp(d, "sample_time"), value=d.get("value", None))
+
+
+@dataclass
+class EndpointMetricSeries:
+    """One time series of an endpoint metric."""
+
+    metric: Optional[EndpointMetric] = None
+    """The metric this series was computed for, with the label values that identify the series."""
+
+    points: Optional[List[EndpointMetricPoint]] = None
+    """Data points of the series, in time order."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointMetricSeries into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.metric:
+            body["metric"] = self.metric.as_dict()
+        if self.points:
+            body["points"] = [v.as_dict() for v in self.points]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointMetricSeries into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.metric:
+            body["metric"] = self.metric
+        if self.points:
+            body["points"] = self.points
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointMetricSeries:
+        """Deserializes the EndpointMetricSeries from a dictionary."""
+        return cls(
+            metric=_from_dict(d, "metric", EndpointMetric), points=_repeated_dict(d, "points", EndpointMetricPoint)
         )
 
 
 @dataclass
 class EndpointScalingInfo:
-    """Scaling information for a Storage Optimized endpoint — current scaling state and the requested
-    QPS target the system is scaling toward."""
+    """Scaling information for a Standard endpoint: the current scaling state, the requested QPS
+    target, and the progress of an in-progress scaling change."""
+
+    delayed_reason: Optional[EndpointScalingInfoDelayReason] = None
+    """Reason the in-progress scaling change is delayed. When set, ``estimated_completion_time`` is
+    unset. Unset when the change is not delayed or no scaling change is in progress."""
+
+    estimated_completion_time: Optional[Timestamp] = None
+    """Estimated time at which the in-progress scaling change will complete. The estimate may change as
+    the scaling change progresses. Unset when no scaling change is in progress, when no current
+    estimate is available, or when the change is delayed (see ``delayed_reason``)."""
+
+    index_initialization_percentage: Optional[int] = None
+    """Percentage of index initialization completed, from 0 to 100. Set only during the
+    ``INITIALIZING_INDEX`` phase; unset in other phases or when progress is not available."""
+
+    phase: Optional[EndpointScalingInfoPhase] = None
+    """Current phase of the in-progress scaling change. Unset when no scaling change is in progress or
+    the phase is not available."""
 
     requested_target_qps: Optional[int] = None
     """The requested QPS target for the endpoint. Best-effort; the system does not guarantee this QPS
@@ -527,28 +794,78 @@ class EndpointScalingInfo:
     state: Optional[ScalingChangeState] = None
     """The current state of the scaling change request."""
 
+    target_qps_change_allowed_after_time: Optional[Timestamp] = None
+    """Earliest time a new Target QPS change is accepted. Set only while a scaling change is in
+    progress, the change lock is on, and the endpoint has a recorded last throughput change; may be
+    in the past once the lock has expired."""
+
     def as_dict(self) -> dict:
         """Serializes the EndpointScalingInfo into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.delayed_reason is not None:
+            body["delayed_reason"] = self.delayed_reason.value
+        if self.estimated_completion_time is not None:
+            body["estimated_completion_time"] = self.estimated_completion_time.ToJsonString()
+        if self.index_initialization_percentage is not None:
+            body["index_initialization_percentage"] = self.index_initialization_percentage
+        if self.phase is not None:
+            body["phase"] = self.phase.value
         if self.requested_target_qps is not None:
             body["requested_target_qps"] = self.requested_target_qps
         if self.state is not None:
             body["state"] = self.state.value
+        if self.target_qps_change_allowed_after_time is not None:
+            body["target_qps_change_allowed_after_time"] = self.target_qps_change_allowed_after_time.ToJsonString()
         return body
 
     def as_shallow_dict(self) -> dict:
         """Serializes the EndpointScalingInfo into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.delayed_reason is not None:
+            body["delayed_reason"] = self.delayed_reason
+        if self.estimated_completion_time is not None:
+            body["estimated_completion_time"] = self.estimated_completion_time
+        if self.index_initialization_percentage is not None:
+            body["index_initialization_percentage"] = self.index_initialization_percentage
+        if self.phase is not None:
+            body["phase"] = self.phase
         if self.requested_target_qps is not None:
             body["requested_target_qps"] = self.requested_target_qps
         if self.state is not None:
             body["state"] = self.state
+        if self.target_qps_change_allowed_after_time is not None:
+            body["target_qps_change_allowed_after_time"] = self.target_qps_change_allowed_after_time
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> EndpointScalingInfo:
         """Deserializes the EndpointScalingInfo from a dictionary."""
-        return cls(requested_target_qps=_int64(d, "requested_target_qps"), state=_enum(d, "state", ScalingChangeState))
+        return cls(
+            delayed_reason=_enum(d, "delayed_reason", EndpointScalingInfoDelayReason),
+            estimated_completion_time=_timestamp(d, "estimated_completion_time"),
+            index_initialization_percentage=d.get("index_initialization_percentage", None),
+            phase=_enum(d, "phase", EndpointScalingInfoPhase),
+            requested_target_qps=_int64(d, "requested_target_qps"),
+            state=_enum(d, "state", ScalingChangeState),
+            target_qps_change_allowed_after_time=_timestamp(d, "target_qps_change_allowed_after_time"),
+        )
+
+
+class EndpointScalingInfoDelayReason(Enum):
+    """Reason an in-progress scaling change is delayed."""
+
+    CAPACITY_UNAVAILABLE = "CAPACITY_UNAVAILABLE"
+    SCALE_DOWN_BLOCKED = "SCALE_DOWN_BLOCKED"
+    TAKING_LONGER_THAN_EXPECTED = "TAKING_LONGER_THAN_EXPECTED"
+
+
+class EndpointScalingInfoPhase(Enum):
+    """Phase of an in-progress scaling change."""
+
+    ADJUSTING_CAPACITY = "ADJUSTING_CAPACITY"
+    ESTIMATING = "ESTIMATING"
+    FINALIZING = "FINALIZING"
+    INITIALIZING_INDEX = "INITIALIZING_INDEX"
 
 
 @dataclass
@@ -594,6 +911,9 @@ class EndpointStatusState(Enum):
     ONLINE = "ONLINE"
     PROVISIONING = "PROVISIONING"
     RED_STATE = "RED_STATE"
+    STARTING = "STARTING"
+    STOPPED = "STOPPED"
+    STOPPING = "STOPPING"
     YELLOW_STATE = "YELLOW_STATE"
 
 
@@ -699,6 +1019,52 @@ class EndpointType(Enum):
 
 
 @dataclass
+class EndpointWarning:
+    """Advisory warning about an AI Search endpoint: a non-fatal condition that can limit the
+    endpoint's query throughput, such as an index that can't use the network-optimized query route."""
+
+    index_names: Optional[List[str]] = None
+    """Full names of the indexes the warning applies to, limited to indexes the caller can access."""
+
+    message: Optional[str] = None
+    """Human-readable detail about the warning, when available."""
+
+    status_code: Optional[WarningStatusCode] = None
+    """Status code categorizing the warning."""
+
+    def as_dict(self) -> dict:
+        """Serializes the EndpointWarning into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.index_names:
+            body["index_names"] = [v for v in self.index_names]
+        if self.message is not None:
+            body["message"] = self.message
+        if self.status_code is not None:
+            body["status_code"] = self.status_code.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the EndpointWarning into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.index_names:
+            body["index_names"] = self.index_names
+        if self.message is not None:
+            body["message"] = self.message
+        if self.status_code is not None:
+            body["status_code"] = self.status_code
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> EndpointWarning:
+        """Deserializes the EndpointWarning from a dictionary."""
+        return cls(
+            index_names=d.get("index_names", None),
+            message=d.get("message", None),
+            status_code=_enum(d, "status_code", WarningStatusCode),
+        )
+
+
+@dataclass
 class FacetResultData:
     """Facet aggregation rows returned by a query."""
 
@@ -732,6 +1098,20 @@ class FacetResultData:
         return cls(facet_array=d.get("facet_array", None), facet_row_count=d.get("facet_row_count", None))
 
 
+class GuidanceType(Enum):
+    """Type of guidance that can apply to an endpoint."""
+
+    EDUCATION = "EDUCATION"
+    EMBEDDING_BOTTLENECK = "EMBEDDING_BOTTLENECK"
+    EXPENSIVE_QUERY_SHAPE = "EXPENSIVE_QUERY_SHAPE"
+    NEAR_TARGET_QPS = "NEAR_TARGET_QPS"
+    PAT_AUTH = "PAT_AUTH"
+    RAISE_TARGET_QPS = "RAISE_TARGET_QPS"
+    REDUCE_TARGET_QPS = "REDUCE_TARGET_QPS"
+    TARGET_QPS_NOT_SET = "TARGET_QPS_NOT_SET"
+    WORKSPACE_ROUTE_LIMIT = "WORKSPACE_ROUTE_LIMIT"
+
+
 @dataclass
 class Index:
     """An AI Search index — a searchable collection of vectors and metadata hosted on an AI Search
@@ -739,10 +1119,14 @@ class Index:
     ``{index}`` segment of the resource name is the index's Unity Catalog table name."""
 
     primary_key: str
-    """Primary key of the index. Set on create and immutable thereafter."""
+    """Name of the column that uniquely identifies each row. It must exist in the source table (Delta
+    Sync) or in ``schema_json`` (Direct Access) and cannot be the embedding source or vector column.
+    Set on create and immutable thereafter."""
 
     index_type: IndexType
-    """Type of index. Required on create and immutable thereafter."""
+    """Type of index. A ``DELTA_SYNC`` index is kept in sync with a source Delta table; a
+    ``DIRECT_ACCESS`` index holds rows that you write through UpsertData and RemoveData. Set on
+    create and immutable thereafter."""
 
     creator: Optional[str] = None
     """Creator of the index."""
@@ -758,7 +1142,9 @@ class Index:
     ``CreateIndexRequest.parent``; populated only on output."""
 
     index_subtype: Optional[IndexSubtype] = None
-    """The subtype of the index. Set on create and immutable thereafter."""
+    """Subtype of the index. Use ``HYBRID`` for vector and hybrid search, or ``FULL_TEXT`` for
+    keyword-only search without embeddings; ``VECTOR`` is not a supported create value. Set on
+    create and immutable thereafter."""
 
     name: Optional[str] = None
     """Name of the AI Search index. Server-assigned full resource path
@@ -837,6 +1223,9 @@ class IndexStatus:
     """Lifecycle and health state of an AI Search index, along with human-readable detail about that
     state and basic indexing progress."""
 
+    detailed_state: Optional[IndexStatusState] = None
+    """Lifecycle and ingestion state. An online index can still have a failed update."""
+
     index_url: Optional[str] = None
     """Index API URL used to perform operations on the index."""
 
@@ -847,11 +1236,15 @@ class IndexStatus:
     """Human-readable detail about the index's current state."""
 
     ready: Optional[bool] = None
-    """Whether the index is ready for search."""
+    """Whether the index can serve queries. After CreateIndex, poll GetIndex until true; message
+    describes progress. This does not guarantee freshness or update success; check detailed_state
+    for update failures."""
 
     def as_dict(self) -> dict:
         """Serializes the IndexStatus into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.detailed_state is not None:
+            body["detailed_state"] = self.detailed_state.value
         if self.index_url is not None:
             body["index_url"] = self.index_url
         if self.indexed_row_count is not None:
@@ -865,6 +1258,8 @@ class IndexStatus:
     def as_shallow_dict(self) -> dict:
         """Serializes the IndexStatus into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.detailed_state is not None:
+            body["detailed_state"] = self.detailed_state
         if self.index_url is not None:
             body["index_url"] = self.index_url
         if self.indexed_row_count is not None:
@@ -879,11 +1274,32 @@ class IndexStatus:
     def from_dict(cls, d: Dict[str, Any]) -> IndexStatus:
         """Deserializes the IndexStatus from a dictionary."""
         return cls(
+            detailed_state=_enum(d, "detailed_state", IndexStatusState),
             index_url=d.get("index_url", None),
             indexed_row_count=_int64(d, "indexed_row_count"),
             message=d.get("message", None),
             ready=d.get("ready", None),
         )
+
+
+class IndexStatusState(Enum):
+    """Detailed lifecycle state of the index."""
+
+    DOWNLOADING = "DOWNLOADING"
+    OFFLINE = "OFFLINE"
+    OFFLINE_FAILED = "OFFLINE_FAILED"
+    ONLINE = "ONLINE"
+    ONLINE_CONTINUOUS_UPDATE = "ONLINE_CONTINUOUS_UPDATE"
+    ONLINE_DIRECT_ACCESS = "ONLINE_DIRECT_ACCESS"
+    ONLINE_NO_PENDING_UPDATE = "ONLINE_NO_PENDING_UPDATE"
+    ONLINE_PIPELINE_FAILED = "ONLINE_PIPELINE_FAILED"
+    ONLINE_TRIGGERED_UPDATE = "ONLINE_TRIGGERED_UPDATE"
+    ONLINE_UPDATING_PIPELINE_RESOURCES = "ONLINE_UPDATING_PIPELINE_RESOURCES"
+    PROVISIONING = "PROVISIONING"
+    PROVISIONING_ENDPOINT = "PROVISIONING_ENDPOINT"
+    PROVISIONING_INDEX = "PROVISIONING_INDEX"
+    PROVISIONING_INITIAL_SNAPSHOT = "PROVISIONING_INITIAL_SNAPSHOT"
+    PROVISIONING_PIPELINE_RESOURCES = "PROVISIONING_PIPELINE_RESOURCES"
 
 
 class IndexSubtype(Enum):
@@ -983,6 +1399,42 @@ class ListIndexesResponse:
         return cls(indexes=_repeated_dict(d, "indexes", Index), next_page_token=d.get("next_page_token", None))
 
 
+@dataclass
+class MetricsEndpointResponse:
+    """The metric series read for an AI Search endpoint over the requested time range."""
+
+    next_page_token: Optional[str] = None
+    """A token that can be used to get the next page of results. Empty when there are no more results."""
+
+    series: Optional[List[EndpointMetricSeries]] = None
+    """One series for each requested metric and each combination of label values it was split by."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MetricsEndpointResponse into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.series:
+            body["series"] = [v.as_dict() for v in self.series]
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MetricsEndpointResponse into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.next_page_token is not None:
+            body["next_page_token"] = self.next_page_token
+        if self.series:
+            body["series"] = self.series
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MetricsEndpointResponse:
+        """Deserializes the MetricsEndpointResponse from a dictionary."""
+        return cls(
+            next_page_token=d.get("next_page_token", None), series=_repeated_dict(d, "series", EndpointMetricSeries)
+        )
+
+
 class PipelineType(Enum):
     """Pipeline execution mode for a Delta Sync index. Required on create for Delta Sync indexes; the
     legacy backend rejects an unset value with INVALID_PARAMETER_VALUE.
@@ -1049,7 +1501,8 @@ class RemoveDataResponse:
     """Per-row outcome of the delete."""
 
     status: Optional[DataModificationStatus] = None
-    """Overall status of the delete."""
+    """Overall status of the delete: ``SUCCESS`` when every row was removed, ``PARTIAL_SUCCESS`` when
+    some rows failed (see ``result.failed_primary_keys``), or ``FAILURE`` when the operation failed."""
 
     def as_dict(self) -> dict:
         """Serializes the RemoveDataResponse into a dictionary suitable for use as a JSON request body."""
@@ -1245,7 +1698,7 @@ class ResultManifest:
 
 
 class ScalingChangeState(Enum):
-    """State of the most recent scaling change request for a Storage Optimized endpoint."""
+    """State of the most recent scaling change request for a Standard endpoint."""
 
     SCALING_CHANGE_APPLIED = "SCALING_CHANGE_APPLIED"
     SCALING_CHANGE_IN_PROGRESS = "SCALING_CHANGE_IN_PROGRESS"
@@ -1257,7 +1710,8 @@ class ScanIndexResponse:
     """Response for ScanIndex carrying a page of rows and an optional continuation token."""
 
     data: Optional[List[Dict[str, any]]] = None
-    """The rows in this page, each a struct of column name to value."""
+    """Rows in this page, ordered by primary key. Each row is a JSON object that maps column names to
+    values."""
 
     next_page_token: Optional[str] = None
     """Token for the next page; empty when the scan is exhausted."""
@@ -1307,6 +1761,147 @@ class SyncIndexResponse:
         return cls()
 
 
+@dataclass
+class TargetQpsIncreaseRecommendation:
+    """A higher Target QPS for the endpoint's recent traffic, or a starting Target QPS when none is
+    set. Field observations cover the evaluation window: the last 7 days, or since Target QPS last
+    changed if that is later."""
+
+    guidance_type: Optional[GuidanceType] = None
+    """Guidance type this recommendation backs."""
+
+    limit: Optional[TargetQpsIncreaseRecommendationLimit] = None
+    """Why the suggestion is limited."""
+
+    peak_demand_qps: Optional[float] = None
+    """Highest hourly served plus capacity-rejected query rate in the evaluation window, in queries per
+    second. For ``NEAR_TARGET_QPS``, the served query rate only."""
+
+    peak_utilization_percent: Optional[float] = None
+    """Highest hourly endpoint utilization percentage in the evaluation window."""
+
+    rejected_query_count: Optional[int] = None
+    """Capacity-rejected queries in the evaluation window."""
+
+    suggested_target_qps: Optional[int] = None
+    """Suggested Target QPS; unset for ``AT_MAX_TARGET_QPS`` and ``CAPACITY_LIMIT``."""
+
+    def as_dict(self) -> dict:
+        """Serializes the TargetQpsIncreaseRecommendation into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.guidance_type is not None:
+            body["guidance_type"] = self.guidance_type.value
+        if self.limit is not None:
+            body["limit"] = self.limit.value
+        if self.peak_demand_qps is not None:
+            body["peak_demand_qps"] = self.peak_demand_qps
+        if self.peak_utilization_percent is not None:
+            body["peak_utilization_percent"] = self.peak_utilization_percent
+        if self.rejected_query_count is not None:
+            body["rejected_query_count"] = self.rejected_query_count
+        if self.suggested_target_qps is not None:
+            body["suggested_target_qps"] = self.suggested_target_qps
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the TargetQpsIncreaseRecommendation into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.guidance_type is not None:
+            body["guidance_type"] = self.guidance_type
+        if self.limit is not None:
+            body["limit"] = self.limit
+        if self.peak_demand_qps is not None:
+            body["peak_demand_qps"] = self.peak_demand_qps
+        if self.peak_utilization_percent is not None:
+            body["peak_utilization_percent"] = self.peak_utilization_percent
+        if self.rejected_query_count is not None:
+            body["rejected_query_count"] = self.rejected_query_count
+        if self.suggested_target_qps is not None:
+            body["suggested_target_qps"] = self.suggested_target_qps
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> TargetQpsIncreaseRecommendation:
+        """Deserializes the TargetQpsIncreaseRecommendation from a dictionary."""
+        return cls(
+            guidance_type=_enum(d, "guidance_type", GuidanceType),
+            limit=_enum(d, "limit", TargetQpsIncreaseRecommendationLimit),
+            peak_demand_qps=d.get("peak_demand_qps", None),
+            peak_utilization_percent=d.get("peak_utilization_percent", None),
+            rejected_query_count=_int64(d, "rejected_query_count"),
+            suggested_target_qps=_int64(d, "suggested_target_qps"),
+        )
+
+
+class TargetQpsIncreaseRecommendationLimit(Enum):
+    """Why the suggestion stops short of the traffic, or why there is none."""
+
+    AT_MAX_TARGET_QPS = "AT_MAX_TARGET_QPS"
+    CAPACITY_LIMIT = "CAPACITY_LIMIT"
+    MAX_TARGET_QPS = "MAX_TARGET_QPS"
+    STEP_LIMIT = "STEP_LIMIT"
+
+
+@dataclass
+class TargetQpsRecommendation:
+    """A lower Target QPS that would still serve the endpoint's recent peak query traffic."""
+
+    level: Optional[TargetQpsRecommendationRecommendationLevel] = None
+    """Severity of this recommendation."""
+
+    peak_qps: Optional[float] = None
+    """Highest hourly query rate over the last 7 days, in queries per second."""
+
+    peak_utilization_percent: Optional[float] = None
+    """Highest hourly endpoint utilization percentage over the last 7 days."""
+
+    suggested_target_qps: Optional[int] = None
+    """Suggested Target QPS."""
+
+    def as_dict(self) -> dict:
+        """Serializes the TargetQpsRecommendation into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.level is not None:
+            body["level"] = self.level.value
+        if self.peak_qps is not None:
+            body["peak_qps"] = self.peak_qps
+        if self.peak_utilization_percent is not None:
+            body["peak_utilization_percent"] = self.peak_utilization_percent
+        if self.suggested_target_qps is not None:
+            body["suggested_target_qps"] = self.suggested_target_qps
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the TargetQpsRecommendation into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.level is not None:
+            body["level"] = self.level
+        if self.peak_qps is not None:
+            body["peak_qps"] = self.peak_qps
+        if self.peak_utilization_percent is not None:
+            body["peak_utilization_percent"] = self.peak_utilization_percent
+        if self.suggested_target_qps is not None:
+            body["suggested_target_qps"] = self.suggested_target_qps
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> TargetQpsRecommendation:
+        """Deserializes the TargetQpsRecommendation from a dictionary."""
+        return cls(
+            level=_enum(d, "level", TargetQpsRecommendationRecommendationLevel),
+            peak_qps=d.get("peak_qps", None),
+            peak_utilization_percent=d.get("peak_utilization_percent", None),
+            suggested_target_qps=_int64(d, "suggested_target_qps"),
+        )
+
+
+class TargetQpsRecommendationRecommendationLevel(Enum):
+    """Severity of a Target QPS recommendation."""
+
+    INFO = "INFO"
+    WARNING = "WARNING"
+
+
 class ThroughputChangeRequestState(Enum):
     """State of the most recent throughput change request issued against a Storage Optimized endpoint.
     Surfaced on ``EndpointThroughputInfo.change_request_state``."""
@@ -1327,7 +1922,8 @@ class UpsertDataResponse:
     """Per-row outcome of the upsert."""
 
     status: Optional[DataModificationStatus] = None
-    """Overall status of the upsert."""
+    """Overall status of the upsert: ``SUCCESS`` when every row was written, ``PARTIAL_SUCCESS`` when
+    some rows failed (see ``result.failed_primary_keys``), or ``FAILURE`` when the operation failed."""
 
     def as_dict(self) -> dict:
         """Serializes the UpsertDataResponse into a dictionary suitable for use as a JSON request body."""
@@ -1355,6 +1951,13 @@ class UpsertDataResponse:
         )
 
 
+class WarningStatusCode(Enum):
+    """Status code categorizing an advisory warning surfaced on an AI Search endpoint."""
+
+    ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE = "ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE"
+    ENDPOINT_HAS_MANAGED_INDEX = "ENDPOINT_HAS_MANAGED_INDEX"
+
+
 class AiSearchAPI:
     """**AI Search Endpoint**: Represents the compute resources to host AI Search indexes. AIP-conformant
     replacement for the legacy VectorSearchEndpoints API; functionally equivalent."""
@@ -1371,10 +1974,9 @@ class AiSearchAPI:
           The Endpoint resource to create. Fields other than ``endpoint.name`` carry the desired
           configuration; ``endpoint.name`` is server-assigned from ``parent`` and ``endpoint_id``.
         :param endpoint_id: str (optional)
-          The user-supplied short name for the Endpoint, per AIP-133. The server composes the full
-          ``Endpoint.name`` as ``{parent}/endpoints/{endpoint_id}``. AIP-133 does not list ``endpoint_id`` as
-          a fields-may-be-required entry, so we annotate it OPTIONAL on the wire; the server still rejects
-          empty values with INVALID_PARAMETER_VALUE.
+          Short name of the endpoint, which becomes the last segment of ``name``. The server rejects a request
+          without it. The name can have at most 50 characters, can contain only lowercase letters, digits,
+          hyphens, periods, and underscores, and must start and end with a letter or digit.
 
         :returns: :class:`Endpoint`
         """
@@ -1396,7 +1998,8 @@ class AiSearchAPI:
         return Endpoint.from_dict(res)
 
     def create_index(self, parent: str, index: Index, *, index_id: Optional[str] = None) -> Index:
-        """Create a new AI Search index.
+        """Create a new AI Search index. The index is provisioned asynchronously; ``status.ready`` on GetIndex
+        reports when it can serve queries.
 
         :param parent: str
           The Endpoint where this Index will be created. Format:
@@ -1405,10 +2008,9 @@ class AiSearchAPI:
           The Index resource to create. Fields other than ``index.name`` carry the desired configuration;
           ``index.name`` is server-assigned from ``parent`` and ``index_id``.
         :param index_id: str (optional)
-          The user-supplied Unity Catalog table name for the Index, per AIP-133. The server composes the full
-          ``Index.name`` as ``{parent}/indexes/{index_id}``. AIP-133 does not list ``index_id`` as a
-          fields-may-be-required entry, so we annotate it OPTIONAL on the wire; the server still rejects empty
-          values with INVALID_PARAMETER_VALUE.
+          Three-level Unity Catalog table name for the new index, in the form ``catalog.schema.name``. The
+          server composes the full ``Index.name`` as ``{parent}/indexes/{index_id}`` and rejects an empty
+          value.
 
         :returns: :class:`Index`
         """
@@ -1469,15 +2071,33 @@ class AiSearchAPI:
 
         self._api.do("DELETE", f"/api/2.0/ai-search/{name}", headers=headers)
 
-    def get_endpoint(self, name: str) -> Endpoint:
+    def get_endpoint(
+        self,
+        name: str,
+        *,
+        include_target_qps_recommendation: Optional[bool] = None,
+        include_warnings: Optional[bool] = None,
+    ) -> Endpoint:
         """Get details for a single AI Search endpoint.
 
         :param name: str
           Full resource name of the endpoint. Format: ``workspaces/{workspace_id}/endpoints/{endpoint_id}``
+        :param include_target_qps_recommendation: bool (optional)
+          Whether to add Target QPS recommendations (``guidance.target_qps_recommendation`` and
+          ``guidance.target_qps_increase``) to the endpoint's guidance. Recommendations are computed only for
+          some Standard endpoints.
+        :param include_warnings: bool (optional)
+          Whether to compute and return the endpoint's ``warnings``; see ``Endpoint.warnings`` for when they
+          are returned. Defaults to false because computing warnings adds work to the request.
 
         :returns: :class:`Endpoint`
         """
 
+        query = {}
+        if include_target_qps_recommendation is not None:
+            query["include_target_qps_recommendation"] = include_target_qps_recommendation
+        if include_warnings is not None:
+            query["include_warnings"] = include_warnings
         headers = {
             "Accept": "application/json",
         }
@@ -1486,7 +2106,7 @@ class AiSearchAPI:
         if cfg.workspace_id:
             headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
 
-        res = self._api.do("GET", f"/api/2.0/ai-search/{name}", headers=headers)
+        res = self._api.do("GET", f"/api/2.0/ai-search/{name}", query=query, headers=headers)
         return Endpoint.from_dict(res)
 
     def get_index(self, name: str) -> Index:
@@ -1518,9 +2138,8 @@ class AiSearchAPI:
         :param parent: str
           The Workspace that owns this collection of endpoints. Format: ``workspaces/{workspace_id}``
         :param page_size: int (optional)
-          Best-effort upper bound on the number of results to return. Honored as an upper bound by the shim:
-          ``page_size`` only narrows the legacy backend's response, never widens it, so the practical cap is
-          ``min(page_size, legacy_fixed_page_size)``.
+          Maximum number of endpoints to return in one page. The server applies its own page size limit, so a
+          page can hold fewer endpoints than ``page_size`` even when more remain.
         :param page_token: str (optional)
           Page token from a previous response. If not provided, returns the first page.
 
@@ -1558,9 +2177,7 @@ class AiSearchAPI:
           The Endpoint that owns this collection of indexes. Format:
           ``workspaces/{workspace_id}/endpoints/{endpoint_id}``
         :param page_size: int (optional)
-          Best-effort upper bound on the number of results to return. Honored as an upper bound by the shim:
-          ``page_size`` only narrows the legacy backend's response, never widens it, so the practical cap is
-          ``min(page_size, legacy_fixed_page_size)``.
+          Maximum number of indexes to return. When unset, every index on the endpoint is returned.
         :param page_token: str (optional)
           Page token from a previous response. If not provided, returns the first page.
 
@@ -1589,6 +2206,80 @@ class AiSearchAPI:
                 return
             query["page_token"] = json["next_page_token"]
 
+    def metrics_endpoint(
+        self,
+        name: str,
+        start_time: Timestamp,
+        metrics: List[EndpointMetric],
+        *,
+        end_time: Optional[Timestamp] = None,
+        granularity: Optional[Duration] = None,
+        page_size: Optional[int] = None,
+        page_token: Optional[str] = None,
+    ) -> Iterator[EndpointMetricSeries]:
+        """Read the metrics of an AI Search endpoint over a time range. A series for an index is returned only if
+        the caller can access that index: series for indexes the caller cannot access or that no longer exist
+        are omitted, and so can series for an index created in the last minute. Series whose ``index_name`` is
+        ``UNKNOWN`` or empty are returned. The request fails if access cannot be determined. Series not split
+        by ``index_name`` cover every index on the endpoint. Series are returned in pages, ordered by metric
+        name, percentile and labels.
+
+        :param name: str
+          Full resource name of the endpoint. Format: ``workspaces/{workspace_id}/endpoints/{endpoint_id}``
+        :param start_time: Timestamp
+          Start of the time range, rounded down to the minute. Must be within the last 169 hours.
+        :param metrics: List[:class:`EndpointMetric`]
+          Metrics to read. Must not be empty. Each entry names a metric and optionally narrows it with labels
+          or a percentile.
+        :param end_time: Timestamp (optional)
+          End of the time range, rounded down to the minute. Defaults to the current time. Must be later than
+          ``start_time``.
+        :param granularity: Duration (optional)
+          Requested interval between data points, in whole seconds. Defaults to 60 seconds, which is also the
+          minimum. The server may return a finer or coarser interval, such as one point per hour for peak
+          metrics; read the interval from the returned points.
+        :param page_size: int (optional)
+          Maximum number of series to return in one page. Must not be negative. Defaults to 100; values above
+          10000 are reduced to 10000.
+        :param page_token: str (optional)
+          Page token from a previous response. If not provided, returns the first page. All other request
+          fields except ``page_size`` must match the request that returned the token. Later pages keep the end
+          time of the first page, so a read without ``end_time`` covers one time range across pages.
+
+        :returns: Iterator over :class:`EndpointMetricSeries`
+        """
+
+        body = {}
+        if end_time is not None:
+            body["end_time"] = end_time.ToJsonString()
+        if granularity is not None:
+            body["granularity"] = granularity.ToJsonString()
+        if metrics is not None:
+            body["metrics"] = [v.as_dict() for v in metrics]
+        if page_size is not None:
+            body["page_size"] = page_size
+        if page_token is not None:
+            body["page_token"] = page_token
+        if start_time is not None:
+            body["start_time"] = start_time.ToJsonString()
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        cfg = self._api._cfg
+        if cfg.workspace_id:
+            headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
+
+        while True:
+            json = self._api.do("POST", f"/api/2.0/ai-search/{name}/metrics", body=body, headers=headers)
+            if "series" in json:
+                for v in json["series"]:
+                    yield EndpointMetricSeries.from_dict(v)
+            if "next_page_token" not in json or not json["next_page_token"]:
+                return
+            body["page_token"] = json["next_page_token"]
+
     def query_index(
         self,
         name: str,
@@ -1612,27 +2303,35 @@ class AiSearchAPI:
           Full resource name of the index to query. Format:
           ``workspaces/{workspace_id}/endpoints/{endpoint_id}/indexes/{index_id}``
         :param columns: List[str]
-          Column names to include in each result row.
+          Columns to include in each result row. Only columns that are part of the index can be returned.
         :param columns_to_rerank: List[str] (optional)
           Columns whose values are sent to the reranker.
         :param facets: List[str] (optional)
           Facets to compute over the matched results (e.g. ``"category TOP 5"``).
         :param filters_json: str (optional)
-          JSON string describing query filters (e.g. ``{"id >": 5}``).
+          JSON object of filters to apply, serialized as a string. Each key is a column name with an optional
+          operator suffix such as ``<``, ``>=``, ``NOT``, or ``OR``, and each value is the value to compare
+          against. Only columns that are part of the index can be filtered. See
+          https://docs.databricks.com/aws/en/ai-search/query-ai-search#filters for the supported operators.
         :param max_results: int (optional)
-          Maximum number of results to return (the legacy ``num_results``). Defaults to 10.
+          Maximum number of results to return. Defaults to 10. It corresponds to ``num_results`` in the Vector
+          Search API.
         :param query_columns: List[str] (optional)
           Text columns to search for ``query_text``. When empty, all text columns are searched.
         :param query_text: str (optional)
-          Query text. Required for Delta Sync indexes that compute embeddings from a model endpoint.
+          Query text. Required for Delta Sync indexes that compute embeddings from a model endpoint, and for
+          ``HYBRID`` and ``FULL_TEXT`` queries.
         :param query_type: str (optional)
-          Query type: ``ANN``, ``HYBRID``, or ``FULL_TEXT``. Defaults to ``ANN``.
+          Query type: ``ANN`` for vector similarity search, ``HYBRID`` for combined vector and keyword search,
+          or ``FULL_TEXT`` for keyword search without embeddings. Defaults to ``ANN``.
         :param query_vector: List[float] (optional)
           Query vector. Required for Direct Access indexes and Delta Sync indexes with self-managed vectors.
         :param reranker: :class:`RerankerConfig` (optional)
-          If set, results are reranked before being returned.
+          If set, results are reranked before being returned. See
+          https://docs.databricks.com/aws/en/ai-search/query-ai-search#rerank for details.
         :param score_threshold: float (optional)
-          Score threshold for the approximate nearest-neighbor search. Defaults to 0.0.
+          Score threshold for the approximate nearest-neighbor search; results that score below it are not
+          returned. Defaults to 0.0.
         :param sort_columns: List[str] (optional)
           Sort clauses, e.g. ``["rating DESC", "price ASC"]``. Overrides relevance ordering.
 
@@ -1712,7 +2411,7 @@ class AiSearchAPI:
           Full resource name of the index to scan. Format:
           ``workspaces/{workspace_id}/endpoints/{endpoint_id}/indexes/{index_id}``
         :param page_size: int (optional)
-          Maximum number of rows to return in this page.
+          Maximum number of rows to return in this page. Defaults to 10.
         :param page_token: str (optional)
           Page token from a previous response; if unset, scanning starts from the beginning.
 
@@ -1737,8 +2436,9 @@ class AiSearchAPI:
         return ScanIndexResponse.from_dict(res)
 
     def sync_index(self, name: str) -> SyncIndexResponse:
-        """Synchronize a Delta Sync AI Search index with its source Delta table. Applies only to Delta Sync
-        indexes; Direct Access indexes are written via the data-plane upsert path.
+        """Start a sync of a Delta Sync AI Search index with its source Delta table. Use it with ``TRIGGERED``
+        pipelines; ``CONTINUOUS`` pipelines sync automatically. Direct Access indexes are written through
+        UpsertData instead.
 
         :param name: str
           Full resource name of the index to synchronize. Must be a Delta Sync index. Format:
@@ -1761,20 +2461,21 @@ class AiSearchAPI:
         return SyncIndexResponse.from_dict(res)
 
     def update_endpoint(self, name: str, endpoint: Endpoint, update_mask: FieldMask) -> Endpoint:
-        """Update an existing AI Search endpoint. Multi-bucket masks are supported and dispatched in
-        deterministic bucket order: budget policy, custom tags, throughput, then scaling/replicas. Per-bucket
-        dispatch is not atomic across buckets — if a later bucket fails, earlier buckets may already have
-        been applied.
+        """Update an existing AI Search endpoint. Only the fields named in ``update_mask`` change. The server
+        applies a mask that spans several settings, such as ``budget_policy_id`` and ``custom_tags``, one
+        setting at a time, so if a later setting fails, the earlier ones may already have been applied.
 
         :param name: str
-          Name of the AI Search endpoint. Server-assigned full resource path
-          (``workspaces/{workspace}/endpoints/{endpoint}``) on output. On create, the user-supplied short name
-          is conveyed via ``CreateEndpointRequest.endpoint_id``; the server composes the full ``name`` and
-          returns it on the response.
+          Full resource name of the endpoint, in the form
+          ``workspaces/{workspace_id}/endpoints/{endpoint_id}``. On create, the server composes it from
+          ``parent`` and ``endpoint_id`` and ignores any value supplied in the request body.
         :param endpoint: :class:`Endpoint`
           The Endpoint resource to update. ``endpoint.name`` carries the full resource path.
         :param update_mask: FieldMask
-          The list of fields to update.
+          Comma-separated list of ``Endpoint`` fields to update. The updatable fields are
+          ``budget_policy_id``, ``usage_policy_id``, ``custom_tags``, ``replica_count``, and ``target_qps``.
+          ``target_qps`` cannot be updated together with ``replica_count`` or with ``throughput_info`` that
+          requests replicas. The server rejects nested paths and unknown fields.
 
         :returns: :class:`Endpoint`
         """
@@ -1802,7 +2503,10 @@ class AiSearchAPI:
           Full resource name of the index. Must be a Direct Access index. Format:
           ``workspaces/{workspace_id}/endpoints/{endpoint_id}/indexes/{index_id}``
         :param inputs_json: str
-          JSON document describing the rows to upsert.
+          JSON array of the rows to insert or update, serialized as a string. Each element is an object that
+          maps column names to values and must include the primary key column; vector columns are given as
+          arrays of numbers. A row whose primary key already exists is overwritten. The array must not be
+          empty.
 
         :returns: :class:`UpsertDataResponse`
         """

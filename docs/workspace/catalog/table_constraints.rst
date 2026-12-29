@@ -19,6 +19,9 @@
 
         Creates a new table constraint.
 
+        A foreign key can only be created after the key that it references exists on the parent table.
+        Constraints cannot be declared on views.
+
         For the table constraint creation to succeed, the user must satisfy both of these conditions:
 
         - the user must have the **USE_CATALOG** privilege on the table's parent catalog, the **USE_SCHEMA**
@@ -28,8 +31,9 @@
           parent table's schema, and be the owner of the referenced parent table.
 
         :param full_name_arg: str
-          The full name of the table referenced by the constraint.
+          The full name of the table to declare the constraint on, in the form ``catalog.schema.table``.
         :param constraint: :class:`TableConstraint`
+          The constraint to create. Set either ``primary_key_constraint`` or ``foreign_key_constraint``.
 
         :returns: :class:`TableConstraint`
         
@@ -47,7 +51,7 @@
           the table's schema, and be the owner of the table.
 
         :param full_name: str
-          Full name of the table referenced by the constraint.
+          The full name of the table that the constraint is declared on, in the form ``catalog.schema.table``.
         :param constraint_name: str
           The name of the constraint to delete.
         :param cascade: bool

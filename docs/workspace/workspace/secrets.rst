@@ -42,36 +42,23 @@
         The scope name must consist of alphanumeric characters, dashes, underscores, and periods, and may not
         exceed 128 characters.
 
-        Example request:
-
-        .. code::
-
-        { "scope": "my-simple-databricks-scope", "initial_manage_principal": "users" "scope_backend_type":
-        "databricks|azure_keyvault",
-
-        below is only required if scope type is azure_keyvault
-
-        "backend_azure_keyvault": { "resource_id":
-        "/subscriptions/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx/resourceGroups/xxxx/providers/Microsoft.KeyVault/vaults/xxxx",
-        "tenant_id": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", "dns_name": "https://xxxx.vault.azure.net/", } }
-
         If ``initial_manage_principal`` is specified, the initial ACL applied to the scope is applied to the
         supplied principal (user or group) with ``MANAGE`` permissions. The only supported principal for this
         option is the group ``users``, which contains all users in the workspace. If
         ``initial_manage_principal`` is not specified, the initial ACL with ``MANAGE`` permission applied to
         the scope is assigned to the API request issuer's user identity.
 
-        If ``scope_backend_type`` is ``azure_keyvault``, a secret scope is created with secrets from a given
-        Azure KeyVault. The caller must provide the keyvault_resource_id and the tenant_id for the key vault.
-        If ``scope_backend_type`` is ``databricks`` or is unspecified, an empty secret scope is created and
-        stored in Databricks's own storage.
+        If ``scope_backend_type`` is ``AZURE_KEYVAULT``, a secret scope is created with secrets from an
+        existing Azure key vault. The caller must provide the key vault's resource ID and DNS name in
+        ``backend_azure_keyvault``. If ``scope_backend_type`` is ``DATABRICKS`` or is unspecified, an empty
+        secret scope is created and stored in Databricks-managed storage.
 
         Throws ``RESOURCE_ALREADY_EXISTS`` if a scope with the given name already exists. Throws
         ``RESOURCE_LIMIT_EXCEEDED`` if maximum number of scopes in the workspace is exceeded. Throws
         ``INVALID_PARAMETER_VALUE`` if the scope name is invalid. Throws ``BAD_REQUEST`` if request violated
-        constraints. Throws ``CUSTOMER_UNAUTHORIZED`` if normal user attempts to create a scope with name
-        reserved for databricks internal usage. Throws ``UNAUTHENTICATED`` if unable to verify user access
-        permission on Azure KeyVault
+        constraints. Throws ``CUSTOMER_UNAUTHORIZED`` if the scope name is reserved for Databricks internal
+        use. Throws ``UNAUTHENTICATED`` if Databricks cannot verify the caller's access to the Azure key
+        vault.
 
         :param scope: str
           Scope name requested by the user. Scope names are unique.
@@ -80,7 +67,7 @@
         :param initial_manage_principal: str (optional)
           The principal that is initially granted ``MANAGE`` permission to the created scope.
         :param scope_backend_type: :class:`ScopeBackendType` (optional)
-          The backend type the scope will be created with. If not specified, will default to ``DATABRICKS``
+          The backend type of the new scope. Defaults to ``DATABRICKS``.
 
 
         
@@ -90,12 +77,6 @@
         Deletes the given ACL on the given scope.
 
         Users must have the ``MANAGE`` permission to invoke this API.
-
-        Example request:
-
-        .. code::
-
-        { "scope": "my-secret-scope", "principal": "data-scientists" }
 
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope, principal, or ACL exists. Throws
         ``PERMISSION_DENIED`` if the user does not have permission to make this API call. Throws
@@ -113,15 +94,8 @@
 
         Deletes a secret scope.
 
-        Example request:
-
-        .. code::
-
-        { "scope": "my-secret-scope" }
-
         Throws ``RESOURCE_DOES_NOT_EXIST`` if the scope does not exist. Throws ``PERMISSION_DENIED`` if the
-        user does not have permission to make this API call. Throws ``BAD_REQUEST`` if system user attempts to
-        delete internal secret scope.
+        user does not have permission to make this API call.
 
         :param scope: str
           Name of the scope to delete.
@@ -134,16 +108,9 @@
         Deletes the secret stored in this secret scope. You must have ``WRITE`` or ``MANAGE`` permission on
         the Secret Scope.
 
-        Example request:
-
-        .. code::
-
-        { "scope": "my-secret-scope", "key": "my-secret-key" }
-
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope or secret exists. Throws
         ``PERMISSION_DENIED`` if the user does not have permission to make this API call. Throws
-        ``BAD_REQUEST`` if system user attempts to delete an internal secret, or request is made against Azure
-        KeyVault backed scope.
+        ``BAD_REQUEST`` if the request is made against an Azure Key Vault-backed scope.
 
         :param scope: str
           The name of the scope that contains the secret to delete.
@@ -159,12 +126,6 @@
 
         Users must have the ``MANAGE`` permission to invoke this API.
 
-        Example response:
-
-        .. code::
-
-        { "principal": "data-scientists", "permission": "READ" }
-
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``PERMISSION_DENIED`` if the
         user does not have permission to make this API call. Throws ``INVALID_PARAMETER_VALUE`` if the
         permission or principal is invalid.
@@ -179,30 +140,18 @@
 
     .. py:method:: get_secret(scope: str, key: str) -> GetSecretResponse
 
-        Gets a secret for a given key and scope. This API can only be called from the DBUtils interface. Users
-        need the READ permission to make this call.
+        Gets the bytes representation of a secret value for the specified scope and key. Users need the READ
+        permission to make this call.
 
-        Example response:
-
-        .. code::
-
-        { "key": "my-string-key", "value": <bytes of the secret value> }
-
-        Note that the secret value returned is in bytes. The interpretation of the bytes is determined by the
-        caller in DBUtils and the type the data is decoded into.
+        The secret value is returned as bytes regardless of whether it was written with ``string_value`` or
+        ``bytes_value``, so the caller decides how to decode it. Values returned by this API are not redacted.
 
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret or secret scope exists. Throws
-        ``PERMISSION_DENIED`` if the user does not have permission to make this API call.
-
-        Note: This is explicitly an undocumented API. It also doesn't need to be supported for the /preview
-        prefix, because it's not a customer-facing API (i.e. only used for DBUtils SecretUtils to fetch
-        secrets).
-
-        Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope or secret exists. Throws ``BAD_REQUEST`` if
-        normal user calls get secret outside of a notebook. AKV specific errors: Throws
-        ``INVALID_PARAMETER_VALUE`` if secret name is not alphanumeric or too long. Throws
-        ``PERMISSION_DENIED`` if secret manager cannot access AKV with 403 error Throws ``MALFORMED_REQUEST``
-        if secret manager cannot access AKV with any other 4xx error
+        ``PERMISSION_DENIED`` if the user does not have permission to make this API call. Azure Key
+        Vault-backed scopes can also return the following errors: Throws ``INVALID_PARAMETER_VALUE`` if the
+        secret name is not alphanumeric or is too long. Throws ``PERMISSION_DENIED`` if Databricks cannot
+        access the key vault (HTTP 403). Throws ``MALFORMED_REQUEST`` if Databricks cannot access the key
+        vault with any other 4xx error.
 
         :param scope: str
           The name of the scope that contains the secret.
@@ -241,13 +190,6 @@
 
         Users must have the ``MANAGE`` permission to invoke this API.
 
-        Example response:
-
-        .. code::
-
-        { "acls": [{ "principal": "admins", "permission": "MANAGE" },{ "principal": "data-scientists",
-        "permission": "READ" }] }
-
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``PERMISSION_DENIED`` if the
         user does not have permission to make this API call.
 
@@ -271,13 +213,6 @@
             scopes = w.secrets.list_scopes()
 
         Lists all secret scopes available in the workspace.
-
-        Example response:
-
-        .. code::
-
-        { "scopes": [{ "name": "my-databricks-scope", "backend_type": "DATABRICKS" },{ "name": "mount-points",
-        "backend_type": "DATABRICKS" }] }
 
         Throws ``PERMISSION_DENIED`` if the user does not have permission to make this API call.
 
@@ -312,15 +247,6 @@
 
         Lists the secret keys that are stored at this scope. This is a metadata-only operation; secret data
         cannot be retrieved using this API. Users need the READ permission to make this call.
-
-        Example response:
-
-        .. code::
-
-        { "secrets": [ { "key": "my-string-key"", "last_updated_timestamp": "1520467595000" }, { "key":
-        "my-byte-key", "last_updated_timestamp": "1520467595000" }, ] }
-
-        The lastUpdatedTimestamp returned is in milliseconds since epoch.
 
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``PERMISSION_DENIED`` if the
         user does not have permission to make this API call.
@@ -372,31 +298,16 @@
         - ``WRITE`` - Allowed to read and write to this secret scope.
         - ``READ`` - Allowed to read this secret scope and list what secrets are available.
 
-        Note that in general, secret values can only be read from within a command on a cluster (for example,
-        through a notebook). There is no API to read the actual secret value material outside of a cluster.
-        However, the user's permission will be applied based on who is executing the command, and they must
-        have at least READ permission.
-
         Users must have the ``MANAGE`` permission to invoke this API.
 
-        Example request:
-
-        .. code::
-
-        { "scope": "my-secret-scope", "principal": "data-scientists", "permission": "READ" }
-
-        The principal is a user or group name corresponding to an existing Databricks principal to be granted
-        or revoked access.
-
-        Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``RESOURCE_ALREADY_EXISTS``
-        if a permission for the principal already exists. Throws ``INVALID_PARAMETER_VALUE`` if the permission
-        or principal is invalid. Throws ``PERMISSION_DENIED`` if the user does not have permission to make
-        this API call.
+        Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``INVALID_PARAMETER_VALUE``
+        if the permission or principal is invalid. Throws ``PERMISSION_DENIED`` if the user does not have
+        permission to make this API call.
 
         :param scope: str
           The name of the scope to apply permissions to.
         :param principal: str
-          The principal in which the permission is applied.
+          The user name or group name of an existing Databricks principal that the permission applies to.
         :param permission: :class:`AclPermission`
           The permission level applied to the principal.
 
@@ -437,14 +348,8 @@
         exceed 128 characters. The maximum allowed secret value size is 128 KB. The maximum number of secrets
         in a given scope is 1000.
 
-        Example request:
-
-        .. code::
-
-        { "scope": "my-databricks-scope", "key": "my-string-key", "string_value": "foobar" }
-
-        The input fields "string_value" or "bytes_value" specify the type of the secret, which will determine
-        the value returned when the secret value is requested. Exactly one must be specified.
+        Exactly one of ``string_value`` or ``bytes_value`` must be specified. The server stores both kinds of
+        value as bytes and does not record which one was used.
 
         Throws ``RESOURCE_DOES_NOT_EXIST`` if no such secret scope exists. Throws ``RESOURCE_LIMIT_EXCEEDED``
         if maximum number of secrets in scope is exceeded. Throws ``INVALID_PARAMETER_VALUE`` if the request
@@ -453,13 +358,13 @@
         ``BAD_REQUEST`` if request is made against Azure KeyVault backed scope.
 
         :param scope: str
-          The name of the scope to which the secret will be associated with.
+          The name of the scope to store the secret in.
         :param key: str
           A unique name to identify the secret.
         :param bytes_value: str (optional)
-          If specified, value will be stored as bytes.
+          The secret value as raw bytes. The bytes must be base64-encoded in the JSON request body.
         :param string_value: str (optional)
-          If specified, note that the value will be stored in UTF-8 (MB4) form.
+          The secret value as text. The server stores it as the UTF-8 encoding of the string.
 
 
         

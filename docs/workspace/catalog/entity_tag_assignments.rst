@@ -43,7 +43,9 @@
         <https://docs.databricks.com/aws/en/admin/tag-policies/manage-permissions>`__.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param tag_key: str
@@ -57,7 +59,9 @@
         Gets a tag assignment for an Unity Catalog entity by tag key.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param tag_key: str
@@ -75,7 +79,9 @@
         which is the only indication that the end of results has been reached.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param max_results: int (optional)
@@ -101,7 +107,9 @@
         <https://docs.databricks.com/aws/en/admin/tag-policies/manage-permissions>`__.
 
         :param entity_type: str
-          The type of the entity to which the tag is assigned.
+          The type of the entity to which the tag is assigned. Canonical values are plural, kebab-case
+          strings, e.g. "catalogs", "schemas", "tables", "volumes", "model-versions", "model-services",
+          "mcp-services".
         :param entity_name: str
           The fully qualified name of the entity to which the tag is assigned
         :param tag_key: str

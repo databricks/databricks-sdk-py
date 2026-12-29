@@ -90,14 +90,22 @@ class DatabricksServiceExceptionWithDetailsProto:
 class DefaultWorkspaceBaseEnvironment:
     """A singleton resource representing the default workspace base environment configuration. This
     resource contains the workspace base environments that are used as defaults for serverless
-    notebooks and jobs in the workspace, for both CPU and GPU compute types."""
+    notebooks and jobs in the workspace, for both CPU and GPU compute types. Each default can
+    reference a Databricks-provided base environment or a base environment created in the workspace.
+
+    When cpu_workspace_base_environment or gpu_workspace_base_environment is unset, new serverless
+    notebooks for that compute type use the Databricks Standard base environment: the latest stable
+    standard environment version provided by Databricks, with no workspace base environment applied.
+    The workspace settings page shows this as Standard Latest."""
 
     cpu_workspace_base_environment: Optional[str] = None
-    """The default workspace base environment for CPU compute. Format:
+    """The default workspace base environment for CPU compute. If unset, CPU compute defaults to the
+    Databricks Standard base environment (Standard Latest). Format:
     workspace-base-environments/{workspace_base_environment}"""
 
     gpu_workspace_base_environment: Optional[str] = None
-    """The default workspace base environment for GPU compute. Format:
+    """The default workspace base environment for GPU compute. If unset, GPU compute defaults to the
+    Databricks Standard base environment (Standard Latest). Format:
     workspace-base-environments/{workspace_base_environment}"""
 
     name: Optional[str] = None
@@ -373,7 +381,7 @@ class WorkspaceBaseEnvironment:
     """Human-readable display name for the workspace base environment."""
 
     base_environment_type: Optional[BaseEnvironmentType] = None
-    """The type of base environment (CPU or GPU)."""
+    """The type of base environment (CPU or GPU). The default is ``CPU``."""
 
     create_time: Optional[Timestamp] = None
     """Timestamp when the environment was created."""
@@ -382,7 +390,9 @@ class WorkspaceBaseEnvironment:
     """User ID of the creator."""
 
     filepath: Optional[str] = None
-    """The WSFS or UC Volumes path to the environment YAML file."""
+    """The workspace file or Unity Catalog volume path to the YAML file that defines the environment
+    version and dependencies. The file name must end in ``.yaml`` or ``.yml``. Create and update
+    requests must set this field."""
 
     is_default: Optional[bool] = None
     """Whether this is the default environment for the workspace."""
@@ -391,17 +401,22 @@ class WorkspaceBaseEnvironment:
     """User ID of the last user who updated the environment."""
 
     message: Optional[str] = None
-    """Status message providing additional details about the environment status."""
+    """Status message providing additional details about the environment status. When the status is
+    ``FAILED``, the message contains the build error."""
 
     name: Optional[str] = None
     """The resource name of the workspace base environment. Format:
-    workspace-base-environments/{workspace-base-environment}"""
+    workspace-base-environments/{workspace-base-environment} The server ignores this field on create
+    and builds the name from ``workspace_base_environment_id``, or from ``display_name`` plus a
+    random suffix when no ID is given."""
 
     spec: Optional[EnvironmentSpec] = None
-    """The environment specification containing version and dependencies."""
+    """The environment specification containing version and dependencies, read from the YAML file at
+    ``filepath``."""
 
     status: Optional[WorkspaceBaseEnvironmentCacheStatus] = None
-    """The status of the materialized workspace base environment."""
+    """The status of the materialized workspace base environment, which the server builds from the YAML
+    file. The status is ``CREATED`` once the build has succeeded."""
 
     update_time: Optional[Timestamp] = None
     """Timestamp when the environment was last updated."""
@@ -534,7 +549,8 @@ class EnvironmentsAPI:
     ) -> CreateWorkspaceBaseEnvironmentOperation:
         """Creates a new WorkspaceBaseEnvironment. This is a long-running operation. The operation will
         asynchronously generate a materialized environment to optimize dependency resolution and is only
-        marked as done when the materialized environment has been successfully generated or has failed.
+        marked as done when the materialized environment has been successfully generated or has failed. Poll
+        the returned operation with GetOperation.
 
         :param workspace_base_environment: :class:`WorkspaceBaseEnvironment`
           Required. The workspace base environment to create.
@@ -574,7 +590,7 @@ class EnvironmentsAPI:
     def delete_workspace_base_environment(self, name: str):
         """Deletes a WorkspaceBaseEnvironment. Deleting a base environment may impact linked notebooks and jobs.
         This operation is irreversible and should be performed only when you are certain the environment is no
-        longer needed.
+        longer needed. Databricks-provided base environments cannot be deleted.
 
         :param name: str
           Required. The resource name of the workspace base environment to delete. Format:
@@ -595,7 +611,8 @@ class EnvironmentsAPI:
 
     def get_default_workspace_base_environment(self, name: str) -> DefaultWorkspaceBaseEnvironment:
         """Gets the default WorkspaceBaseEnvironment configuration for the workspace. Returns the current default
-        base environment settings for both CPU and GPU compute.
+        base environment settings for both CPU and GPU compute. An unset CPU or GPU field means that compute
+        type uses the Databricks Standard base environment.
 
         :param name: str
           A static resource name of the default workspace base environment. Format:
@@ -617,6 +634,11 @@ class EnvironmentsAPI:
 
     def get_operation(self, name: str) -> Operation:
         """Gets the status of a long-running operation. Clients can use this method to poll the operation result.
+        Create, update and refresh return an operation named ``operations/{workspace_base_environment_id}``.
+        The operation is done when the materialized environment build finishes. On success, ``response``
+        contains the WorkspaceBaseEnvironment with status ``CREATED``. When the status is ``FAILED``,
+        ``EXPIRED`` or ``INVALID``, ``error`` is set instead, and ``error.message`` carries the environment's
+        status message when one is available.
 
         :param name: str
           The name of the operation resource.
@@ -706,10 +728,11 @@ class EnvironmentsAPI:
         """Refreshes the materialized environment for a WorkspaceBaseEnvironment. This is a long-running
         operation. The operation will asynchronously regenerate the materialized environment and is only
         marked as done when the materialized environment has been successfully generated or has failed. The
-        existing materialized environment remains available until it expires.
+        existing materialized environment remains available until it expires. Poll the returned operation with
+        GetOperation. Databricks-provided base environments cannot be refreshed.
 
         :param name: str
-          Required. The resource name of the workspace base environment to delete. Format:
+          Required. The resource name of the workspace base environment to refresh. Format:
           workspace-base-environments/{workspace_base_environment}
 
         :returns: :class:`Operation`
@@ -733,7 +756,9 @@ class EnvironmentsAPI:
         self, name: str, default_workspace_base_environment: DefaultWorkspaceBaseEnvironment, update_mask: FieldMask
     ) -> DefaultWorkspaceBaseEnvironment:
         """Updates the default WorkspaceBaseEnvironment configuration for the workspace. Sets the specified base
-        environments as the workspace defaults for CPU and/or GPU compute.
+        environments as the workspace defaults for CPU and/or GPU compute. Unsetting a default makes that
+        compute type use the Databricks Standard base environment. The Standard base environment has no
+        resource name, so unsetting the field is the only way to select it.
 
         :param name: str
           The resource name of this singleton resource. Format: default-workspace-base-environment
@@ -746,7 +771,9 @@ class EnvironmentsAPI:
 
           To unset one or both defaults, include the field path(s) in the mask and omit them from the request
           body. To unset both, you must list both paths explicitly — the wildcard '*' cannot be used to
-          unset fields.
+          unset fields. Unsetting a default makes that compute type use the Databricks Standard base
+          environment. The Standard base environment has no resource name, so unsetting the field is the only
+          way to select it.
 
         :returns: :class:`DefaultWorkspaceBaseEnvironment`
         """
@@ -773,12 +800,17 @@ class EnvironmentsAPI:
         """Updates an existing WorkspaceBaseEnvironment. This is a long-running operation. The operation will
         asynchronously regenerate the materialized environment and is only marked as done when the
         materialized environment has been successfully generated or has failed. The existing materialized
-        environment remains available until it expires.
+        environment remains available until it expires. Poll the returned operation with GetOperation.
+        Databricks-provided base environments cannot be updated.
 
         :param name: str
+          The resource name of the workspace base environment to update. Format:
+          workspace-base-environments/{workspace_base_environment}
         :param workspace_base_environment: :class:`WorkspaceBaseEnvironment`
-          Required. The workspace base environment with updated fields. The name field is used to identify the
-          environment to update.
+          The workspace base environment with its new configuration. The ``name`` path parameter identifies
+          the environment to update. Set ``display_name`` and ``filepath`` on every update, even when they do
+          not change. An update keeps the stored ``base_environment_type``, but the YAML file is validated
+          against the type in the request, which defaults to ``CPU``, so also set it for a GPU environment.
 
         :returns: :class:`Operation`
         """
