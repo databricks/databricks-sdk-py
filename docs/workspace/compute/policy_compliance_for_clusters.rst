@@ -22,7 +22,8 @@
         :param cluster_id: str
           The ID of the cluster to cancel the pending enforcement for.
         :param allow_missing: bool (optional)
-          If true and no pending enforcement exists, the request will succeed but no action will be taken.
+          If true and no pending enforcement exists, the request will succeed but no action will be taken. If
+          false (the default) and no pending enforcement exists, the request fails.
 
         :returns: :class:`CancelPendingClusterEnforcementResponse`
         

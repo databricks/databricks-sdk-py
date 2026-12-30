@@ -25,6 +25,7 @@ Dataclasses
    environments
    files
    genieagents
+   genieagents_streaming
    geniemigrate
    iam
    iamv2

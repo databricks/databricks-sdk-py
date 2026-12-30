@@ -353,6 +353,11 @@ class GitInfo:
     branch: Optional[str] = None
     """Branch the source was deployed from."""
 
+    bundle_root_path: Optional[str] = None
+    """Path of the bundle root (the directory containing databricks.yml) relative to the Git repository
+    root. Uses forward slashes, with "." for the repository root. Up to 1,024 characters; must not
+    start with ``/`` or contain ``..`` segments. Unset when the path is unknown."""
+
     commit: Optional[str] = None
     """Commit SHA of the deployed source."""
 
@@ -364,6 +369,8 @@ class GitInfo:
         body = {}
         if self.branch is not None:
             body["branch"] = self.branch
+        if self.bundle_root_path is not None:
+            body["bundle_root_path"] = self.bundle_root_path
         if self.commit is not None:
             body["commit"] = self.commit
         if self.origin_url is not None:
@@ -375,6 +382,8 @@ class GitInfo:
         body = {}
         if self.branch is not None:
             body["branch"] = self.branch
+        if self.bundle_root_path is not None:
+            body["bundle_root_path"] = self.bundle_root_path
         if self.commit is not None:
             body["commit"] = self.commit
         if self.origin_url is not None:
@@ -384,7 +393,12 @@ class GitInfo:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> GitInfo:
         """Deserializes the GitInfo from a dictionary."""
-        return cls(branch=d.get("branch", None), commit=d.get("commit", None), origin_url=d.get("origin_url", None))
+        return cls(
+            branch=d.get("branch", None),
+            bundle_root_path=d.get("bundle_root_path", None),
+            commit=d.get("commit", None),
+            origin_url=d.get("origin_url", None),
+        )
 
 
 @dataclass
