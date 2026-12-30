@@ -129,6 +129,16 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. py:class:: BackfillRangeMode
+
+   How a backfill reads its requested time ranges.
+
+   .. py:attribute:: OUTPUT_RANGE
+      :value: "OUTPUT_RANGE"
+
+   .. py:attribute:: SOURCE_RANGE
+      :value: "SOURCE_RANGE"
+
 .. autoclass:: BackfillSource
    :members:
    :undoc-members:
@@ -1148,6 +1158,23 @@ These dataclasses are used in the SDK to represent API requests and responses fo
    :members:
    :undoc-members:
 
+.. autoclass:: MaterializationReadiness
+   :members:
+   :undoc-members:
+
+.. py:class:: MaterializationReadinessState
+
+   Readiness state of a materialized feature or materialization set.
+
+   .. py:attribute:: FAILED
+      :value: "FAILED"
+
+   .. py:attribute:: PENDING
+      :value: "PENDING"
+
+   .. py:attribute:: READY
+      :value: "READY"
+
 .. autoclass:: MaterializationRunProgress
    :members:
    :undoc-members:
@@ -1213,6 +1240,16 @@ These dataclasses are used in the SDK to represent API requests and responses fo
 .. autoclass:: MaterializationSuccessNotification
    :members:
    :undoc-members:
+
+.. py:class:: MaterializationView
+
+   Controls which readiness details are returned.
+
+   .. py:attribute:: MATERIALIZATION_VIEW_BASIC
+      :value: "MATERIALIZATION_VIEW_BASIC"
+
+   .. py:attribute:: MATERIALIZATION_VIEW_FULL
+      :value: "MATERIALIZATION_VIEW_FULL"
 
 .. autoclass:: MaterializedFeature
    :members:

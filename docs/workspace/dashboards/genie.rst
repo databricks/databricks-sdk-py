@@ -188,27 +188,28 @@
         :returns: :class:`GenieMessage`
         
 
-    .. py:method:: genie_create_eval_run(space_id: str [, benchmark_question_ids: Optional[List[str]]]) -> GenieEvalRunResponse
+    .. py:method:: genie_create_eval_run(space_id: str [, benchmark_question_ids: Optional[List[str]], execution_mode: Optional[GenieEvalExecutionMode]]) -> GenieEvalRunResponse
 
-        Starts a benchmark evaluation run that asks Genie each selected benchmark question in a Genie space
-        and compares every response with the benchmark SQL. The run executes asynchronously: the response is
-        the new run with its current status. If it is still running, poll with the get method until the status
-        is terminal.
+        Starts a benchmark evaluation run: Genie answers each selected benchmark question, and each response
+        is assessed against the benchmark's expected answer. The run executes asynchronously; poll it with
+        [Get a benchmark evaluation run](:method:genie/geniegetevalrun) until its status is terminal.
 
         :param space_id: str
           The ID associated with the Genie space where the evaluations will be executed.
         :param benchmark_question_ids: List[str] (optional)
-          List of benchmark question IDs to evaluate. These questions must exist in the specified Genie space.
-          If none are specified, then all benchmark questions are evaluated.
+          IDs of the benchmark questions to evaluate. When empty, every benchmark question for the Agent is
+          evaluated.
+        :param execution_mode: :class:`GenieEvalExecutionMode` (optional)
+          The mode Genie uses to answer the benchmark questions. The request is rejected if the requested
+          execution mode is not available for the workspace.
 
         :returns: :class:`GenieEvalRunResponse`
         
 
     .. py:method:: genie_get_eval_result_details(space_id: str, eval_run_id: str, result_id: str) -> GenieEvalResultDetails
 
-        Gets the full result for one benchmark question in an evaluation run: its assessment and the reasons
-        for it, Genie's response with the SQL execution result, and the expected response from the benchmark.
-        The result must belong to the given run.
+        Gets the full result for one benchmark question in an evaluation run: the assessment and its reasons,
+        Genie's response, and the expected response. The result must belong to the given run.
 
         :param space_id: str
           The ID associated with the Genie space where the evaluation run is located.
@@ -244,7 +245,7 @@
         :param eval_run_id: str
           The unique identifier for the evaluation run.
         :param page_size: int (optional)
-          Maximum number of eval results to return per page.
+          Maximum number of results to return per page.
         :param page_token: str (optional)
           Opaque token to retrieve the next page of results.
 

@@ -1596,12 +1596,21 @@ class CompletedJob:
 
 @dataclass
 class Compute:
+    accelerator_pool_id: Optional[str] = None
+    """ID of the GPU Pool to run on, ``AUTO`` to let AI Runtime pick an accessible pool for the
+    accelerator type, or ``ON_DEMAND`` for on-demand capacity. Requires ``hardware_accelerator``; a
+    named pool must be accessible in the workspace and support that accelerator type. An invalid or
+    inaccessible pool, or ``AUTO`` with no usable pool, fails the run rather than falling back to
+    on-demand capacity. When omitted, the notebook's or workspace's GPU pool setting applies."""
+
     hardware_accelerator: Optional[compute.HardwareAcceleratorType] = None
     """Hardware accelerator configuration for Serverless GPU workloads."""
 
     def as_dict(self) -> dict:
         """Serializes the Compute into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.accelerator_pool_id is not None:
+            body["accelerator_pool_id"] = self.accelerator_pool_id
         if self.hardware_accelerator is not None:
             body["hardware_accelerator"] = self.hardware_accelerator.value
         return body
@@ -1609,6 +1618,8 @@ class Compute:
     def as_shallow_dict(self) -> dict:
         """Serializes the Compute into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.accelerator_pool_id is not None:
+            body["accelerator_pool_id"] = self.accelerator_pool_id
         if self.hardware_accelerator is not None:
             body["hardware_accelerator"] = self.hardware_accelerator
         return body
@@ -1616,7 +1627,10 @@ class Compute:
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> Compute:
         """Deserializes the Compute from a dictionary."""
-        return cls(hardware_accelerator=_enum(d, "hardware_accelerator", compute.HardwareAcceleratorType))
+        return cls(
+            accelerator_pool_id=d.get("accelerator_pool_id", None),
+            hardware_accelerator=_enum(d, "hardware_accelerator", compute.HardwareAcceleratorType),
+        )
 
 
 @dataclass
@@ -3425,10 +3439,9 @@ class GitSource:
 
 @dataclass
 class IncrementalRefreshConfig:
-    """Configuration for Power BI incremental refresh applied to all IMPORT mode tables. When set,
-    IMPORT tables with incremental_refresh_datetime_column will use date-based partitioning for
-    incremental imports instead of full refreshes. The refresh windows and mode are shared across
-    all tables; the partition column is specified per-table on PowerBiTable."""
+    """Configuration for Power BI incremental refresh on IMPORT mode tables. When set, IMPORT tables
+    with incremental_refresh_datetime_column will use date-based partitioning for incremental
+    imports instead of full refreshes."""
 
     archive_window_granularity: Optional[RefreshGranularity] = None
     """Granularity for the archive window. Default: MONTH"""
@@ -6008,17 +6021,17 @@ class PowerBiTable:
 
     detect_data_changes_column: Optional[str] = None
     """The column used for Power BI's "detect data changes" polling expression on this table. When the
-    task's IncrementalRefreshConfig.detect_data_changes is true, Power BI evaluates MAX(this_column)
-    per partition and skips partitions whose value hasn't changed since the previous refresh. Falls
-    back to incremental_refresh_datetime_column when unset, which is fine for the common case where
-    the partition column is also a good change-detection signal. Set this explicitly when you want
-    to partition on one column (e.g., event_date) but detect changes on another (e.g.,
-    last_modified_at)."""
+    effective IncrementalRefreshConfig.detect_data_changes is true, Power BI evaluates
+    MAX(this_column) per partition and skips partitions whose value hasn't changed since the
+    previous refresh. Falls back to incremental_refresh_datetime_column when unset, which is fine
+    for the common case where the partition column is also a good change-detection signal. Set this
+    explicitly when you want to partition on one column (e.g., event_date) but detect changes on
+    another (e.g., last_modified_at)."""
 
     incremental_refresh_datetime_column: Optional[str] = None
     """The datetime column used for incremental refresh partitioning on this table. e.g., "order_date",
-    "updated_at" Only applicable when the task has incremental_refresh_config set and this table
-    uses IMPORT storage mode."""
+    "updated_at" Only applicable when an incremental refresh policy is set and this table uses
+    IMPORT mode."""
 
     name: Optional[str] = None
     """The table name in Databricks"""
