@@ -37,11 +37,12 @@
 
     .. py:method:: create_sandbox(sandbox: Sandbox, sandbox_id: str) -> Sandbox
 
-        Creates a sandbox with the given ``sandbox_id`` and starts provisioning it. Provisioning is
-        asynchronous: the response usually shows the sandbox in ``SANDBOX_STATE_PENDING``, so poll GetSandbox
-        until the state is ``SANDBOX_STATE_RUNNING`` before running commands in it. A sandbox that fails to
-        provision ends in ``SANDBOX_STATE_STOPPED``. Returns ALREADY_EXISTS if a sandbox with the same ID
-        already exists in the workspace.
+        Creates a sandbox with the given ``sandbox_id`` and starts provisioning it asynchronously. The
+        response includes the sandbox's current state in ``status.state``. If the state is
+        ``SANDBOX_STATE_RUNNING``, you can run commands immediately. If the state is
+        ``SANDBOX_STATE_PENDING``, you can poll GetSandbox to check when the sandbox is running. A sandbox
+        that fails to provision ends in ``SANDBOX_STATE_STOPPED``. Returns ALREADY_EXISTS if a sandbox with
+        the same ID already exists in the workspace.
 
         :param sandbox: :class:`Sandbox`
           The sandbox to create. An empty body creates a sandbox with the default configuration.

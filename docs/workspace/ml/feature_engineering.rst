@@ -6,7 +6,7 @@
 
     Feature Engineering provides APIs for managing features and materialized features.
 
-    .. py:method:: backfill_features(feature_full_names: List[str], backfill_ranges: List[BackfillRange] [, budget_policy_id: Optional[str], request_id: Optional[str], tags: Optional[Dict[str, str]]]) -> BackfillFeaturesOperation
+    .. py:method:: backfill_features(feature_full_names: List[str], backfill_ranges: List[BackfillRange] [, budget_policy_id: Optional[str], range_mode: Optional[BackfillRangeMode], request_id: Optional[str], tags: Optional[Dict[str, str]]]) -> BackfillFeaturesOperation
 
         Backfill features.
 
@@ -15,10 +15,13 @@
           the same offset. The interval is the slide_duration of a sliding window or the window_duration of a
           tumbling window.
         :param backfill_ranges: List[:class:`BackfillRange`]
-          Time ranges of source data to backfill. Ranges must not overlap.
+          Time ranges to backfill: ranges of source data, or of feature value times when range_mode is
+          OUTPUT_RANGE. Ranges must not overlap.
         :param budget_policy_id: str (optional)
           The budget policy ID, in UUID format, used to attribute the serverless compute cost of this
           backfill. If not specified, a default budget policy may be applied.
+        :param range_mode: :class:`BackfillRangeMode` (optional)
+          How to read backfill_ranges. Defaults to SOURCE_RANGE.
         :param request_id: str (optional)
           Idempotency token for the request.
         :param tags: Dict[str,str] (optional)
@@ -223,23 +226,27 @@
         :returns: :class:`KafkaConfig`
         
 
-    .. py:method:: get_materialization_set(materialization_set_id: str) -> MaterializationSet
+    .. py:method:: get_materialization_set(materialization_set_id: str [, view: Optional[MaterializationView]]) -> MaterializationSet
 
         Get a materialization set and the materialized features in it. A set whose materialized feature
         members have all been deleted is returned with an empty member list.
 
         :param materialization_set_id: str
           The ID of the materialization set.
+        :param view: :class:`MaterializationView` (optional)
+          Which readiness details to return.
 
         :returns: :class:`MaterializationSet`
         
 
-    .. py:method:: get_materialized_feature(materialized_feature_id: str) -> MaterializedFeature
+    .. py:method:: get_materialized_feature(materialized_feature_id: str [, view: Optional[MaterializationView]]) -> MaterializedFeature
 
         Get a materialized feature.
 
         :param materialized_feature_id: str
           The ID of the materialized feature.
+        :param view: :class:`MaterializationView` (optional)
+          Which readiness details to return.
 
         :returns: :class:`MaterializedFeature`
         
@@ -443,7 +450,8 @@
           materializations retain their existing pause settings.
         :param update_mask: FieldMask
           The fields to update, relative to the materialization set. Supported values are
-          ``materialized_features``, ``*``, and the pause-only paths
+          ``materialized_features``, ``*``, the notifications-only path
+          ``materialized_features.*.notifications``, and the pause-only paths
           ``materialized_features.*.cron_schedule_trigger.paused`` and
           ``materialized_features.*.table_trigger.paused``.
 
@@ -453,6 +461,11 @@
 
           Broad masks support changing pause and notifications together. Include every member to preserve
           membership. An omitted ``paused`` is reset to ``false``.
+
+          The notifications-only path updates the batch jobs for the supplied members. Identify each member by
+          feature name, online store name (for online destinations), and streaming mode, as for pause-only
+          paths. Omitted notifications clear them for the affected job. Omitted members stay in the set. Other
+          fields are ignored. This path cannot be combined with broad or pause-only paths.
 
           Pause-only paths may be combined with each other, but cannot be mixed with ``materialized_features``
           or ``*``, whose omitted-member semantics differ. Each supplied member identifies an existing member

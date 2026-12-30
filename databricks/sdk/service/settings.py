@@ -1190,7 +1190,9 @@ class CrossWorkspacePolicy:
     """Cross-workspace controls for the workspaces bound to this account network policy."""
 
     allow_rules: Optional[List[CrossWorkspacePolicyCrossWorkspaceRule]] = None
-    """Evaluated in restricted mode; compatibility permits only its backfilled egress rule."""
+    """Rules that allow cross-workspace traffic in RESTRICTED_ACCESS mode. COMPATIBILITY_MODE accepts
+    only the rule that Databricks creates when it migrates the workspace destinations previously
+    allowed for egress, which keeps those destinations reachable."""
 
     deny_rules: Optional[List[CrossWorkspacePolicyCrossWorkspaceRule]] = None
     """Evaluated at ingress only, before allow rules."""

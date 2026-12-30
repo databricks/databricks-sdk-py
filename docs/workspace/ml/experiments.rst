@@ -73,7 +73,8 @@
 
     .. py:method:: create_issue(parent: str, issue: Issue [, issue_id: Optional[str]]) -> Issue
 
-        Creates an issue in an experiment.
+        Creates an issue in an experiment. An experiment can have at most 500 Issues, of any status; creating
+        one more fails with RESOURCE_EXHAUSTED, and deleting Issues makes room.
 
         :param parent: str
           The experiment to create the Issue in, as ``experiments/{experiment}``, where ``{experiment}`` is

@@ -68,6 +68,7 @@ from databricks.sdk.mixins.files import DbfsExt, FilesExt
 from databricks.sdk.mixins.compute import ClustersExt
 from databricks.sdk.mixins.workspace import WorkspaceExt
 from databricks.sdk.mixins.open_ai_client import ServingEndpointsExt
+from databricks.sdk.mixins.genie_agents import GenieAgentsExt
 from databricks.sdk.mixins.jobs import JobsExt
 from databricks.sdk.mixins.sandbox import SandboxExt
 from databricks.sdk.oauth import AuthorizationDetail
@@ -450,7 +451,7 @@ class WorkspaceClient:
         self._forecasting = pkg_ml.ForecastingAPI(self._api_client)
         self._functions = pkg_catalog.FunctionsAPI(self._api_client)
         self._genie = pkg_dashboards.GenieAPI(self._api_client)
-        self._genie_agents = pkg_genieagents.GenieAgentsAPI(self._api_client)
+        self._genie_agents = GenieAgentsExt(self._api_client)
         self._genie_migrate = pkg_geniemigrate.GenieMigrateAPI(self._api_client)
         self._git_credentials = pkg_workspace.GitCredentialsAPI(self._api_client)
         self._global_init_scripts = pkg_compute.GlobalInitScriptsAPI(self._api_client)
@@ -838,7 +839,7 @@ class WorkspaceClient:
         return self._genie
 
     @property
-    def genie_agents(self) -> pkg_genieagents.GenieAgentsAPI:
+    def genie_agents(self) -> GenieAgentsExt:
         """Genie provides a no-code experience for business users, powered by AI/BI."""
         return self._genie_agents
 

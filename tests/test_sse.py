@@ -1,6 +1,8 @@
 import io
+import socket
 import threading
 import time
+from http.client import HTTPException, IncompleteRead
 from types import SimpleNamespace
 
 import pytest
@@ -323,6 +325,42 @@ def test_event_stream_releases_the_connection_when_it_yields_the_terminal_event(
         event = next(stream)
 
         assert (event, response.raw.closed) == ({"done": True}, True)
+
+
+@pytest.mark.parametrize("legacy_read1", [False, True], ids=["urllib3-read1", "http-client-read1"])
+@pytest.mark.parametrize(
+    "error",
+    [
+        socket.timeout("read timed out"),
+        OSError("socket closed"),
+        HTTPException("bad response"),
+        IncompleteRead(b"x", 2),
+    ],
+    ids=["socket-timeout", "os-error", "http-error", "incomplete-read"],
+)
+def test_event_stream_wraps_errors_from_both_read1_paths(legacy_read1, error):
+    class FailingReader(io.BytesIO):
+        # urllib3 1.x reads from http.client directly, so its exceptions are not normalized.
+        def read1(self, size, **kwargs):
+            if self.tell() == 0:
+                return super().read1(size)
+            raise error
+
+    reader = FailingReader(sse_frame("progress", {"n": 1}))
+    response = requests.Response()
+    response.raw = SimpleNamespace(_fp=reader, close=reader.close) if legacy_read1 else reader
+    stream = EventStream(response, convert=lambda frame: frame.json(), is_terminal=lambda event: False)
+
+    first = next(stream)
+    with pytest.raises(StreamInterruptedError) as raised:
+        next(stream)
+
+    assert (first, type(raised.value), raised.value.__cause__, reader.closed) == (
+        {"n": 1},
+        StreamInterruptedError,
+        error,
+        True,
+    )
 
 
 class _BodyWithoutRead1:

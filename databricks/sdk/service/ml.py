@@ -610,7 +610,8 @@ class BackfillOperationMetadata:
     backfill_ranges: Optional[List[BackfillRange]] = None
     """The requested time ranges, each aligned outward to the boundaries at which the features emit
     values. Ranges that overlap after alignment are combined into one. The backfill stops at the
-    most recent materialized values, so a range may extend past the values that it recomputed."""
+    most recent materialized values, so a range may extend past the values that it recomputed. With
+    range_mode OUTPUT_RANGE, these are ranges of feature value times instead of source data."""
 
     estimated_end_time: Optional[Timestamp] = None
     """Estimated completion time of offline feature computation. Unset before any progress is made,
@@ -641,6 +642,9 @@ class BackfillOperationMetadata:
     """The phase the backfill is in now. Unset when the backfill isn't running or when feature_statuses
     is empty."""
 
+    range_mode: Optional[BackfillRangeMode] = None
+    """How backfill_ranges are read."""
+
     state: Optional[BackfillOperationMetadataState] = None
     """Current state of the backfill."""
 
@@ -663,6 +667,8 @@ class BackfillOperationMetadata:
             body["percent_complete"] = self.percent_complete
         if self.phase is not None:
             body["phase"] = self.phase.value
+        if self.range_mode is not None:
+            body["range_mode"] = self.range_mode.value
         if self.state is not None:
             body["state"] = self.state.value
         return body
@@ -686,6 +692,8 @@ class BackfillOperationMetadata:
             body["percent_complete"] = self.percent_complete
         if self.phase is not None:
             body["phase"] = self.phase
+        if self.range_mode is not None:
+            body["range_mode"] = self.range_mode
         if self.state is not None:
             body["state"] = self.state
         return body
@@ -702,6 +710,7 @@ class BackfillOperationMetadata:
             offline_rows_written=_int64(d, "offline_rows_written"),
             percent_complete=d.get("percent_complete", None),
             phase=_enum(d, "phase", BackfillOperationMetadataPhase),
+            range_mode=_enum(d, "range_mode", BackfillRangeMode),
             state=_enum(d, "state", BackfillOperationMetadataState),
         )
 
@@ -726,11 +735,13 @@ class BackfillOperationMetadataState(Enum):
 
 @dataclass
 class BackfillRange:
-    """A time range of source data for a backfill. The range is aligned outward to the boundaries at
-    which the feature emits values: every slide_duration for a sliding window or every
-    window_duration for a tumbling window, shifted by offset. Feature values up to one
-    window_duration after the aligned end may change. The backfill stops at the most recent
-    materialized values and leaves later values to materialization."""
+    """A time range for a backfill. The range is aligned outward to the boundaries at which the feature
+    emits values: every slide_duration for a sliding window or every window_duration for a tumbling
+    window, shifted by offset. By default it is a range of source data, and feature values up to one
+    window_duration after the aligned end may change. With BackfillFeaturesRequest.range_mode
+    OUTPUT_RANGE, it is a range of feature value times instead, and only the values inside it
+    change. The backfill stops at the most recent materialized values and leaves later values to
+    materialization."""
 
     end_time: Optional[Timestamp] = None
     """End of the backfill range, exclusive. If unset, defaults to the most recent materialized values."""
@@ -761,6 +772,13 @@ class BackfillRange:
     def from_dict(cls, d: Dict[str, Any]) -> BackfillRange:
         """Deserializes the BackfillRange from a dictionary."""
         return cls(end_time=_timestamp(d, "end_time"), start_time=_timestamp(d, "start_time"))
+
+
+class BackfillRangeMode(Enum):
+    """How a backfill reads its requested time ranges."""
+
+    OUTPUT_RANGE = "OUTPUT_RANGE"
+    SOURCE_RANGE = "SOURCE_RANGE"
 
 
 @dataclass
@@ -2901,10 +2919,11 @@ class FeatureBackfillStatus:
     """Backfill status of one requested feature."""
 
     date_statuses: Optional[List[BackfillDateRangeStatus]] = None
-    """Status of each output date range, covering each requested range plus one window after its end;
-    adjacent ranges with the same state and phase are merged. Failed ranges appear while the
-    backfill is still running and turn SUCCEEDED if a retry succeeds; empty for column-selection
-    features."""
+    """Status of each output date range. The statuses cover each requested range plus one window after
+    its end, or only the requested ranges when range_mode is OUTPUT_RANGE. Adjacent ranges with the
+    same state and phase are merged. Failed ranges appear while the backfill is still running and
+    turn SUCCEEDED if a retry succeeds; empty for column-selection features and for a feature
+    deleted after the backfill was submitted."""
 
     feature_full_name: Optional[str] = None
     """Full name of the feature."""
@@ -6424,6 +6443,48 @@ class MaterializationNotifications:
 
 
 @dataclass
+class MaterializationReadiness:
+    """Readiness of a materialized feature or materialization set."""
+
+    message: Optional[str] = None
+    """Why the state is FAILED."""
+
+    state: Optional[MaterializationReadinessState] = None
+    """The readiness state."""
+
+    def as_dict(self) -> dict:
+        """Serializes the MaterializationReadiness into a dictionary suitable for use as a JSON request body."""
+        body = {}
+        if self.message is not None:
+            body["message"] = self.message
+        if self.state is not None:
+            body["state"] = self.state.value
+        return body
+
+    def as_shallow_dict(self) -> dict:
+        """Serializes the MaterializationReadiness into a shallow dictionary of its immediate attributes."""
+        body = {}
+        if self.message is not None:
+            body["message"] = self.message
+        if self.state is not None:
+            body["state"] = self.state
+        return body
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> MaterializationReadiness:
+        """Deserializes the MaterializationReadiness from a dictionary."""
+        return cls(message=d.get("message", None), state=_enum(d, "state", MaterializationReadinessState))
+
+
+class MaterializationReadinessState(Enum):
+    """Readiness state of a materialized feature or materialization set."""
+
+    FAILED = "FAILED"
+    PENDING = "PENDING"
+    READY = "READY"
+
+
+@dataclass
 class MaterializationRunProgress:
     """Progress of a requested run, which may materialize multiple members of the set."""
 
@@ -6482,6 +6543,9 @@ class MaterializationRunProgressState(Enum):
 class MaterializationSet:
     """A group of materialized features created and managed as a single unit."""
 
+    active_operation: Optional[str] = None
+    """Name of the set's active operation, if any. Format: operations/{operation_id}."""
+
     materialization_set_id: Optional[str] = None
     """Server-assigned unique identifier for the materialization set."""
 
@@ -6490,30 +6554,43 @@ class MaterializationSet:
     request with ``materialized_features`` or ``*`` in its update mask deletes omitted materialized
     features."""
 
+    readiness: Optional[MaterializationReadiness] = None
+    """The set's readiness, from its members' readiness and its active operation."""
+
     def as_dict(self) -> dict:
         """Serializes the MaterializationSet into a dictionary suitable for use as a JSON request body."""
         body = {}
+        if self.active_operation is not None:
+            body["active_operation"] = self.active_operation
         if self.materialization_set_id is not None:
             body["materialization_set_id"] = self.materialization_set_id
         if self.materialized_features:
             body["materialized_features"] = [v.as_dict() for v in self.materialized_features]
+        if self.readiness:
+            body["readiness"] = self.readiness.as_dict()
         return body
 
     def as_shallow_dict(self) -> dict:
         """Serializes the MaterializationSet into a shallow dictionary of its immediate attributes."""
         body = {}
+        if self.active_operation is not None:
+            body["active_operation"] = self.active_operation
         if self.materialization_set_id is not None:
             body["materialization_set_id"] = self.materialization_set_id
         if self.materialized_features:
             body["materialized_features"] = self.materialized_features
+        if self.readiness:
+            body["readiness"] = self.readiness
         return body
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> MaterializationSet:
         """Deserializes the MaterializationSet from a dictionary."""
         return cls(
+            active_operation=d.get("active_operation", None),
             materialization_set_id=d.get("materialization_set_id", None),
             materialized_features=_repeated_dict(d, "materialized_features", MaterializedFeature),
+            readiness=_from_dict(d, "readiness", MaterializationReadiness),
         )
 
 
@@ -6770,6 +6847,13 @@ class MaterializationSuccessNotification:
         return cls(destination_ids=d.get("destination_ids", None), email_addresses=d.get("email_addresses", None))
 
 
+class MaterializationView(Enum):
+    """Controls which readiness details are returned."""
+
+    MATERIALIZATION_VIEW_BASIC = "MATERIALIZATION_VIEW_BASIC"
+    MATERIALIZATION_VIEW_FULL = "MATERIALIZATION_VIEW_FULL"
+
+
 @dataclass
 class MaterializedFeature:
     """A materialized feature represents a feature that is continuously computed and stored."""
@@ -6835,6 +6919,10 @@ class MaterializedFeature:
     pipeline_schedule_state: Optional[MaterializedFeaturePipelineScheduleState] = None
     """Deprecated: This legacy pipeline setting does not control batch job scheduling."""
 
+    readiness: Optional[MaterializationReadiness] = None
+    """Whether the materialization job or pipeline of the materialized feature has run.
+    ListMaterializedFeatures leaves it unset."""
+
     streaming_mode: Optional[StreamingMode] = None
     """The Structured Streaming trigger mode used for materialization. Real-time mode (RTM) targets
     sub-second latency for operational workloads; micro-batch mode (MBM) favors cost efficiency for
@@ -6893,6 +6981,8 @@ class MaterializedFeature:
             body["pipeline_id"] = self.pipeline_id
         if self.pipeline_schedule_state is not None:
             body["pipeline_schedule_state"] = self.pipeline_schedule_state.value
+        if self.readiness:
+            body["readiness"] = self.readiness.as_dict()
         if self.streaming_mode:
             body["streaming_mode"] = self.streaming_mode.as_dict()
         if self.table_name is not None:
@@ -6940,6 +7030,8 @@ class MaterializedFeature:
             body["pipeline_id"] = self.pipeline_id
         if self.pipeline_schedule_state is not None:
             body["pipeline_schedule_state"] = self.pipeline_schedule_state
+        if self.readiness:
+            body["readiness"] = self.readiness
         if self.streaming_mode:
             body["streaming_mode"] = self.streaming_mode
         if self.table_name is not None:
@@ -6971,6 +7063,7 @@ class MaterializedFeature:
             operations=_from_dict(d, "operations", MaterializedFeatureOperations),
             pipeline_id=d.get("pipeline_id", None),
             pipeline_schedule_state=_enum(d, "pipeline_schedule_state", MaterializedFeaturePipelineScheduleState),
+            readiness=_from_dict(d, "readiness", MaterializationReadiness),
             streaming_mode=_from_dict(d, "streaming_mode", StreamingMode),
             table_name=d.get("table_name", None),
             table_trigger=_from_dict(d, "table_trigger", TableTrigger),
@@ -8842,7 +8935,7 @@ class RegisteredModelPermissionsDescription:
 
 class RegistryEmailSubscriptionType(Enum):
     """.. note:: Experimental: This entity may change or be removed in a future release without
-    warning. Email subscription types for registry notifications:
+       warning. Email subscription types for registry notifications:
 
     - ``ALL_EVENTS``: Subscribed to all events.
     - ``DEFAULT``: Default subscription type.
@@ -11753,7 +11846,8 @@ class ExperimentsAPI:
         return CreateExperimentResponse.from_dict(res)
 
     def create_issue(self, parent: str, issue: Issue, *, issue_id: Optional[str] = None) -> Issue:
-        """Creates an issue in an experiment.
+        """Creates an issue in an experiment. An experiment can have at most 500 Issues, of any status; creating
+        one more fails with RESOURCE_EXHAUSTED, and deleting Issues makes room.
 
         :param parent: str
           The experiment to create the Issue in, as ``experiments/{experiment}``, where ``{experiment}`` is
@@ -13475,6 +13569,7 @@ class FeatureEngineeringAPI:
         backfill_ranges: List[BackfillRange],
         *,
         budget_policy_id: Optional[str] = None,
+        range_mode: Optional[BackfillRangeMode] = None,
         request_id: Optional[str] = None,
         tags: Optional[Dict[str, str]] = None,
     ) -> BackfillFeaturesOperation:
@@ -13485,10 +13580,13 @@ class FeatureEngineeringAPI:
           the same offset. The interval is the slide_duration of a sliding window or the window_duration of a
           tumbling window.
         :param backfill_ranges: List[:class:`BackfillRange`]
-          Time ranges of source data to backfill. Ranges must not overlap.
+          Time ranges to backfill: ranges of source data, or of feature value times when range_mode is
+          OUTPUT_RANGE. Ranges must not overlap.
         :param budget_policy_id: str (optional)
           The budget policy ID, in UUID format, used to attribute the serverless compute cost of this
           backfill. If not specified, a default budget policy may be applied.
+        :param range_mode: :class:`BackfillRangeMode` (optional)
+          How to read backfill_ranges. Defaults to SOURCE_RANGE.
         :param request_id: str (optional)
           Idempotency token for the request.
         :param tags: Dict[str,str] (optional)
@@ -13511,6 +13609,8 @@ class FeatureEngineeringAPI:
             body["budget_policy_id"] = budget_policy_id
         if feature_full_names is not None:
             body["feature_full_names"] = [v for v in feature_full_names]
+        if range_mode is not None:
+            body["range_mode"] = range_mode.value
         if request_id is not None:
             body["request_id"] = request_id
         if tags is not None:
@@ -13938,16 +14038,23 @@ class FeatureEngineeringAPI:
         res = self._api.do("GET", f"/api/2.0/feature-engineering/features/kafka-configs/{name}", headers=headers)
         return KafkaConfig.from_dict(res)
 
-    def get_materialization_set(self, materialization_set_id: str) -> MaterializationSet:
+    def get_materialization_set(
+        self, materialization_set_id: str, *, view: Optional[MaterializationView] = None
+    ) -> MaterializationSet:
         """Get a materialization set and the materialized features in it. A set whose materialized feature
         members have all been deleted is returned with an empty member list.
 
         :param materialization_set_id: str
           The ID of the materialization set.
+        :param view: :class:`MaterializationView` (optional)
+          Which readiness details to return.
 
         :returns: :class:`MaterializationSet`
         """
 
+        query = {}
+        if view is not None:
+            query["view"] = view.value
         headers = {
             "Accept": "application/json",
         }
@@ -13957,19 +14064,29 @@ class FeatureEngineeringAPI:
             headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
 
         res = self._api.do(
-            "GET", f"/api/2.0/feature-engineering/materialization-sets/{materialization_set_id}", headers=headers
+            "GET",
+            f"/api/2.0/feature-engineering/materialization-sets/{materialization_set_id}",
+            query=query,
+            headers=headers,
         )
         return MaterializationSet.from_dict(res)
 
-    def get_materialized_feature(self, materialized_feature_id: str) -> MaterializedFeature:
+    def get_materialized_feature(
+        self, materialized_feature_id: str, *, view: Optional[MaterializationView] = None
+    ) -> MaterializedFeature:
         """Get a materialized feature.
 
         :param materialized_feature_id: str
           The ID of the materialized feature.
+        :param view: :class:`MaterializationView` (optional)
+          Which readiness details to return.
 
         :returns: :class:`MaterializedFeature`
         """
 
+        query = {}
+        if view is not None:
+            query["view"] = view.value
         headers = {
             "Accept": "application/json",
         }
@@ -13979,7 +14096,10 @@ class FeatureEngineeringAPI:
             headers["X-Databricks-Workspace-Id"] = cfg.workspace_id
 
         res = self._api.do(
-            "GET", f"/api/2.0/feature-engineering/materialized-features/{materialized_feature_id}", headers=headers
+            "GET",
+            f"/api/2.0/feature-engineering/materialized-features/{materialized_feature_id}",
+            query=query,
+            headers=headers,
         )
         return MaterializedFeature.from_dict(res)
 
@@ -14418,7 +14538,8 @@ class FeatureEngineeringAPI:
           materializations retain their existing pause settings.
         :param update_mask: FieldMask
           The fields to update, relative to the materialization set. Supported values are
-          ``materialized_features``, ``*``, and the pause-only paths
+          ``materialized_features``, ``*``, the notifications-only path
+          ``materialized_features.*.notifications``, and the pause-only paths
           ``materialized_features.*.cron_schedule_trigger.paused`` and
           ``materialized_features.*.table_trigger.paused``.
 
@@ -14428,6 +14549,11 @@ class FeatureEngineeringAPI:
 
           Broad masks support changing pause and notifications together. Include every member to preserve
           membership. An omitted ``paused`` is reset to ``false``.
+
+          The notifications-only path updates the batch jobs for the supplied members. Identify each member by
+          feature name, online store name (for online destinations), and streaming mode, as for pause-only
+          paths. Omitted notifications clear them for the affected job. Omitted members stay in the set. Other
+          fields are ignored. This path cannot be combined with broad or pause-only paths.
 
           Pause-only paths may be combined with each other, but cannot be mixed with ``materialized_features``
           or ``*``, whose omitted-member semantics differ. Each supplied member identifies an existing member

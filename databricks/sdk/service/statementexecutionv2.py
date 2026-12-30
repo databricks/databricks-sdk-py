@@ -199,6 +199,7 @@ class ColumnTypeName(Enum):
     SHORT = "SHORT"
     STRING = "STRING"
     STRUCT = "STRUCT"
+    TIME = "TIME"
     TIMESTAMP = "TIMESTAMP"
     USER_DEFINED_TYPE = "USER_DEFINED_TYPE"
 
