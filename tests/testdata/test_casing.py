@@ -14,6 +14,10 @@ from databricks.sdk.casing import Casing
         ("abc-def", "Abc-Def"),
         ("abcDef", "Abc-Def"),
         ("AbcDef", "Abc-Def"),
+        ("content_md5", "Content-Md5"),
+        ("x_amz_content_sha256", "X-Amz-Content-Sha256"),
+        ("http2_header", "Http2-Header"),
+        ("v2_api", "V2-Api"),
     ],
 )
 def test_to_header_case(name, expected):

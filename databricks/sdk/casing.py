@@ -10,7 +10,7 @@ class _Name(object):
                 if segment:
                     self._segments.append("".join(segment))
                 segment = [ch.lower()]
-            elif ch.islower():
+            elif ch.islower() or ch.isdigit():
                 segment.append(ch)
             else:
                 if segment:
